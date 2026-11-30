@@ -14251,11 +14251,11 @@ function renderUsSidePanel(code, preserveScroll) {
       <div class="ssp-chart">${chart}</div>${times}
     </div>
     <div class="ssp-stats">
-      <div class="ssp-stat"><span>거래량</span><b>${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
+      <div class="ssp-stat"><span>${q.ext?'정규 ':''}거래량</span><b>${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
       <div class="ssp-stat"><span>시가총액</span><b>${q.cap > 0 ? '$' + USD2(q.cap / 1e9) + 'B' : '—'}</b></div>
-      <div class="ssp-stat"><span>시가</span><b>${num(q.open, 'usd')}</b></div>
-      <div class="ssp-stat"><span>고가</span><b class="up">${num(q.high, 'usd')}</b></div>
-      <div class="ssp-stat"><span>저가</span><b class="down">${num(q.low, 'usd')}</b></div>
+      <div class="ssp-stat"><span>${q.ext?'정규 ':''}시가</span><b>${num(q.open, 'usd')}</b></div>
+      <div class="ssp-stat"><span>${q.ext?'정규 ':''}고가</span><b class="up">${num(q.high, 'usd')}</b></div>
+      <div class="ssp-stat"><span>${q.ext?'정규 ':''}저가</span><b class="down">${num(q.low, 'usd')}</b></div>
       <div class="ssp-stat"><span>전일 종가</span><b>${num(q.prev, 'usd')}</b></div>
       <div class="ssp-stat"><span>52주 최고</span><b>${num(q.w52h, 'usd')}</b></div>
       <div class="ssp-stat"><span>52주 최저</span><b>${num(q.w52l, 'usd')}</b></div>
@@ -27222,9 +27222,14 @@ function usCompanyBrief(t){
         :pos<=15?' 1년 저점 부근입니다 — 싸 보이는 이유가 무엇인지 함께 살펴야 합니다.':''));
   }
   /* ④ 거래 활발도 */
-  if(q.vol>0){
-    const amt=q.vol*(q.price||0);
-    let ln=`오늘 거래량은 ${q.vol>=1e6?(q.vol/1e6).toFixed(1)+'M주':KRW(q.vol)+'주'}`;
+  {
+    /* [v17.8.52] 확장거래 중에는 진행 봉의 거래량을 먼저 말한다 — 정규장 거래량을
+       '오늘'로 적으면 프리마켓 체결이 없는 것처럼 읽힌다. */
+    const lb2=usTodayLiveBar(), e3=(lb2&&q.ext&&lb2.v>0)?lb2:null;
+    const vv=e3?e3.v:q.vol;
+    const amt=vv>0?(vv*(q.price||0)):0;
+    if(vv>0){
+    let ln=`${e3?(q.ext==='PRE'?'프리마켓 거래량은 ':'애프터마켓 거래량은 '):'오늘 거래량은 '}${vv>=1e6?(vv/1e6).toFixed(1)+'M주':KRW(vv)+'주'}`;
     if(amt>0)ln+=`, 거래대금은 약 ${amt>=1e9?(amt/1e9).toFixed(1)+'B':(amt/1e6).toFixed(0)+'M'} 달러`;
     ln+='입니다.';
     if(q.cap>0&&amt>0){
@@ -27233,6 +27238,7 @@ function usCompanyBrief(t){
         +(turn>=3?' — 상당히 활발합니다.':turn>=1?'.':' — 조용한 편입니다.');
     }
     P.push(ln);
+    }
   }
   /* ⑤ 밸류에이션·배당 */
   const v=[];
