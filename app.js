@@ -23433,6 +23433,31 @@ function usApplyQuote(reu,q){
   const nn={}; Object.keys(q).forEach(k=>{ if(q[k]!=null)nn[k]=q[k]; });
   usQ[t]={...keep,...nn,t,at:Date.now()}; delete usQ[t].stale;   // [v4.65] 새 값이 오면 '저장분' 표시 해제
   if(nn.prev!=null){usQ[t].prevRaw=nn.prev;}                      // [v17.8.22] 응답이 준 진짜 전일 종가
+  /* ══ [v17.8.52] 프리·애프터마켓 가격을 '현재가'로 쓴다 ═════════════════════
+     [증상] 2026-11-30 19:20 KST(06:00 ET 프리마켓) 화면 상단에 '프리마켓'이라
+       적혀 있는데 값은 금요일(11/27) 종가 119.50 이었고, 해외 목록·종목요약·주문가
+       전부 그 값이었다. 실제 프리마켓 체결가는 126.97(+6.25%)이었다.
+     [원인] 서버가 보내 주는 확장거래 시세(ovPx)를 화면이 쓰지 않았다.
+     [고침] 정규장이 아니고 확장거래가 열려 있으면 현재가=확장거래가,
+       기준(prev)=마지막 정규장 종가로 바꿔 준다. 그러면 등락‌률도 네이버·CNBC 가
+       보여 주는 프리마켓 등락률과 같은 기준이 된다.
+       · 정규장 중에는 절대 쓰지 않는다(정규장 가격이 우선)
+       · 00:00~04:00 ET(프리마켓 4시간 전) 초기화 구간은 기존 usReflat 이 0.00% 로 둔다 */
+  try{
+    const Q=usQ[t];
+    if(nn.price!=null)Q.regClose=nn.price;                   // 응답의 price = 마지막 정규장 종가/현재가
+    if(nn.price!=null&&nn.ovPx==null)Q.ovPx=null;            // 응답에 확장거래 값이 아예 없으면 이전 값 폐기
+    const ph=usSession().phase;
+    const ext=(Q.ovPx>0)&&(Q.ovOpen!==0)&&(Q.ovSess==='PRE'||Q.ovSess==='AFTER')&&ph!=='regular';
+    if(ext){
+      Q.ext=Q.ovSess;
+      if(Q.regClose==null)Q.regClose=Q.price;
+      Q.price=Q.ovPx; Q.prev=Q.regClose; Q.prevRaw=Q.regClose;
+    }else{
+      Q.ext=null;
+      if(Q.regClose!=null)Q.price=Q.regClose;
+    }
+  }catch(e){}
   /* ══ [v4.75] 한글 종목명을 시세 응답에서 가져온다 ═══════════════════════════
      [놓치고 있던 것] 서버는 네이버에서 시세를 받을 때 한글 이름(stockName)도 함께
      받아 name 으로 넘겨주고 있었다. 그런데 화면은 그걸 쓰지 않고 영문명을 그대로
@@ -24722,8 +24747,8 @@ function usAgg(cs,tf){
   const out=[]; let cur=null,k0=null;
   cs.forEach(c=>{
     const k=key(c.t);
-    if(k!==k0){ if(cur)out.push(cur); k0=k; cur={t:c.t,o:c.o,h:c.h,l:c.l,c:c.c,v:c.v}; }
-    else { cur.h=Math.max(cur.h,c.h); cur.l=Math.min(cur.l,c.l); cur.c=c.c; cur.v+=c.v; cur.t=c.t; }
+    if(k!==k0){ if(cur)out.push(cur); k0=k; cur={t:c.t,o:c.o,h:c.h,l:c.l,c:c.c,v:c.v,live:c.live||0}; }
+    else { cur.h=Math.max(cur.h,c.h); cur.l=Math.min(cur.l,c.l); cur.c=c.c; cur.v+=c.v; cur.t=c.t; cur.live=c.live||cur.live||0; }
   });
   if(cur)out.push(cur);
   return out;
@@ -24744,7 +24769,7 @@ function usChartMount(on){
 }
 /* 해외 일봉을 국내 엔진이 읽는 모양(d: 'YYYYMMDD')으로 바꾼다 */
 function usToEngine(cs){
-  return (cs||[]).map(c=>({d:String(c.t),o:+c.o,h:+c.h,l:+c.l,c:+c.c,v:+c.v||0}));
+  return (cs||[]).map(c=>({d:String(c.t),o:+c.o,h:+c.h,l:+c.l,c:+c.c,v:+c.v||0,live:c.live?1:0,sess:c.sess||''}));
 }
 var usTfMap={D:'D',W:'W',M:'M'};
 /* ══ [v4.60] 일봉은 화면에 들어오는 즉시 받아 둔다 ══════════════════════════
@@ -24944,6 +24969,30 @@ function renderUsInfo(){
   (f||renderUsSummary)(el);
 }
 function usNoData(t,d){return `<div class="us-nodata"><b>${t}</b><span>${d}</span></div>`;}
+/* [v17.8.52] 오늘(미 동부) 진행 봉 — 서버가 일봉 끝에 붙여 주는 live 봉 한 개.
+   프리마켓·애프터마켓 체결은 일봉(정규장)에 들어오지 않으므로, 이 봉이 없으면
+   화면은 금요일 종가를 '오늘'처럼 보여 주게 된다. */
+function usTodayLiveBar(){
+  try{
+    const cs=usCandles;
+    if(!cs||!cs.length)return null;
+    const c=cs[cs.length-1];
+    return (c&&c.live)?c:null;
+  }catch(e){ return null; }
+}
+/* [v17.8.52] 차트의 오늘 봉도 시세와 함께 움직이게 — 일봉 차트를 열어 둔 채로
+   프리마켓 값이 바뀌면 '현재가 점선'만 옛값에 멈처 있게 된다. 그리기 직전에
+   마지막 봉(live)의 종가·고저를 현재가로 맞춘다. */
+function usSyncLiveBar(){
+  try{
+    const cs=curCandles; if(!cs||!cs.length)return;
+    const lb=cs[cs.length-1]; const q=usQ[usSel];
+    if(!lb||!lb.live||!q||!(q.price>0))return;
+    lb.c=q.price;
+    if(!(lb.h>0)||q.price>lb.h)lb.h=q.price;
+    if(!(lb.l>0)||q.price<lb.l)lb.l=q.price;
+  }catch(e){}
+}
 /* ① 종목요약 — 시세·통계·회사 소개 */
 function renderUsSummary(el){
   const m=usMeta[usSel]||{}, q=usQ[usSel]||{};
@@ -24980,6 +25029,12 @@ function renderUsSummary(el){
     return;
   }
   const th=(US_THEMES.find(x=>x[0]===m.theme)||[,''])[1];
+  /* [v17.8.52] 프리·애프터마켓 중에는 '오늘 진행 봉'의 시·고·저·거래량을 보여 준다.
+     종전에는 금요일 정규장 수치를 '시가/고가/저가/거래량'으로 내밀어, 현재가가 고가보다
+     높은 모습(126.97 vs 고가 119.96)이 되어 데이터가 틀린 것처럼 보였다. */
+  const lb=usTodayLiveBar(), lv=(lb&&q.ext)?lb:null;
+  const ss=lv?(q.ext==='PRE'?'프리마켓':'애프터'):'';
+  const O=lv?lv.o:q.open, H=lv?lv.h:q.high, L=lv?lv.l:q.low, V=lv?lv.v:q.vol;
   el.innerHTML=`<div class="us-px-big"><b class="num ${dirOf(d||0)}">$${USD2(q.price)}</b>
       <span class="num ${dirOf(d||0)}">${d==null?'':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</span>
       <i class="num">${USDKR(q.price)}</i></div>
@@ -24988,12 +25043,12 @@ function renderUsSummary(el){
       <div class="us-tagrow">${th?`<span class="us-tag">${th}</span>`:''}${m.etf?'<span class="us-tag">ETF</span>':''}
         <span class="us-tag">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span></div>
       <div class="us-sum-note">실시간 시세와 거래소 공개 정보를 결합한 요약입니다.</div></div>
-    <div class="us-sec2">종목 정보 <small>미국 주식은 상·하한가 제도가 없습니다</small></div>
+    <div class="us-sec2">종목 정보 <small>${lv?(ss+' 체결 기준 · 정규장과 별도'):'미국 주식은 상·하한가 제도가 없습니다'}</small></div>
     <div class="us-stat-g">
-      <div class="us-stat"><small>시가</small><b class="num">${fmt(q.open)}</b></div>
-      <div class="us-stat"><small>고가</small><b class="num" style="color:var(--up)">${fmt(q.high)}</b></div>
-      <div class="us-stat"><small>저가</small><b class="num" style="color:var(--down)">${fmt(q.low)}</b></div>
-      <div class="us-stat"><small>거래량</small><b class="num">${vol(q.vol)}</b></div>
+      <div class="us-stat"><small>${ss} 시가</small><b class="num">${fmt(O)}</b></div>
+      <div class="us-stat"><small>${ss} 고가</small><b class="num" style="color:var(--up)">${fmt(H)}</b></div>
+      <div class="us-stat"><small>${ss} 저가</small><b class="num" style="color:var(--down)">${fmt(L)}</b></div>
+      <div class="us-stat"><small>${ss} 거래량</small><b class="num">${V>0?vol(V):(lv?'집계 전':'—')}</b></div>
       <div class="us-stat"><small>52주 최고</small><b class="num">${fmt(q.w52h)}</b></div>
       <div class="us-stat"><small>52주 최저</small><b class="num">${fmt(q.w52l)}</b></div>
       <div class="us-stat"><small>시가총액</small><b class="num">${capS(q.cap)}</b></div>
@@ -27135,18 +27190,23 @@ function usCompanyBrief(t){
   P.push(one);
   /* ② 오늘 어떻게 움직였나 — 시·고·저와 폭 */
   if(q.price>0){
+    /* [v17.8.52] 프리·애프터마켓 중에는 확장거래 진행 봉(오늘)의 시·고·저로 말한다.
+       종전에는 금요일 정규장 시·고·저를 '오늘은 …'으로 적어 하루가 지난 값이 오늘값처럼 읽혔다. */
+    const lb=usTodayLiveBar(), e2=(lb&&q.ext)?lb:null;
+    const oV=e2?e2.o:q.open, hV=e2?e2.h:q.high, lV=e2?e2.l:q.low;
+    const when=e2?(q.ext==='PRE'?'오늘 프리마켓은':'오늘 애프터마켓은'):'오늘은';
     const bits=[];
-    if(q.open>0)bits.push(`시가 $${USD2(q.open)}`);
-    if(q.high>0)bits.push(`고가 $${USD2(q.high)}`);
-    if(q.low>0)bits.push(`저가 $${USD2(q.low)}`);
+    if(oV>0)bits.push(`시가 $${USD2(oV)}`);
+    if(hV>0)bits.push(`고가 $${USD2(hV)}`);
+    if(lV>0)bits.push(`저가 $${USD2(lV)}`);
     if(bits.length){
-      let ln=`오늘은 ${bits.join(' · ')}로 움직였습니다.`;
-      if(q.high>0&&q.low>0&&q.low<q.high){
-        const rng=(q.high-q.low)/q.low*100;
+      let ln=`${when} ${bits.join(' · ')}로 움직였습니다.`;
+      if(hV>0&&lV>0&&lV<hV){
+        const rng=(hV-lV)/lV*100;
         ln+=` 하루 변동 폭은 ${rng.toFixed(1)}%`
           +(rng>=5?'로 큰 편입니다.':rng>=2?'입니다.':'로 좁은 편입니다.');
-        const pos=(q.price-q.low)/(q.high-q.low)*100;
-        ln+=` 현재가는 오늘 범위의 ${pos.toFixed(0)}% 지점입니다.`;
+        const pos=(q.price-lV)/(hV-lV)*100;
+        ln+=` 현재가는 오늘 범위의 ${Math.max(0,Math.min(100,pos)).toFixed(0)}% 지점입니다.`;
       }
       P.push(ln);
     }
@@ -27497,10 +27557,14 @@ function renderUsSiseTab(el){
   el.innerHTML=`<div class="us-sec2">${usTF==='D'?'일별':usTF==='W'?'주별':'월별'} 시세 <small>최근 ${rows.length}${unit}</small></div>
     <div class="us-sise-h"><span>날짜</span><span>종가</span><span>등락</span><span>거래량</span></div>
     ${rows.map((c,i)=>{const pv=rows[i+1]?rows[i+1].c:null;const dd=pv!=null?c.c-pv:0;
-      return `<div class="us-sise-r"><span class="num">${String(c.t).slice(4,6)}.${String(c.t).slice(6,8)}</span>
+      /* [v17.8.52] 오늘 진행 봉(프리·애프터마켓)은 '종가'가 아직 없다 — 그렇게 표기한다.
+         종전에는 이 행이 없어 표가 금요일에서 끝났고, 붙이더라도 종가처럼 읽힐 수 있었다. */
+      const lv=!!c.live;
+      return `<div class="us-sise-r${lv?' live':''}"><span class="num">${String(c.t).slice(4,6)}.${String(c.t).slice(6,8)}
+          ${lv?`<i class="us-sise-lv">${(usQ[usSel]||{}).ext==='AFTER'?'애프터':'프리'}</i>`:''}</span>
         <span class="num">$${USD2(c.c)}</span>
         <span class="num ${dirOf(dd)}">${pv!=null?pctS(dd/pv*100):'—'}</span>
-        <span class="num">${c.v>=1e6?(c.v/1e6).toFixed(1)+'M':(c.v/1e3).toFixed(0)+'K'}</span></div>`;}).join('')}`;
+        <span class="num">${lv&&!(c.v>0)?'—':(c.v>=1e6?(c.v/1e6).toFixed(1)+'M':(c.v/1e3).toFixed(0)+'K')}</span></div>`;}).join('')}`;
 }
 /* ④ 뉴스 */
 /* ══ [v4.82] 해외 종목 뉴스 — 실제 기사 목록 ═══════════════════════════════
@@ -27837,6 +27901,8 @@ function renderUsTradeLive(){ if(currentView!=='ustrade')return;
   renderUsHead(); renderUsCta(); if(usInfoTab==='summary'||usInfoTab==='ai')renderUsInfo();
   const pxIn=$('usPxIn'); if(pxIn&&document.activeElement!==pxIn&&usOrdPx==null)renderUsOrder();
   else updateUsSum();
+  /* [v17.8.52] 차트 탭을 열어 둔 동안에도 오늘 진행 봉·현재가 점선을 시세에 맞춘다 */
+  if(usInfoTab==='chart'){ try{ usSyncLiveBar(); drawChart(); }catch(e){} }
 }
 /* ══ [v10.9] 해외 도구 버튼이 눌러도 아무 일이 없던 이유 ═══════════════════════
    renderUsHead() 는 헤더 HTML 을 통째로 다시 만든다. 그러면 앞서 걸어 둔
@@ -27858,9 +27924,10 @@ function _renderUsHeadInner(){
       <div class="us-head-nm"><b>${htmlEsc(m.kr)}<span class="us-ex">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span>${m.etf?'<span class="us-ex">ETF</span>':''}
 </b>
         <span>${usSel} · ${htmlEsc(m.en||'')}</span></div></div>
-    <div class="us-head-px"><div class="p num ${dirOf(d||0)}">$${USD2(q.price)}</div>
+    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${q.ext==='PRE'?'pre':'aft'}">${q.ext==='PRE'?'프리마켓':'애프터마켓'} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}">$${USD2(q.price)}</div>
       <div class="k num">${USDKR(q.price)}</div>
-      <div class="d num ${dirOf(d||0)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div></div></div>
+      <div class="d num ${dirOf(d||0)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div>
+      ${q.ext&&q.regClose!=null?`<div class="us-ext-note num">정규장 종가 $${USD2(q.regClose)} 대비</div>`:''}</div></div>
   <!-- ══ [v10.6] 해외에도 국내와 같은 도구 줄 ═══════════════════════════════
        관심·가격알림·비교함·공시·손절익절·메모가 해외에는 아예 없었다.
        같은 기능을 같은 자리에 둔다. 관심은 눈에 띄게 칩 모양으로 크게. -->

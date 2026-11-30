@@ -15694,8 +15694,8 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.51",
-  releasedAt: "2026-11-30 17:05",
+  version: "17.8.52",
+  releasedAt: "2026-11-30 19:45",
   notes: [
     "상·하한가 잠금 도입 — 상한가에서는 매수, 하한가에서는 매도가 대기 접수",
     "잠금이 풀리면(반대 잔량 출회·가격 이탈) 대기 주문 자동 체결 — 브라우저·서버 동일 규칙",
@@ -16300,6 +16300,31 @@ function usPickQuote(txt){
     else if(/52.*(저|low)/i.test(k))out.w52l=v;
     else if(/marketValue|시가총액/i.test(k))out.cap=out.cap!=null?out.cap:v;
   }
+  /* ══ [v17.8.52] 프리·애프터마켓(확장거래) 시세를 버리고 있었다 ═══════════════
+     [증상] 2026-11-30 19:20 KST(프리마켓) 화면에서 상단에 '프리마켓'이라 적혀
+       있는데 값은 금요일(11/27) 종가 그대로였다. 해외 목록 전체가 그랬다.
+     [원인] 네이버 polling 응답에는 overMarketPriceInfo {overPrice, compareTo...,
+       fluctuationsRatio, tradingSessionType, overMarketStatus, localTradedAt}가
+       함께 오는데 파서가 closePrice 만 읽고 나머지를 버렸다. 그래서 '지금 거래 중인
+       가격'은 구조적으로 화면에 닿을 수 없었고, 상단 라벨만 usSession() 시계로
+       '프리마켓'이라 붙었다.
+     [고침] 확장거래 값을 ovPx·ovSess·ovChg·ovRate·ovAt·ovOpen 으로 함께 내려 준다.
+       기준(prev)은 마지막 '정규장 종가'여야 하므로 regClose 에 넣어 같이 넘긴다.
+       표시 결정은 화면이 한다(정규장 중에는 쓰지 않는다). */
+  const ovm=(d&&(d.overMarketPriceInfo||d.overMarketInfo))||null;
+  if(ovm&&typeof ovm==="object"){
+    const op=usNum(ovm.overPrice);
+    const st=String(ovm.tradingSessionType||ovm.type||"").toUpperCase();
+    if(op>0){
+      out.ovPx=op;
+      out.ovSess=st.indexOf("AFTER")>=0?"AFTER":(st.indexOf("PRE")>=0?"PRE":st||"");
+      out.ovOpen=String(ovm.overMarketStatus||"").toUpperCase()==="OPEN"?1:0;
+      const oc=usNum(ovm.compareToPreviousClosePrice); if(oc!=null)out.ovChg=oc;
+      const orr=usNum(ovm.fluctuationsRatio); if(orr!=null)out.ovRate=orr;
+      if(ovm.localTradedAt)out.ovAt=String(ovm.localTradedAt);
+    }
+  }
+  if(d&&d.marketStatus)out.mkt=String(d.marketStatus).toUpperCase();
   return out;
 }
 var USQ_MEM=/* @__PURE__ */ new Map();
@@ -16907,6 +16932,91 @@ function usPickCandles(txt){
   }
   return out.length?out.sort((a,b)=>a.t-b.t):null;
 }
+/* ══ [v17.8.52] 오늘(미 동부) '진행 봉' — 해외 일봉이 며칠 전에서 멈추던 문제 ═════
+   [증상] 2026-11-30 19:20 KST(05:20 ET · 프리마켓)에 해외 차트를 열면 마지막 봉이
+     금요일(11/27)이었고, 상단에는 '프리마켓'이라 적혀 있는데 값은 금요일 종가였다.
+     (사용자 사진: SK하이닉스 ADR · 마지막 봉 11/27 · 시고저종 116.73/119.96/112.68/119.50)
+   [원인] 야후 일봉(v8 chart interval=1d)은 '정규장' 봉만 준다. 프리마켓·애프터마켓
+     체결은 일봉에 들어오지 않는다. 그래서 프리마켓이 열려 있어도 오늘 봉이 아예
+     없었고, 현재가 점선도 화면 상단의 프리마켓 가격이 아니라 금요일 종가에 그려졌다.
+   [고침] 오늘 동부 날짜의 1분봉(includePrePost=true)을 모아 '진행 봉' 하나로 붙인다.
+     · 정규장이 열려 야후 일봉에 오늘 봉이 이미 있으면 붙이지 않는다(중복 방지)
+     · 야후 1분봉은 프리마켓에서 거래량이 0 이다 → CNBC 확장거래 체결량으로 보충
+     · KV 에는 '완성된 봉'만 저장한다(진행 봉을 저장하면 15분간 낡은 봉이 남는다) */
+var _ET_F=null;
+function etParts(ms){
+  try{
+    if(!_ET_F)_ET_F=new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",weekday:"short",hour12:false});
+    const p={}; _ET_F.formatToParts(new Date(ms==null?Date.now():ms)).forEach(x=>{p[x.type]=x.value;});
+    return {date:p.year+p.month+p.day, hm:(parseInt(p.hour)%24)*60+parseInt(p.minute),
+      wd:{Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[p.weekday]};
+  }catch(e){ return null; }
+}
+function etSession(){
+  const t=etParts(); if(!t)return {phase:"closed",date:"",hm:0,wd:0};
+  let phase="closed";
+  if(t.wd>=1&&t.wd<=5){
+    if(t.hm>=240&&t.hm<570)phase="pre";
+    else if(t.hm>=570&&t.hm<960)phase="regular";
+    else if(t.hm>=960&&t.hm<1200)phase="after";
+  }
+  return {phase,date:t.date,hm:t.hm,wd:t.wd};
+}
+async function cnbcExt(tk){
+  try{
+    const c=new AbortController(); const t=setTimeout(()=>c.abort(),3000);
+    const r=await fetch("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols="
+      +encodeURIComponent(tk)+"&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json",
+      {headers:{"User-Agent":UA20,Accept:"application/json",Referer:"https://www.cnbc.com/quotes/"+tk},signal:c.signal});
+    clearTimeout(t);
+    if(!r.ok)return null;
+    const j=await r.json();
+    let arr=(j&&j.FormattedQuoteResult&&j.FormattedQuoteResult.FormattedQuote)||null;
+    if(arr&&!Array.isArray(arr))arr=[arr];
+    const d=arr&&arr[0]; const e=d&&(d.ExtendedMktQuote||d.extendedMktQuote);
+    if(!e)return null;
+    return {px:usSuffixNum(e.last), vol:usSuffixNum(e.volume), type:String(e.type||"").toUpperCase()};
+  }catch(e){ return null; }
+}
+var _LIVEBAR=/* @__PURE__ */ new Map();
+async function usLiveBar(reu,cs,diag){
+  try{
+    if(!cs||!cs.length)return null;
+    const s=etSession(); if(!s||s.phase==="closed")return null;
+    const lastT=+cs[cs.length-1].t;
+    if(!(lastT<+s.date))return null;                 // 오늘 봉이 이미 있다
+    const memo=_LIVEBAR.get(reu);
+    if(memo&&memo.d===s.date&&Date.now()-memo.at<60e3)return memo.bar;
+    const tk=usSym(reu);
+    const c=new AbortController(); const t=setTimeout(()=>c.abort(),5000);
+    const r=await fetch("https://query1.finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(tk)
+      +"?range=1d&interval=1m&includePrePost=true",
+      {headers:{"User-Agent":UA20,Accept:"application/json"},signal:c.signal});
+    clearTimeout(t);
+    if(!r.ok){ diag&&diag.push("lv:"+r.status); return null; }
+    const j=await r.json();
+    const res=j&&j.chart&&j.chart.result&&j.chart.result[0];
+    const ts=res&&res.timestamp, qd=res&&res.indicators&&res.indicators.quote&&res.indicators.quote[0];
+    if(!ts||!qd){ diag&&diag.push("lv:shape"); return null; }
+    let o=null,h=0,l=0,c2=null,v=0,n=0;
+    for(let i=0;i<ts.length;i++){
+      const cl=+qd.close[i]; if(!(cl>0))continue;
+      const d=etParts(ts[i]*1000); if(!d||d.date!==s.date)continue;
+      const oo=+qd.open[i]>0?+qd.open[i]:cl, hh=+qd.high[i]>0?+qd.high[i]:cl, ll=+qd.low[i]>0?+qd.low[i]:cl;
+      if(o==null)o=oo;
+      if(!(h>0)||hh>h)h=hh;
+      if(!(l>0)||ll<l)l=ll;
+      c2=cl; v+=(+qd.volume[i]||0); n++;
+    }
+    if(!n||c2==null){ diag&&diag.push("lv:0"); return null; }
+    /* 프리마켓 1분봉은 거래량이 0 이다 — CNBC 확장거래 체결량으로 채운다 */
+    if(!(v>0)){ const e=await cnbcExt(tk); if(e&&e.vol>0)v=e.vol; }
+    const bar={t:+s.date,o,h,l,c:c2,v,live:1,sess:s.phase};
+    _LIVEBAR.set(reu,{at:Date.now(),d:s.date,bar});
+    diag&&diag.push("lv:"+s.phase+":"+n);
+    return bar;
+  }catch(e){ diag&&diag.push("lv:"+String(e).slice(0,10)); return null; }
+}
 async function uscandle_default(req2){
   const u=new URL(req2.url), diag=[];
   const reu=String(u.searchParams.get("code")||"").trim().slice(0,16);
@@ -16997,9 +17107,16 @@ async function uscandle_default(req2){
       {headers:{"content-type":"application/json","cache-control":"no-store","access-control-allow-origin":"*"}});
   }
   const CK="uscd:"+reu;
+  /* [v17.8.52] 일봉 응답에는 항상 '오늘 진행 봉'을 붙여 내보낸다(저장은 완성 봉만).
+     캐시(15분)에 걸린 요청도 같은 규칙을 타야 프리마켓에 차트가 금요일에 멈추지 않는다. */
+  const withLive=async(base)=>{
+    const arr=Array.isArray(base)?base:[];
+    const lv=await usLiveBar(reu,arr,diag);
+    return lv?arr.concat([lv]):arr;
+  };
   try{ const c=KV?await KV.get(CK,"json"):null;
     if(c&&c.at&&Date.now()-c.at<15*60*1000&&Array.isArray(c.candles))
-      return new Response(JSON.stringify({ok:true,candles:c.candles,cached:1}),{headers:{"content-type":"application/json","access-control-allow-origin":"*"}});
+      return new Response(JSON.stringify({ok:true,candles:await withLive(c.candles),cached:1}),{headers:{"content-type":"application/json","access-control-allow-origin":"*"}});
   }catch(e){}
   /* ══ [v4.60] 차트도 시세와 같은 순서로 ═══════════════════════════════════
      Cboe → Stooq → 네이버 순이라, 네이버가 가장 빠른데도 앞의 둘이 각각 6초씩
@@ -17019,7 +17136,7 @@ async function uscandle_default(req2){
       if(cs&&cs.length>20){
         diag.push("nv:"+cs.length);
         try{ if(KV)await KV.put(CK,JSON.stringify({at:Date.now(),candles:cs}),{expirationTtl:3600}); }catch(e){}
-        return new Response(JSON.stringify({ok:true,candles:cs,src:"naver",diag}),
+        return new Response(JSON.stringify({ok:true,candles:await withLive(cs),src:"naver",diag}),
           {headers:{"content-type":"application/json","cache-control":"no-store","access-control-allow-origin":"*"}});
       }
       diag.push("nv:thin");
@@ -17037,7 +17154,7 @@ async function uscandle_default(req2){
       const yp=yahooParse(await yr.text());
       if(yp&&yp.candles&&yp.candles.length>5){
         try{ if(KV)await KV.put(CK,JSON.stringify({at:Date.now(),candles:yp.candles}),{expirationTtl:3600}); }catch(e){}
-        return new Response(JSON.stringify({ok:true,candles:yp.candles,diag:["yahoo"]}),
+        return new Response(JSON.stringify({ok:true,candles:await withLive(yp.candles),diag:["yahoo"].concat(diag)}),
           {headers:{"content-type":"application/json","cache-control":"no-store","access-control-allow-origin":"*"}});
       }
       diag.push("yh:parse");
@@ -17061,7 +17178,7 @@ async function uscandle_default(req2){
     }catch(e){ diag.push("cd:"+String(e).slice(0,12)); }
   }
   if(candles){ try{ if(KV)await KV.put(CK,JSON.stringify({at:Date.now(),candles}),{expirationTtl:3600}); }catch(e){} }
-  return new Response(JSON.stringify({ok:!!candles,candles:candles||[],diag}),
+  return new Response(JSON.stringify({ok:!!candles,candles:await withLive(candles||[]),diag}),
     {headers:{"content-type":"application/json","cache-control":"no-store","access-control-allow-origin":"*"}});
 }
 async function usdiag_default(){
@@ -19358,7 +19475,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.51";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.52";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19711,7 +19828,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-11-30 17:05"; BUNDLED_VERSION.notes = ["차트 탭 모바일 레이아웃 전면 정리 — 봉 주기·지표·오버레이 줄에 화면 폭 전체 배분","이평선 칩이 '— M' 으로 잘리던 문제 수정 — MA5·20·60·120 모두 노출","종목 탭 줄 넘침을 흐림 힌트로 표시 — '백테스트' 가 잘려 보이지 않음","차트 정보 헤더를 2줄(시고저종·등락 / 이동평균)로 압축 — 캔버스 높이 확보","매물대를 오른쪽 전용 칸으로 분리 — 캔들·MA선과 겹침 제거","가격축 위아래 라벨 잘림·현재가 배지 겹침 수정","거래량 라벨을 거래량판 안쪽으로 이동 · 시간축 마지막 날짜 라벨 복구","캔버스 크기 변경 시 자동 다시 그리기 — 축 글자 뭉개짐 해결","모바일에서 봉 개수 표시와 분봉 원천 안내문 숨김"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-11-30 17:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-11-30 19:45"; BUNDLED_VERSION.notes = ["해외 현재가에 프리·애프터마켓 체결가 반영 — '프리마켓' 라벨과 값이 어긋나던 문제","해외 일봉 차트에 오늘 진행 봉 추가 — 프리마켓에 마지막 봉이 금요일에 멈추던 문제","해외 목록·종목요약·주문가가 같은 프리마켓 가격을 쓰도록 통일","종목요약 시가·고가·저가·거래량을 확장거래 기준으로 표시(프리마켓·애프터 라벨)","일별 시세 표에 오늘 진행 봉을 '프리' 표시로 추가 — 종가 행과 구분","해외 종목 상세에 '정규장 종가 대비' 기준 표시","프리마켓 거래량이 비어 보이던 문제 — 확장거래 체결량으로 보충"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-11-30 19:45"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

@@ -3219,6 +3219,10 @@ html[data-theme="dark"] .us-chip.on{background:#4f8cf5;color:#0b1120;border-colo
 .us-ex{display:inline-block;font-size:10px;font-weight:900;border:1px solid var(--border);border-radius:5px;
   padding:1px 6px;margin-left:6px;color:var(--sub);vertical-align:2px}
 .us-head-px{text-align:right}
+/* [v17.8.52] 확장거래(프리·애프터) 체결가임을 밝히는 배지 — 값이 '오늘 것'인지 한눈에 */
+.us-ext-chip{display:inline-block;margin-bottom:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:-.2px;background:rgba(245,163,13,.14);color:#c47c05;border:1px solid rgba(245,163,13,.35)}
+html[data-theme="dark"] .us-ext-chip{background:rgba(245,163,13,.18);color:#fbbf24;border-color:rgba(245,163,13,.4)}
+.us-head-px .us-ext-note{font-size:11px;font-weight:700;color:var(--sub-2);margin-top:1px}
 .us-head-px .p{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .us-head-px .k{font-size:12px;color:var(--sub-2);font-weight:700}
 .us-head-px .d{font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -3246,6 +3250,10 @@ html[data-theme="dark"] .us-chip.on{background:#4f8cf5;color:#0b1120;border-colo
 .us-sise-h,.us-sise-r{display:grid;grid-template-columns:1fr 1fr 1fr 1.1fr;gap:8px;font-variant-numeric:tabular-nums}
 .us-sise-h{font-size:11px;font-weight:800;color:var(--sub-2);padding:4px 6px;border-bottom:1px solid var(--border-soft)}
 .us-sise-r{font-size:12.8px;font-weight:700;padding:7px 6px;border-bottom:1px solid var(--border-soft)}
+/* [v17.8.52] 오늘 진행 봉(프리·애프터마켓) 행 — 종가가 아직 없다는 것을 표시로 알린다 */
+.us-sise-r.live{background:rgba(245,163,13,.07)}
+.us-sise-lv{display:inline-block;margin-left:5px;padding:0 5px;border-radius:6px;font-style:normal;font-size:9.5px;font-weight:800;background:rgba(245,163,13,.18);color:#c47c05;vertical-align:middle}
+html[data-theme="dark"] .us-sise-lv{color:#fbbf24}
 .us-sise-r span:nth-child(n+2),.us-sise-h span:nth-child(n+2){text-align:right}
 /* 주문 패널 */
 .us-ord-t{display:flex;border-bottom:2px solid var(--border-soft);margin:-4px -4px 12px}
