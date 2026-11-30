@@ -7,7 +7,7 @@
    캐시(오프라인)는 일부러 건드리지 않는다. 시세 앱에서 낡은 화면을 되살리면
    '어제 값이 오늘 값처럼' 보일 수 있어 오히려 위험하다.
    ══════════════════════════════════════════════════════════════════════════════ */
-const SW_VER = 'v10.53';
+const SW_VER = 'v10.54';
 
 /* ══ [v17.8.49] 계정 id 보관 — 구독 자동 갱신이 '누구 것인지' 알게 ═══════════════
    [증상] 브라우저가 구독을 새로 발급해도(pushsubscriptionchange) 서버에 등록되지
@@ -45,7 +45,10 @@ self.addEventListener('fetch', (event) => {
   let url;
   try { url = new URL(req.url); } catch (_) { return; }
   if (url.origin !== self.location.origin) return;
-  event.respondWith(fetch(req));
+  /* [v17.8.53] 실패를 '응답 없음'이 아니라 분명한 오류(504)로 돌려준다.
+     예전에는 fetch 가 거부되면 그대로 튕겨 나가, 화면에는 원인 없는 실패로만
+     보였다. 이제 입장 화면의 재시도 감시기가 이 실패를 보고 다시 받는다. */
+  event.respondWith(fetch(req).catch(function(){ return new Response('', { status: 504, statusText: 'upstream-failed' }); }));
 });
 
 self.addEventListener('activate', (e) => {

@@ -1,4 +1,13 @@
-
+/* ══ [v17.8.53] 부팅 감시기와의 약속 ══════════════════════════════════════════
+   [왜 여기인가] index.html 의 감시기는 "app.js 가 실행됐는가"만으로 입장 화면의
+     상태를 판단한다. 이 파일은 import(feed·version-info·logo)가 모두 평가된
+     뒤에야 본문이 시작되므로, 본문 첫 줄이 가장 이른 신호다.
+   [중복 실행 방지] 회선이 느려 index.html 이 같은 번들을 두 번 요청하면(정적
+     태그 + 재시도 import) 두 벌이 함께 돌아 이벤트가 겹칠 수 있다. 먼저 온
+     한 벌만 살리고 나머지는 여기서 즉시 끝낸다. */
+if(window.__APP_RUNNING){ throw new Error('LIVE증권 already booting'); }
+window.__APP_RUNNING = true;
+try{ if(window.__boot && window.__boot.started) window.__boot.started(); }catch(e){}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    [v15.0] 급등주 예측 2.0 — 전면 재설계
@@ -1896,7 +1905,7 @@ function eaBucket(f){
 }
 const EA_BUCKET_KO={nodata:'구성 미제공(해외·합성)',partial:'일부 구성종목만 확보',check:'구성종목 확인필요',error:'조회 실패'};
 import { LiveFeed } from '/feed.js?v=95';
-import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=362';   // [v2.2] 실행 중 번들의 진짜 버전
+import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=363';   // [v2.2] 실행 중 번들의 진짜 버전
 import { stockLogo, logoProbe, logoApply, logoMark, logoMiss, logoProxies, logoProbeRelay, LOGO_SRC_NAMES, logoPlanVer } from '/logo.js?v=430';                                  // [v2.6] 종목 로고
 const $=(id)=>document.getElementById(id);
 /* [추가] 안전한 클릭 바인딩 — 요소가 없거나 핸들러가 실패해도 스크립트 전체가 죽지 않는다. */
