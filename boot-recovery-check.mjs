@@ -32,7 +32,7 @@ pass('version badge is HTML-painted and all three version sources agree');
 
 /* ── 2. 진행 막대가 한 가닥(rAF)에만 매달리지 않는다 ─────────────────────── */
 assert.match(html, /var watchdog = setInterval\(function\(\)\{/, 'a timer-based watchdog exists besides requestAnimationFrame');
-assert.match(html, /if\(el > 9000 && tries < 2\) loadApp\(\);/, 'watchdog retries the app bundle');
+assert.match(html, /if\(el > 9000 && tries === 0\) loadApp\(\);/, 'watchdog retries the app bundle when the <head> tag never answered');
 assert.match(html, /if\(el > 16000\) showFix\('앱 코드를 불러오지 못했습니다'\);/, 'watchdog surfaces a visible failure instead of freezing');
 assert.match(html, /!doneReq && !holdOpen && el > HARD/, 'gate never covers the screen forever once the app started');
 /* 예전의 15초 '그냥 걷기'는 다시 들어오면 안 된다 */
