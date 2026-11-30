@@ -8576,34 +8576,6 @@ body.stock-side-open{overflow:hidden}
   #chartCard .chart-box{height:clamp(420px,54vw,490px)}
 }
 
-/* 모바일: 기간 버튼은 최대한 한 줄에 노출하고, 지표와 도구는 겹치지 않게 분리 */
-@media(max-width:720px){
-  #chartCard .chart-tools{grid-template-columns:minmax(0,1fr);grid-template-areas:"tf" "ma" "zoom";
-    gap:8px;padding:10px 9px}
-  #chartCard .tf-seg{gap:1px;padding:3px;width:100%;overflow-x:auto;scrollbar-width:thin}
-  #chartCard .tf-seg button{min-height:38px;padding:7px clamp(4px,1.25vw,7px);font-size:11.5px}
-  #chartCard .ma-seg{gap:6px;overflow-x:auto;padding:1px 0 3px}
-  #chartCard .ma-seg button{min-height:40px;padding:8px 10px;font-size:12px}
-  #chartCard .zoom{width:100%;justify-self:stretch;justify-content:flex-end;gap:6px}
-  #chartCard .zoom button{width:40px;height:40px;min-width:40px;min-height:40px}
-  #chartCard .chart-box{height:clamp(410px,108vw,465px);padding:6px 4px 8px}
-  #chartCard .chart-labels{grid-template-columns:minmax(0,1fr);grid-template-areas:"legend" "vplg" "ma";
-    row-gap:5px;padding:6px 6px 9px}
-  #chartCard .chart-labels .chart-legend{font-size:12px}
-  #chartCard .chart-labels .chart-vplg{justify-self:start;flex-wrap:wrap;white-space:normal;font-size:10.5px;gap:8px}
-  #chartCard .chart-labels .chart-ma{gap:3px 10px;font-size:10.5px}
-  #chartCard .chart-hint2{margin:7px 8px 2px;font-size:10.5px;text-align:left}
-}
-
-@media(max-width:390px){
-  #chartCard .tf-seg button{padding:7px 4px;font-size:11px}
-  #chartCard .chart-labels .chart-vplg{gap:6px}
-  #chartCard .chart-box{height:410px}
-}
-@media(max-width:340px){
-  #chartCard .ma-seg{gap:3px}
-  #chartCard .ma-seg button{padding:7px 7px;font-size:11px;gap:4px}
-}
 
 /* 가로 모드의 짧은 화면은 차트 높이를 과도하게 키우지 않는다. */
 @media(max-height:540px) and (orientation:landscape){
@@ -9740,6 +9712,105 @@ html[data-theme="dark"] #chartCard .tf-seg button.on{box-shadow:0 1px 2px rgba(0
   #chartCard .chart-legend .cl-i b{font-size:11px}
   #chartCard .chart-legend .cl-n{margin-left:0}
 }
+
+/* ══ [v17.8.51] 모바일 종목 탭 줄 ═══════════════════════════════════════════
+   탭 11개가 368px 안에 다 들어갈 수는 없다(합계 652px). 그래서 칩 간격·좌우
+   패딩을 줄여 한 화면에 더 보이게 하고, 남은 탭이 있으면 오른쪽이 부드럽게
+   사라지는 흐림(.has-more, v9.89 규칙)으로 '밀 수 있다'를 알린다. 지금 고른
+   탭은 infoTabsSync 가 보이는 자리로 끌어온다. */
+@media(max-width:720px){
+  #view-trade .info-tabs{padding:0 6px;gap:0}
+  #view-trade .info-tabs button{padding:12px 9px 10px;font-size:12.5px;letter-spacing:-.4px}
+  #view-trade .info-tabs button.on::after{left:16%;right:16%}
+  .info-tabs.has-more{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 30px),transparent 100%);
+    mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 30px),transparent 100%)}
+  .info-tabs.has-more.has-prev{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 30px),transparent 100%);
+    mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 30px),transparent 100%)}
+}
+
+/* ══ [v17.8.51] 모바일 차트 — 줄마다 폭을 다 쓰는 3줄 도구 + 2줄 라벨 밴드 ═════
+   [무엇이 문제였나] #tfSeg·#maSeg·#ovloSeg 가 .ct-top / .ct-ind 라는 포장 안에
+   들어 있는데 예전 규칙은 이 포장을 모른 채 grid-template-areas 로 자리를
+   잡았다. 그리드 칸이 포장 전체에 붙으면서 안쪽 세그먼트가 남은 폭만큼
+   찌그러졌고(#maSeg 폭 102px), 'MA20' 이 '— M' 으로 잘리고 오버레이 칩은
+   포장 밖으로 삐져나갔다(사용자 실기 사진).
+   [고침] 모바일에서는 포장을 display:contents 로 풀어 자식들을 도구 줄의
+   직접 항목으로 만들고, 봉 주기 / 지표 / 오레이+도구 세 줄에 각각 화면 폭을
+   준다. 값이 모자라면 줄 안에서만 가로로 밀리고, 밀 것이 남았을 때만 오른쪽에
+   흐림 힌트(.more)가 켜진다 — 칩이 글자 중간에서 잘려 보이지 않는다. */
+@media(max-width:760px){
+  #chartCard .chart-tools{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 9px 9px}
+  #chartCard .ct-top,#chartCard .ct-ind{display:contents}
+  #chartCard .tf-seg{order:1;flex:0 0 100%;width:100%;gap:2px;padding:3px}
+  #chartCard .tf-seg button{min-height:32px;padding:6px 5px;font-size:11.5px;flex:1 1 auto;text-align:center}
+  #chartCard .ma-seg{order:2;flex:0 0 100%;width:100%;gap:5px;padding:0}
+  #chartCard .ma-seg button{min-height:30px;padding:6px 8px;font-size:11px}
+  #chartCard .ct-ind>.ct-sep{display:none}
+  #chartCard .ovlo-seg{order:3;flex:1 1 0;min-width:0;width:auto;gap:4px;
+    overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #chartCard .ovlo-seg::-webkit-scrollbar{display:none}
+  #chartCard .ovlo-seg .ct-chip{flex:0 0 auto;min-height:28px;padding:5px 9px;font-size:11px}
+  #chartCard .ovlo-seg .ct-lb{flex:0 0 auto;font-size:10px}
+  #chartCard .zoom{order:4;flex:0 0 auto;width:auto;margin-left:2px;gap:4px;justify-content:flex-end;
+    padding-left:6px;border-left:1px solid var(--border-soft)}
+  #chartCard .zoom button{width:29px;height:29px;min-width:29px;min-height:29px;border-radius:9px;font-size:14px}
+  #chartCard .zoom .cc-gear{width:29px;height:29px;font-size:14px}
+  /* 라벨 밴드 — 시고저종/등락률 1줄 + 이동평균 1줄. 넘치면 줄 안에서만 밀린다. */
+  #chartCard .chart-box{height:clamp(400px,104vw,455px);padding:5px 3px 7px}
+  #chartCard .chart-labels{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px 5px 6px}
+  #chartCard .chart-labels .chart-legend{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;
+    min-width:0;overflow-x:auto;scrollbar-width:none;font-size:10px;line-height:1.45;white-space:nowrap}
+  #chartCard .chart-labels .chart-legend .cl-tf{height:15px;padding:0 5px;font-size:9px}
+  #chartCard .chart-labels .chart-legend .cl-i{gap:2px}
+  #chartCard .chart-labels .chart-legend .cl-i i{font-size:9px}
+  #chartCard .chart-labels .chart-legend .cl-i b{font-size:10.5px}
+  #chartCard .chart-labels .chart-ma{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;
+    min-width:0;overflow-x:auto;scrollbar-width:none;font-size:9px;line-height:1.45}
+  /* 모바일: MA 값 줄은 색 점을 빼고 'MA5 178,300' 만 — 점까지 넣으면 14px 넘쳐
+     네 번째 값이 잘렸다. 값 자체가 색으로 표시되므로 구분은 그대로 된다. */
+  #chartCard .chart-labels .chart-ma .cl-ma{gap:0}
+  #chartCard .chart-labels .chart-ma .cl-ma>i{display:none}
+  /* 모바일: 등락률 괄호(%)는 줄을 넘치게 해서 숨긴다 — 값은 캔버스를 탭하면 툴팁에 나온다 */
+  #chartCard .chart-labels .cl-chg em{display:none}
+  #chartCard .chart-labels .chart-ma .cl-ma i{width:8px;flex:0 0 8px}
+  #chartCard .chart-labels .chart-ma .cl-ma b{font-size:9.5px}
+  #chartCard .chart-labels .chart-legend::-webkit-scrollbar,
+  #chartCard .chart-labels .chart-ma::-webkit-scrollbar{display:none}
+  /* 매물대 범례·봉 개수(m/n)는 모바일에서 줄만 차지한다 — 캔버스가 색을 그대로 보여 준다 */
+  #chartCard .chart-labels .chart-vplg{display:none}
+  #chartCard .chart-labels .cl-n{display:none}
+  #chartCard .chart-labels .cl-vol{display:none}
+  #chartCard .chart-src{display:none}
+  #chartCard .chart-hint2{margin:6px 8px 2px;font-size:10px;line-height:1.4;text-align:left;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
+/* 좁은 폰(430px 이하)에서는 '일봉' 칩을 뺀다 — 봉 주기는 바로 위 기간 줄이
+   이미 보여 주고 있고, 이 칩 때문에 +등락 값 끝이 8px 잘렸다. */
+@media(max-width:430px){
+  #chartCard .chart-labels .chart-legend .cl-tf{display:none}
+  #chartCard .chart-labels .chart-legend{gap:5px}
+}
+@media(max-width:390px){
+  #chartCard .tf-seg button{padding:6px 3px;font-size:11px}
+  #chartCard .ma-seg button{padding:6px 6px;font-size:10.5px}
+  #chartCard .chart-box{height:clamp(390px,104vw,440px)}
+}
+@media(max-width:340px){
+  #chartCard .ma-seg{gap:3px}
+  #chartCard .ma-seg button{padding:6px 5px;font-size:10px}
+  #chartCard .tf-seg button{font-size:10.5px}
+}
+
+/* 가로 스크롤이 남아 있을 때만 켜는 흐림 힌트 (.more / .more.prev) */
+#chartCard .chart-labels .chart-legend.more,#chartCard .chart-labels .chart-ma.more,
+#chartCard .tf-seg.more,#chartCard .ma-seg.more,#chartCard .ovlo-seg.more{
+  -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%);
+  mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 24px),transparent 100%)}
+#chartCard .chart-labels .chart-legend.more.prev,#chartCard .chart-labels .chart-ma.more.prev,
+#chartCard .tf-seg.more.prev,#chartCard .ma-seg.more.prev,#chartCard .ovlo-seg.more.prev{
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 20px,#000 calc(100% - 24px),transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 20px,#000 calc(100% - 24px),transparent 100%)}
 
 /* ══ [v17.8.41] 해외 트레이딩 터미널 — 거래 작업대 머리말·가격대·장 시간 ══════ */
 .us-term-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;

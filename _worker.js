@@ -15694,8 +15694,8 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.50",
-  releasedAt: "2026-11-27 11:55",
+  version: "17.8.51",
+  releasedAt: "2026-11-30 17:05",
   notes: [
     "상·하한가 잠금 도입 — 상한가에서는 매수, 하한가에서는 매도가 대기 접수",
     "잠금이 풀리면(반대 잔량 출회·가격 이탈) 대기 주문 자동 체결 — 브라우저·서버 동일 규칙",
@@ -19358,7 +19358,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.50";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.51";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19711,7 +19711,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-11-27 11:55"; BUNDLED_VERSION.notes = ["KV 쓰기 한도(무료 1,000/일) 경고 대응 — 원인은 캐시 데이터의 반복 쓰기","캐시 쓰기 예산을 인스턴스별에서 계정 전체(UTC 하루 300회) 기준으로 통합","지수·환율·인기 등 짧은 수명 캐시는 KV 에 저장하지 않음(메모리·엣지 캐시만)","푸시 상태·클랜 동기화는 내용이 바뀔 때만 저장","사용자 데이터(계좌·주문·체험권·친구·클랜)는 예산과 무관하게 항상 저장"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-11-27 11:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-11-30 17:05"; BUNDLED_VERSION.notes = ["차트 탭 모바일 레이아웃 전면 정리 — 봉 주기·지표·오버레이 줄에 화면 폭 전체 배분","이평선 칩이 '— M' 으로 잘리던 문제 수정 — MA5·20·60·120 모두 노출","종목 탭 줄 넘침을 흐림 힌트로 표시 — '백테스트' 가 잘려 보이지 않음","차트 정보 헤더를 2줄(시고저종·등락 / 이동평균)로 압축 — 캔버스 높이 확보","매물대를 오른쪽 전용 칸으로 분리 — 캔들·MA선과 겹침 제거","가격축 위아래 라벨 잘림·현재가 배지 겹침 수정","거래량 라벨을 거래량판 안쪽으로 이동 · 시간축 마지막 날짜 라벨 복구","캔버스 크기 변경 시 자동 다시 그리기 — 축 글자 뭉개짐 해결","모바일에서 봉 개수 표시와 분봉 원천 안내문 숨김"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-11-30 17:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

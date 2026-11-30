@@ -1896,7 +1896,7 @@ function eaBucket(f){
 }
 const EA_BUCKET_KO={nodata:'구성 미제공(해외·합성)',partial:'일부 구성종목만 확보',check:'구성종목 확인필요',error:'조회 실패'};
 import { LiveFeed } from '/feed.js?v=95';
-import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=361';   // [v2.2] 실행 중 번들의 진짜 버전
+import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=362';   // [v2.2] 실행 중 번들의 진짜 버전
 import { stockLogo, logoProbe, logoApply, logoMark, logoMiss, logoProxies, logoProbeRelay, LOGO_SRC_NAMES, logoPlanVer } from '/logo.js?v=430';                                  // [v2.6] 종목 로고
 const $=(id)=>document.getElementById(id);
 /* [추가] 안전한 클릭 바인딩 — 요소가 없거나 핸들러가 실패해도 스크립트 전체가 죽지 않는다. */
@@ -7392,6 +7392,7 @@ try{ navInit(); }catch(e){}
 
 function showView(name){
   try{return _showView(name);}catch(e){console.error('[showView]',e);}
+  finally{setTimeout(()=>{try{infoTabsSync();}catch(e){}},60);}
 }
 function _showView(name){
   /* [v17.8.48] 체험 모드 — 클랜·친구(랭킹 포함)는 회원 전용 */
@@ -14936,7 +14937,7 @@ function renderEtfInfo(el){
 }
 const eok=(v)=>{const n=Number(v);if(isNaN(n))return v??'—';const a=Math.abs(n);if(a>=1e8)return(n/1e8).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억';if(a>=1e4)return Math.round(n).toLocaleString('ko-KR');return n.toLocaleString('ko-KR');};
 const sgn=(v)=>{const n=Number(v);if(isNaN(n))return'flat';return n>0?'up':n<0?'down':'flat';};
-document.querySelectorAll('.info-tabs button').forEach(b=>b.onclick=()=>{infoTab=b.dataset.info;document.querySelectorAll('.info-tabs button').forEach(x=>x.classList.toggle('on',x===b));renderInfo();});
+document.querySelectorAll('.info-tabs button').forEach(b=>b.onclick=()=>{infoTab=b.dataset.info;document.querySelectorAll('.info-tabs button').forEach(x=>x.classList.toggle('on',x===b));renderInfo();requestAnimationFrame(()=>{try{infoTabsSync();}catch(e){}});});
 async function loadFundamentals(code){
   if(fundCache[code]){curFund=fundCache[code];renderInfo();return;}
   curFund=null;$('infoBody').innerHTML='<div class="empty">불러오는 중…</div>';
@@ -14954,22 +14955,28 @@ async function loadFundamentals(code){
    모르면 '백테스트·컨센서스 같은 게 있는 줄도 모르는' 상태가 된다.
    오른쪽에 넘침 표시를 켜고, 지금 고른 탭이 화면 밖이면 보이는 자리로 끌어온다. */
 function infoTabsSync(){
+  /* [v17.8.51] 화면마다 .info-tabs 가 여러 개(국내·해외·상세) 있다. 첫 번째만
+     계산하던 때는 '보이는' 탭 줄에 넘침 표시가 절대 켜지지 않아, 모바일에서
+     '백테스트'가 힌트 없이 잘려 보였다(사용자 실사진). 전부 계산한다. */
   try{
-    const t=document.querySelector('.info-tabs'); if(!t)return;
-    const more=t.scrollWidth-t.clientWidth-t.scrollLeft>8;
-    t.classList.toggle('has-more',more);
-    t.classList.toggle('has-prev',t.scrollLeft>8);
-    const on=t.querySelector('button.on');
-    if(on){
+    document.querySelectorAll('.info-tabs').forEach(t=>{
+      const more=t.scrollWidth-t.clientWidth-t.scrollLeft>8;
+      t.classList.toggle('has-more',more);
+      t.classList.toggle('has-prev',t.scrollLeft>8);
+    });
+    const tv=[...document.querySelectorAll('.info-tabs')].find(e=>e.offsetParent!==null);
+    const on=tv&&tv.querySelector('button.on');
+    if(on&&tv){
       const l=on.offsetLeft, r=l+on.offsetWidth;
-      if(l<t.scrollLeft||r>t.scrollLeft+t.clientWidth)
-        t.scrollTo({left:Math.max(0,l-24),behavior:'smooth'});
+      if(l<tv.scrollLeft||r>tv.scrollLeft+tv.clientWidth)
+        tv.scrollTo({left:Math.max(0,l-24),behavior:'smooth'});
     }
   }catch(e){}
 }
 try{
-  const _t=document.querySelector('.info-tabs');
-  if(_t)_t.addEventListener('scroll',()=>{try{infoTabsSync();}catch(e){}},{passive:true});
+  document.querySelectorAll('.info-tabs').forEach(t=>{
+    t.addEventListener('scroll',()=>{try{infoTabsSync();}catch(e){}},{passive:true});
+  });
   window.addEventListener('resize',()=>{try{infoTabsSync();}catch(e){}});
 }catch(e){}
 function renderInfo(){
@@ -19296,10 +19303,12 @@ const maOn={5:true,20:true,60:true,120:true};
 /* [v17.8.40] 지표 칩 — 누르면 바로 켜고 끈다(증권사 차트의 상단 지표 버튼) */
 function buildMaSeg(){const box=$('maSeg');if(!box)return;
   box.innerHTML=MAS.map(([p,c])=>`<button type="button" data-ma="${p}" class="ct-chip ma ${maOn[p]?'on':''}" style="--mc:${c}" aria-pressed="${maOn[p]?'true':'false'}"><i class="sw"></i>MA${p}</button>`).join('');
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=+b.dataset.ma;maOn[p]=!maOn[p];chartCfg.ma[p]=maOn[p]?1:0;try{ccSave();}catch(e){}buildMaSeg();drawChart();});}
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=+b.dataset.ma;maOn[p]=!maOn[p];chartCfg.ma[p]=maOn[p]?1:0;try{ccSave();}catch(e){}buildMaSeg();drawChart();});
+  try{segHintAll();}catch(e){}}
 function buildTfSeg(){const box=$('tfSeg');if(!box)return;
   box.innerHTML=TFS.map(([k,l])=>`<button type="button" data-tf="${k}" ${k===chartTf?'class="on"':''}>${l}</button>`).join('');
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{chartTf=b.dataset.tf;box.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));loadCandles();});}
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{chartTf=b.dataset.tf;box.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));loadCandles();});
+  try{segHintAll();}catch(e){}}
 /* 오버레이·하단 지표 칩 — 설정 창(⚙)에 들어가야만 보이던 항목을 차트 위로 꺼낸다 */
 const CHART_OVS=[['bb','볼린저'],['vp','매물대'],['ich','일목'],['env','엔벨'],['psar','PSAR'],['pch','채널']];
 const CHART_LOWS=[['vol','거래량'],['volma','거래량MA'],['rsi','RSI'],['macd','MACD'],['stoch','Stoch'],['obv','OBV'],['dmi','DMI'],['atr','ATR']];
@@ -19309,6 +19318,7 @@ function buildIndSeg(){const box=$('ovloSeg');if(!box)return;
   box.innerHTML=`<span class="ct-lb">오버레이</span>${ov}<i class="ct-sep" aria-hidden="true"></i><span class="ct-lb">하단</span>${lo}`;
   box.querySelectorAll('button[data-ov]').forEach(b=>b.onclick=()=>{const k=b.dataset.ov;chartCfg.ov[k]=chartCfg.ov[k]?0:1;try{ccSave();}catch(e){}buildIndSeg();drawChart();});
   box.querySelectorAll('button[data-lo]').forEach(b=>b.onclick=()=>{const k=b.dataset.lo;chartCfg.lower=(chartCfg.lower===k&&k!=='vol')?'vol':k;try{ccSave();}catch(e){}buildIndSeg();drawChart();});
+  try{segHintAll();}catch(e){}
 }
 function buildMinuteCandles(ticks,mins){
   if(!ticks||!ticks.length)return[];
@@ -19797,13 +19807,23 @@ function drawChart(){
   const PAL=chartPal();
   /* ── 판 좌표: 가격판 / 거래량(지표)판 / 시간축 띠 ── */
   const padL=CHART_PAD.l,padT=CHART_PAD.t,axisH=CHART_PAD.ax,gap=CHART_PAD.gap;
-  const padR=W<430?56:CHART_PAD.r;
+  const padR=W<430?54:CHART_PAD.r;
   const plotW=Math.max(60,W-padL-padR);
+  /* ══ [v17.8.51] 매물대는 캔들 위에 겹쳐 그리지 않고 오른쪽 전용 칸에 그린다 ══
+     [증상] 매물대 막대와 6.1% 라벨이 마지막 봉·MA5 선 위에 겹쳐 값을 읽을 수
+     없었고, 최신 봉이 오른쪽 가격축에 바싹 붙었다(사용자 실기 사진).
+     [고침] 매물대가 켜져 있으면 그 폭만큼 캔들판을 줄여 전용 칸을 만든다.
+     캔들·MA·보조지표는 모두 줄어든 판(plotW2) 위에서 그리므로 구조적으로
+     겹칠 수 없고, 마지막 봉과 가격축 사이에도 여백이 생긴다. */
+  const vpOn=(chartCfg.ov.vp!==0);
+  const vpColW=vpOn?clamp(Math.round(plotW*0.16),30,64):0;
+  const plotR=padL+plotW-vpColW-(vpOn?5:6);          // 캔들판 오른쪽 끝
+  const plotW2=Math.max(48,plotR-padL);
   const avail=H-padT-axisH-gap;
   const priceH=Math.max(90,Math.round(avail*0.71));
   const volTop=padT+priceH+gap;
   const volH=Math.max(36,H-axisH-volTop);
-  const x0=padL,x1=padL+plotW;
+  const x0=padL,x1=padL+plotW,x1c=plotR;
   const n=cs.length;
   const count=Math.max(8,Math.min(view.count,n));
   let end=view.follow?n-1:Math.min(view.end,n-1);if(end<0)end=n-1;
@@ -19825,7 +19845,7 @@ function drawChart(){
     return;
   }
   const rpad=(hi-lo)*0.08||hi*0.01;lo-=rpad;hi+=rpad;
-  const slot=plotW/m;
+  const slot=plotW2/m;
   const X=i=>padL+i*slot+slot/2;
   const bw=Math.max(1.4,Math.min(20,slot*0.66));
   const Yp=v=>padT+(1-(v-lo)/(hi-lo))*priceH;
@@ -19880,11 +19900,14 @@ function drawChart(){
     const y=Math.round(Yp(v))+.5;
     if(y<padT-1||y>padT+priceH+1)continue;
     ctx.strokeStyle=PAL.grid;ctx.setLineDash([2,3]);
-    ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1c,y);ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle=PAL.axisLine;
-    ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x1+4,y);ctx.stroke();
-    ctx.fillStyle=PAL.axisText;ctx.fillText(pfmt(v),W-6,y);
+    ctx.beginPath();ctx.moveTo(x1c,y);ctx.lineTo(x1c+4,y);ctx.stroke();
+    /* [v17.8.51] 축 맨 위·맨 아래 눈금은 글자 절반이 캔버스 밖으로 나가 잘렸다
+       (사용자 사진의 56,000 상단 클립). 그리는 y 만 안쪽으로 당긴다. */
+    ctx.fillStyle=PAL.axisText;
+    ctx.fillText(pfmt(v),W-6,clamp(y,padT+5,padT+priceH-3));
   }
   ctx.textAlign='left';
   /* ── ③ 시간축 눈금 — 글자 폭을 재어 겹치지 않게 고른다(개수 분할 금지) ── */
@@ -19920,8 +19943,11 @@ function drawChart(){
     for(const i of uniq){
       const txt=fmtAxis(vis[i].d,prevLbl);          // 그릴 때와 같은 prev 기준
       const w=ctx.measureText(txt).width,x=X(i);
-      if(x-w/2<lastRight+14)continue;               // 앞 글자와 14px 이상 벌어질 때만
-      if(x+w/2>x1-1)continue;                       // 오른쪽으로 삐져나가면 버린다
+      /* [v17.8.51] 마지막 봉의 날짜는 가장 중요한데, 앞 라벨과 조금만 가까워도
+         통째로 빠져 시간축 끝이 비어 보였다. 마지막 칸만 간격 기준을 낮춘다. */
+      const isLast=(i===uniq[uniq.length-1]);
+      if(x-w/2<lastRight+(isLast?7:14))continue;
+      if(x+w/2>x1c-1&&!isLast)continue;              // 오른쪽으로 삐져나가면 버린다(마지막 칸은 안쪽으로 당겨 그린다)
       if(x-w/2<x0-1)continue;
       out.push(i);lastRight=x+w/2;prevLbl=vis[i].d;
     }
@@ -19942,14 +19968,26 @@ function drawChart(){
   /* ── ④ 가격판 / 거래량판 구분선 + 판 이름 ── */
   const divY=Math.round(volTop-gap/2)+.5;
   ctx.strokeStyle=PAL.axisLine;ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(x0,divY);ctx.lineTo(x1,divY);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x0,divY);ctx.lineTo(x1c,divY);ctx.stroke();
+  /* [v17.8.51] 판 이름·거래량 값은 경계선 위가 아니라 거래량판 '안쪽 위'에 적는다.
+     경계선에 붙여 적으면 가격판 맨 아랫줄의 MA60 선·봉과 겹쳤다(사용자 사진).
+     거래량 막대는 아래에서 자라므로 판 위쪽은 비어 있다. */
   ctx.font='bold 9.5px Pretendard,system-ui,sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';
   const lowerName=CCv.lower==='vol'?'거래량':(CC_LBL[CCv.lower]||'거래량');
-  ctx.fillStyle=PAL.sub;ctx.fillText(lowerName,x0+2,divY-1);
   {
-    const lw=ctx.measureText(lowerName).width;
-    ctx.fillStyle=PAL.text;ctx.font='10px Pretendard,system-ui,sans-serif';
-    if(CCv.lower==='vol'||CCv.lower==='volma')ctx.fillText(chartVolTxt(vis[m-1].v)+'주',x0+lw+7,divY-1);
+    const ly=volTop+8;
+    const valTxt=(CCv.lower==='vol'||CCv.lower==='volma')?(chartVolTxt(vis[m-1].v)+'주'):'';
+    ctx.font='bold 9.5px Pretendard,system-ui,sans-serif';
+    const nw=ctx.measureText(lowerName).width;
+    ctx.font='10px Pretendard,system-ui,sans-serif';
+    const vw2=valTxt?ctx.measureText(valTxt).width:0;
+    const boxW=nw+8+(vw2?vw2+8:0);
+    ctx.fillStyle=chAlpha(PAL.panel,.72);
+    rr(x0+1,ly-7,Math.min(boxW,plotW2-4),14,3);
+    ctx.font='bold 9.5px Pretendard,system-ui,sans-serif';ctx.fillStyle=PAL.sub;
+    ctx.fillText(lowerName,x0+4,ly);
+    if(valTxt){ctx.font='10px Pretendard,system-ui,sans-serif';ctx.fillStyle=PAL.text;
+      ctx.fillText(valTxt,x0+4+nw+7,ly);}
   }
   /* ══ 매물대 — 봉 뒤에 깔린다. 실제 분포(고가~저가 균등 + 종가 가중) ══ */
   if(chartCfg.ov.vp!==0){
@@ -19967,21 +20005,24 @@ function drawChart(){
     if(_tot>0){
       const maxB=binVol.indexOf(bmax);
       let curB=Math.floor(((cs[end].c)-lo)/(hi-lo)*bins);curB=clamp(curB,0,bins-1);
-      const vpW=plotW*0.18;
+      /* [v17.8.51] 매물대는 오른쪽 전용 칸(vpColW) 안에서만 그린다 — 캔들 위로
+         넘어오지 않으므로 막대·% 라벨이 봉이나 MA선을 가리지 않는다. */
+      const vpChartW=vpColW;
       for(let b=0;b<bins;b++){
         if(!binVol[b])continue;
-        const w=Math.max(2,binVol[b]/bmax*vpW);
+        const w=Math.max(2,binVol[b]/bmax*(vpChartW-4));
         const bh=binH*0.72,y=padT+priceH-(b+1)*binH+(binH-bh)/2;
         ctx.fillStyle=(b===curB)?PAL.vpCur:(b===maxB)?PAL.vpPoc:PAL.vpBase;
-        rr(x1-w,y,w,bh,1.5);
-        /* [v17.8.40] % 라벨은 최대 매물대 한 곳만 — 현재가 구간 라벨까지 찍으면
-           오른쪽 가격축의 현재가 태그·최저가 표시와 겹쳐 지저분했다(실기). */
+        rr(x1-1-w,y,w,bh,1.5);
+        /* [v17.8.40] % 라벨은 최대 매물대 한 곳만.
+           [v17.8.51] 라벨은 막대 안쪽 오른쪽에 붙여, 막대가 얇을 때만 왼쪽으로 뺀다. */
         if(b===maxB){
           const pct=binVol[b]/totV*100;
+          const txt=pct.toFixed(1)+'%';
           ctx.fillStyle=PAL.vpPocT;
           ctx.font='bold 8.5px Pretendard,system-ui,sans-serif';ctx.textAlign='right';
-          const tw=ctx.measureText(pct.toFixed(1)+'%').width;
-          ctx.fillText(pct.toFixed(1)+'%',w>tw+8?x1-4:x1-w-3,y+bh/2);
+          const tw=ctx.measureText(txt).width;
+          ctx.fillText(txt,w>tw+6?x1-4:x1-w-3,y+bh/2);
           ctx.textAlign='left';
         }
       }
@@ -19993,7 +20034,7 @@ function drawChart(){
   if(pcV&&pcV>lo&&pcV<hi){
     const y=Yp(pcV);
     ctx.strokeStyle=PAL.prevLine;ctx.lineWidth=1;ctx.setLineDash([4,4]);
-    ctx.beginPath();ctx.moveTo(x0,Math.round(y)+.5);ctx.lineTo(x1,Math.round(y)+.5);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x0,Math.round(y)+.5);ctx.lineTo(x1c,Math.round(y)+.5);ctx.stroke();
     ctx.setLineDash([]);
     ctx.font='9px Pretendard,system-ui,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
     const t='전일 '+pfmt(pcV),tw=ctx.measureText(t).width;
@@ -20077,15 +20118,22 @@ function drawChart(){
   {let hiI=0,loI=0;
    vis.forEach((c,i)=>{if(c.h>vis[hiI].h)hiI=i;if(c.l<vis[loI].l)loI=i;});
    ctx.font='bold 9.5px Pretendard,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.fillStyle=PAL.up;ctx.fillText('▲ '+pfmt(vis[hiI].h),clamp(X(hiI),x0+34,x1-34),Math.max(padT+8,Yp(vis[hiI].h)-9));
-   ctx.fillStyle=PAL.down;ctx.fillText('▼ '+pfmt(vis[loI].l),clamp(X(loI),x0+34,x1-34),Math.min(padT+priceH-6,Yp(vis[loI].l)+10));
+   /* [v17.8.51] 값 글자가 이평선 위에 그대로 얹혀 읽기 어려웠다(사용자 사진).
+      전일 종가 라벨과 같은 옅은 바탕 알약을 뒤에 깔아 값을 떼어 놓는다. */
+   const peak=(txt,col,cx,cy)=>{
+     const w=ctx.measureText(txt).width+8;
+     const bx=clamp(cx-w/2,x0+1,x1c-w-1);
+     ctx.fillStyle=chAlpha(PAL.panel,.86);rr(bx,cy-7,w,14,3);
+     ctx.fillStyle=col;ctx.fillText(txt,bx+w/2,cy);};
+   peak('▲ '+pfmt(vis[hiI].h),PAL.up,clamp(X(hiI),x0+30,x1c-30),Math.max(padT+9,Yp(vis[hiI].h)-9));
+   peak('▼ '+pfmt(vis[loI].l),PAL.down,clamp(X(loI),x0+30,x1c-30),Math.min(padT+priceH-7,Yp(vis[loI].l)+10));
    ctx.textAlign='left';}
   /* ══ 현재가 — 점선 + 축 안 가격 태그 ══ */
   const last=cs[end];
   const lastCol=last.c>=(cs[end-1]?cs[end-1].c:last.o)?PAL.up:PAL.down;
   const ly=Yp(last.c);
   ctx.strokeStyle=chAlpha(lastCol,.55);ctx.lineWidth=1;ctx.setLineDash([4,4]);
-  ctx.beginPath();ctx.moveTo(x0,Math.round(ly)+.5);ctx.lineTo(x1,Math.round(ly)+.5);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x0,Math.round(ly)+.5);ctx.lineTo(x1c,Math.round(ly)+.5);ctx.stroke();
   ctx.setLineDash([]);
   axisTag(ly,pfmt(last.c),lastCol,'#fff',10);
   /* ══ 십자선 + 축 배지 + 툴팁 + 봉 위 OHLCV 범례 ══ */
@@ -20101,7 +20149,7 @@ function drawChart(){
     ctx.beginPath();ctx.moveTo(Math.round(x)+.5,padT);ctx.lineTo(Math.round(x)+.5,volTop+volH);ctx.stroke();
     if(hoverGY!=null){
       const gy=clamp(hoverGY,padT,volTop+volH);
-      ctx.beginPath();ctx.moveTo(x0,Math.round(gy)+.5);ctx.lineTo(x1,Math.round(gy)+.5);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x0,Math.round(gy)+.5);ctx.lineTo(x1c,Math.round(gy)+.5);ctx.stroke();
     }
     ctx.setLineDash([]);
     if(hoverGY!=null&&hoverGY>=padT&&hoverGY<=padT+priceH){
@@ -20123,9 +20171,13 @@ function drawChart(){
   {let prevD=null;
    ctx.fillStyle=PAL.axisText;ctx.font='bold 10px Pretendard,system-ui,sans-serif';
    ctx.textAlign='center';ctx.textBaseline='middle';
-   xTicks.forEach(i=>{const c=vis[i];if(!c)return;const x=X(i);
-     ctx.strokeStyle=PAL.axisLine;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,H-axisH);ctx.lineTo(Math.round(x)+.5,H-axisH+4);ctx.stroke();
-     ctx.fillText(fmtAxis(c.d,prevD),x,H-axisH+axisH/2+1);prevD=c.d;});
+   xTicks.forEach(i=>{const c=vis[i];if(!c)return;const tx=X(i);
+     ctx.strokeStyle=PAL.axisLine;ctx.beginPath();ctx.moveTo(Math.round(tx)+.5,H-axisH);ctx.lineTo(Math.round(tx)+.5,H-axisH+4);ctx.stroke();
+     /* [v17.8.51] 마지막 시각 라벨이 오른쪽 끝에서 잘려 사라지곤 했다(사용자 사진의
+        시간축). 글자 폭만큼 안쪽으로 당겨 그린다 — 눈금선은 제자리에 둔다. */
+     const txt=fmtAxis(c.d,prevD),tw=ctx.measureText(txt).width;
+     const lx=clamp(tx,x0+tw/2+1,x1c-tw/2-1);
+     ctx.fillText(txt,lx,H-axisH+axisH/2+1);prevD=c.d;});
    ctx.textAlign='left';}
   /* ══ 봉 위 OHLCV 범례 — 크로스헤어를 따라간다 ══ */
   const giRef=start+(hoverIdx!=null?hoverIdx:m-1);
@@ -20166,20 +20218,60 @@ function drawChart(){
       `<span class="cl-i"><i>고</i><b class="num" style="color:${PAL.up}">${usym+pfmt(hovBar.h)}</b></span>`+
       `<span class="cl-i"><i>저</i><b class="num" style="color:${PAL.down}">${usym+pfmt(hovBar.l)}</b></span>`+
       `<span class="cl-i"><i>종</i><b class="num" style="color:${ucol}">${usym+pfmt(hovBar.c)}</b></span>`+
-      `<span class="cl-i"><b class="num" style="color:${ucol}">${(chgV>0?'+':chgV<0?'-':'')+usym+pfmt(Math.abs(chgV))} (${pctS(rateV)})</b></span>`+
-      `<span class="cl-i"><i>거래량</i><b class="num">${chartVolTxt(hovBar.v)}</b></span>`+
+      `<span class="cl-i cl-chg"><b class="num" style="color:${ucol}">${(chgV>0?'+':chgV<0?'-':'')+usym+pfmt(Math.abs(chgV))}</b><em>(${pctS(rateV)})</em></span>`+
+      `<span class="cl-i cl-vol"><i>거래량</i><b class="num">${chartVolTxt(hovBar.v)}</b></span>`+
       `<span class="cl-n">${m}/${n}</span>`+
       ((isMinute(chartTf)&&n<=2&&minuteDiag)?`<span class="cl-warn">${minuteDiag}</span>`:'');
   }
   if(MAE){
     MAE.innerHTML=MAS.filter(([p])=>maOn[p]).map(([p,col])=>{
       const v=maAt(p,giRef);
-      return v==null?'':`<span class="cl-ma" style="color:${col}"><i style="background:${col}"></i>MA${p} <b class="num">${usym+pfmt(v)}</b></span>`;
+      return v==null?'':`<span class="cl-ma" style="color:${col}"><i style="background:${col}"></i><em class="mn">MA${p}</em> <b class="num">${usym+pfmt(v)}</b></span>`;
     }).join('');
   }
   /* 이전 그리기 좌표 — 포인터 처리(패닝·휠줌)가 같은 좌표계를 쓴다 */
-  chartGeo={start,end,m,padL,plotW,padR,padT,priceH,volTop,volH,axisH,slot,x0,x1,lo,hi};
+  /* [v17.8.51] plotW 는 '븐판' 폭 — 포인터 이동·휠 줌이 같은 좌표계를 쓰도록
+     매물대 전용 칸을 빼고 넘긴다. */
+  chartGeo={start,end,m,padL,plotW:plotW2,padR,padT,priceH,volTop,volH,axisH,slot,x0,x1,x1c,lo,hi,vpColW};
 }
+/* ══ [v17.8.51] 캔버스가 표시 크기를 바꾸면 다시 그린다 ══════════════════════
+   [증상] 라벨 밴드가 두 줄에서 다섯 줄로 늘거나 줄면 캔버스의 CSS 높이는 따라
+   바뀌는데 비트맵은 그린 시점 크기(예: 319px)로 남아, 브라우저가 그 비트맵을
+   285px 로 찌그러뜨려 그렸다. 그래서 축 글자가 뭉개지고 좌표가 밀렸다.
+   [고침] 캔버스 상자 크기 변화를 지켜보다가 조용히 한 번 다시 그린다. */
+try{
+  if(!canvas._ro&&window.ResizeObserver){
+    let _rt=0;
+    canvas._ro=new ResizeObserver(()=>{clearTimeout(_rt);_rt=setTimeout(()=>{try{drawChart();}catch(e){}},60);});
+    canvas._ro.observe(canvas);
+  }
+}catch(e){}
+/* ══ [v17.8.51] 가로로 밀 줄임 표시 ════════════════════════════════════════
+   기간·지표·오버레이 칩 줄은 화면보다 길 수 있다. 밀 것이 남아 있을 때만
+   오른쪽(또는 양쪽)에 흐림 힌트를 켜서, 칩이 글자 중간에서 잘린 것처럼 보이지
+   않게 한다. */
+function segHint(el){
+  if(!el)return;
+  try{
+    const rest=el.scrollWidth-el.clientWidth-el.scrollLeft;
+    el.classList.toggle('more',rest>4);
+    el.classList.toggle('prev',el.scrollLeft>4);
+  }catch(e){}
+}
+function segHintAll(){
+  ['tfSeg','maSeg','ovloSeg'].forEach(id=>segHint(document.getElementById(id)));
+  segHint(document.getElementById('chartLegend'));
+  segHint(document.getElementById('chartMa'));
+  try{infoTabsSync();}catch(e){}
+}
+try{
+  ['tfSeg','maSeg','ovloSeg','chartLegend','chartMa'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el&&!el._sh){el._sh=1;el.addEventListener('scroll',()=>segHint(el),{passive:true});}
+  });
+  window.addEventListener('resize',()=>{try{segHintAll();}catch(e){}});
+}catch(e){}
+
 /* 확대/축소·이동 */
 function effEnd(){return view.follow?curCandles.length-1:Math.min(view.end,curCandles.length-1);}
 let drag=null,pinch=null;
