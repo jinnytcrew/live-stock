@@ -10151,3 +10151,164 @@ body{overflow-x:clip;overflow-y:visible}
 .tr-acts{display:flex;gap:4px;flex-wrap:nowrap}
 .tr-acts .mc-btn{padding:5px 8px;font-size:11px}
 @media (max-width:400px){ .adm-sec .as-grid{grid-template-columns:1fr 1fr} .adm-sec .as-grid label{min-width:0} }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.54] 시세 폴링 모션 — 틱 플래시 · 숫자 롤 · LIVE 펄스
+   ──────────────────────────────────────────────────────────────────────────────
+   [왜] 3초(장중)마다 새 시세가 오는데 화면은 숫자만 조용히 갈아 끼웠다. 그래서
+     사용자 눈에는 "폴링이 도는지, 방금 올랐는지 내렸는지"가 잡히지 않았다
+     (2026-12-03 00:07 "주가 폴링 애니메이션 대폭 업그레이드 해").
+     해외 목록·보유 표·계좌 숫자에는 애니메이션이 아예 없었다.
+   [원칙]
+     ① 색은 테마 변수(--up/--down)만 쓴다 — 국내(빨강↑/파랑↓)와
+        글로벌 색설정(초록↑/빨강↓)이 같은 클래스로 함께 맞는다.
+     ② 레이아웃을 흔들지 않는다 — background·box-shadow·transform·text-shadow 만.
+        tabular-nums(.num)가 이미 고정폭이라 숫자가 바뀌어도 폭이 변하지 않는다.
+     ③ 요소를 통째로 다시 그리는 화면(보유 표·해외 헤더)은 '값이 바뀐 칸'의
+        HTML 에 클래스를 실어 보낸다 — 삽입되는 순간 애니메이션이 돈다.
+     ④ 움직임을 줄이기 설정(prefers-reduced-motion)에서는 모든 애니메이션이
+        꺼진다(위쪽 전역 규칙 `*{animation:none!important}` 가 그대로 적용된다).
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 틱 플래시: 배경 + 글로우 + 살짝 튀는 모션 + 위/아래에서 굴러 들어오는 숫자 ──
+   [주의] 글자를 자르는 clip-path·투명도 페이드는 쓰지 않는다. 큰 숫자(총자산)에서
+   하단이 잘리거나 잠깐 흐려져 '깨진 화면'으로 보였다(1차 QA 스크린샷에서 확인).
+   배경(±한 호가 틱)과 글로우, 짧은 상승·하락 방향의 미세한 이동만 남긴다. */
+.tk-up,.tk-dn{position:relative;border-radius:7px;will-change:transform}
+.tk-up{animation:tkTickUp .72s cubic-bezier(.2,.86,.28,1) both}
+.tk-dn{animation:tkTickDown .72s cubic-bezier(.2,.86,.28,1) both}
+@keyframes tkTickUp{
+  0%{background:color-mix(in srgb,var(--up) 20%,transparent);
+     box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 26%,transparent),0 0 12px color-mix(in srgb,var(--up) 30%,transparent);
+     text-shadow:0 0 11px color-mix(in srgb,var(--up) 58%,transparent);
+     transform:translateY(.1em)}
+  46%{background:color-mix(in srgb,var(--up) 11%,transparent);
+      text-shadow:0 0 6px color-mix(in srgb,var(--up) 30%,transparent);
+      transform:translateY(0)}
+  100%{background:transparent;box-shadow:none;text-shadow:none;transform:none}
+}
+@keyframes tkTickDown{
+  0%{background:color-mix(in srgb,var(--down) 20%,transparent);
+     box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 26%,transparent),0 0 12px color-mix(in srgb,var(--down) 30%,transparent);
+     text-shadow:0 0 11px color-mix(in srgb,var(--down) 58%,transparent);
+     transform:translateY(-.1em)}
+  46%{background:color-mix(in srgb,var(--down) 11%,transparent);
+      text-shadow:0 0 6px color-mix(in srgb,var(--down) 30%,transparent);
+      transform:translateY(0)}
+  100%{background:transparent;box-shadow:none;text-shadow:none;transform:none}
+}
+/* 표 칸(td)은 모서리를 둥글리지 않는다 — 옆 칸과 맞닿은 자리에 흰 이음매가 생겨
+   '칸이 두 동강 난' 것처럼 보였다(390px 스크린샷 확인). 칸 전체가 한 번에 물드는
+   것이 실제 MTS 의 틱 표시와도 같다. */
+td.tk-up,td.tk-dn,th.tk-up,th.tk-dn{transform-origin:50% 50%;border-radius:0}
+
+/* ── 지수 카드·관심종목에 이미 쓰던 플래시도 테마 색으로 맞춘다 ──
+   예전 keyframes 는 rgba(245,56,78) 같은 고정색이라, 색 설정을 '글로벌(초록↑)'로
+   바꾼 사용자에게는 상승이 빨갛게 번쩍였다. 뒤에 정의된 이 규칙이 이긴다. */
+@keyframes flashUp{
+  0%{background:color-mix(in srgb,var(--up) 24%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 26%,transparent),0 0 10px color-mix(in srgb,var(--up) 26%,transparent)}
+  100%{background:transparent;box-shadow:none}
+}
+@keyframes flashDn{
+  0%{background:color-mix(in srgb,var(--down) 24%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 26%,transparent),0 0 10px color-mix(in srgb,var(--down) 26%,transparent)}
+  100%{background:transparent;box-shadow:none}
+}
+@keyframes flashDown{
+  0%{background:color-mix(in srgb,var(--down) 24%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 26%,transparent),0 0 10px color-mix(in srgb,var(--down) 26%,transparent)}
+  100%{background:transparent;box-shadow:none}
+}
+.flash-up{animation:flashUp .72s ease-out}
+.flash-dn{animation:flashDn .72s ease-out}
+.fl-up{animation:flashUp .62s ease-out}
+.fl-down{animation:flashDown .62s ease-out}
+
+/* ── LIVE 표시: 심박 점(링) + 데이터 흐름 이퀄라이저 + 스캔 바 ── */
+.lvp{position:relative;display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;flex:0 0 auto}
+.lvp>i{position:absolute;inset:0;border-radius:50%;background:currentColor;opacity:.3;animation:lvpRing 2s ease-out infinite}
+.lvp>b{position:relative;width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.lvp.beat>b{animation:lvpBeat .52s ease-out}
+@keyframes lvpRing{0%{transform:scale(.45);opacity:.4}70%{transform:scale(1.15);opacity:0}100%{opacity:0}}
+@keyframes lvpBeat{0%{transform:scale(1)}38%{transform:scale(1.6);box-shadow:0 0 11px currentColor}100%{transform:scale(1)}}
+
+.lv-eq{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px;flex:0 0 auto}
+.lv-eq b{display:block;width:2px;border-radius:1px;background:currentColor;transform-origin:50% 100%;
+  animation:lvEq 1.15s ease-in-out infinite}
+.lv-eq b:nth-child(1){height:5px;animation-delay:-.12s}
+.lv-eq b:nth-child(2){height:9px;animation-delay:-.42s}
+.lv-eq b:nth-child(3){height:6px;animation-delay:-.72s}
+@keyframes lvEq{0%,100%{transform:scaleY(.4);opacity:.55}50%{transform:scaleY(1);opacity:1}}
+
+.lv-chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:900;letter-spacing:.2px;
+  padding:3px 8px;border-radius:999px;border:1px solid transparent;white-space:nowrap;line-height:1.35}
+.lv-chip em{font-style:normal;font-weight:800;opacity:.75}
+.lv-chip.on{color:#0a8f57;background:rgba(46,194,126,.13);border-color:rgba(46,194,126,.3)}
+.lv-chip.wait{color:#a46800;background:rgba(255,176,32,.15);border-color:rgba(255,176,32,.32)}
+.lv-chip.off{color:#c02436;background:rgba(245,56,78,.1);border-color:rgba(245,56,78,.26)}
+[data-theme="dark"] .lv-chip.on{color:#5eead4;background:rgba(46,194,126,.16);border-color:rgba(46,194,126,.3)}
+[data-theme="dark"] .lv-chip.wait{color:#fcd34d;background:rgba(255,176,32,.14);border-color:rgba(255,176,32,.28)}
+[data-theme="dark"] .lv-chip.off{color:#ff8b96;background:rgba(245,56,78,.14);border-color:rgba(245,56,78,.28)}
+/* 어두운 히어로(해외 카드) 위에서는 밝은 글자 */
+.lv-chip.ondark{color:#8ef0b8;background:rgba(46,194,126,.16);border-color:rgba(46,194,126,.34)}
+.lv-chip.ondark.wait{color:#fcd34d;background:rgba(255,176,32,.16);border-color:rgba(255,176,32,.32)}
+.lv-chip.ondark em{color:rgba(255,255,255,.72);opacity:1}
+
+/* 헤더 연결 알약 — 폴링이 도는 동안 얇은 스캔 빛이 지나간다 */
+.pill.live{position:relative;overflow:hidden}
+.pill.live::after{content:'';position:absolute;top:0;bottom:0;left:-45%;width:45%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(46,194,126,.55),transparent);animation:pillScan 2.6s linear infinite}
+@keyframes pillScan{0%{left:-45%}100%{left:105%}}
+
+/* 카드 머리의 스캔 라인 — 틱이 없어도 '지금도 받고 있다'를 보여 준다 */
+.scan-line{position:relative;overflow:hidden}
+.scan-line::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--up) 60%,transparent),transparent);
+  background-size:38% 100%;background-repeat:no-repeat;animation:scanLine 3.1s linear infinite}
+@keyframes scanLine{0%{background-position:-40% 0}100%{background-position:140% 0}}
+
+/* 관심종목 헤더 우측의 LIVE 칩 */
+.wl-live{display:flex;align-items:center;margin-left:auto;padding:2px 0 0}
+.ws-basis .wl-live{margin-left:auto}
+
+/* 종목 상세 LIVE 칩 — dLive 는 이미 알약 모양이다(테두리·배경 재사용) */
+.d-live.live-on{color:#0a8f57;border-color:rgba(46,194,126,.34);background:rgba(46,194,126,.1)}
+.d-live.live-wait{color:#a46800;border-color:rgba(255,176,32,.34);background:rgba(255,176,32,.12)}
+.d-live.live-off{color:#c02436;border-color:rgba(245,56,78,.3);background:rgba(245,56,78,.09)}
+[data-theme="dark"] .d-live.live-on{color:#5eead4;border-color:rgba(46,194,126,.34);background:rgba(46,194,126,.14)}
+[data-theme="dark"] .d-live.live-wait{color:#fcd34d;border-color:rgba(255,176,32,.32);background:rgba(255,176,32,.14)}
+[data-theme="dark"] .d-live.live-off{color:#ff8b96;border-color:rgba(245,56,78,.3);background:rgba(245,56,78,.14)}
+
+/* 숫자가 바뀌는 순간 아주 짧게 굵어진다 — 눈이 변화를 따라가는 데 도움 */
+@keyframes tkGlowOnce{0%{filter:brightness(1.35)}100%{filter:none}}
+
+/* 모바일: 애니메이션은 유지하되 글로우 반경을 줄여 성능·가독성 확보 */
+@media (max-width:640px){
+  /* 좁은 화면: 글로우 반경·이동폭을 줄여 성능과 가독성을 지킨다 */
+  @keyframes tkTickUp{
+    0%{background:color-mix(in srgb,var(--up) 18%,transparent);
+       box-shadow:0 0 0 1px color-mix(in srgb,var(--up) 22%,transparent),0 0 7px color-mix(in srgb,var(--up) 24%,transparent);
+       text-shadow:0 0 7px color-mix(in srgb,var(--up) 50%,transparent);transform:translateY(.07em)}
+    46%{background:color-mix(in srgb,var(--up) 10%,transparent);text-shadow:none;transform:translateY(0)}
+    100%{background:transparent;box-shadow:none;text-shadow:none;transform:none}
+  }
+  @keyframes tkTickDown{
+    0%{background:color-mix(in srgb,var(--down) 18%,transparent);
+       box-shadow:0 0 0 1px color-mix(in srgb,var(--down) 22%,transparent),0 0 7px color-mix(in srgb,var(--down) 24%,transparent);
+       text-shadow:0 0 7px color-mix(in srgb,var(--down) 50%,transparent);transform:translateY(-.07em)}
+    46%{background:color-mix(in srgb,var(--down) 10%,transparent);text-shadow:none;transform:translateY(0)}
+    100%{background:transparent;box-shadow:none;text-shadow:none;transform:none}
+  }
+}
+
+/* ══ [v17.8.54-1] 큰 표시 숫자(총자산·국내/해외 합계)의 틱 배경 ═════════════════
+   이 숫자들은 블록 폭을 다 차지해, 배경 플래시가 카드 폭만큼 넓은 '띠'로 퍼졌다
+   (390px 스크린샷 확인). 숫자 폭에 맞춰 배경을 두르고, 좌우 여백은 음수 마진으로
+   상쇄해 정렬은 그대로 둔다. */
+#homeAssets.tk-up,#homeAssets.tk-dn,
+#acctAssets.tk-up,#acctAssets.tk-dn,
+.hm-v.tk-up,.hm-v.tk-dn,
+.uz-minehead b.tk-up,.uz-minehead b.tk-dn,
+#homePnl.tk-up,#homePnl.tk-dn,#homeRate.tk-up,#homeRate.tk-dn,
+#acctPnl.tk-up,#acctPnl.tk-dn,#acctRate.tk-up,#acctRate.tk-dn{
+  display:inline-block;width:max-content;max-width:100%;
+  padding:0 .18em;margin:0 -.18em;
+}

@@ -15694,7 +15694,7 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.53",
+  version: "17.8.54",
   releasedAt: "2026-11-30 22:20",
   notes: [
     "상·하한가 잠금 도입 — 상한가에서는 매수, 하한가에서는 매도가 대기 접수",
@@ -19475,7 +19475,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.53";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.54";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19828,7 +19828,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-11-30 22:20"; BUNDLED_VERSION.notes = ["입장 화면이 '실행 환경을 확인하는 중 8%'에서 굳고 버전이 'v—'로 남던 문제","원인은 앱 코드(app.js)를 받지 못하면 진행 막대가 8%에서 멈추고 버전도 채워지지 않는 구조","앱 코드를 두 번 더 자동으로 다시 받아 본다(회선이 흔들려도 복구)","그래도 안 되면 이유와 [다시 시도]·[캐시 정리 후 다시 시작]을 입장 화면에 띄운다","버전은 HTML 이 즉시 찍는다 — 'v—' 가 남지 않는다","앱 코드(2MB) 요청을 문서 첫머리에서 시작 — 입장 화면 대기 시간 단축","앱이 늦게 떠도 입장 화면이 화면을 영영 덮지 않는다","서비스 워커가 요청 실패를 분명한 오류(504)로 돌려준다"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-11-30 22:20"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 00:30"; BUNDLED_VERSION.notes = ["국내·해외 주가 폴링 애니메이션 전면 개편 — 상승·하락 배경 플래시 + 글로우 + 숫자 롤","틱 방향은 직전 값 대비로 판정 — 등락 색은 전일 대비 그대로 두고 방향만 플래시","적용 범위 확대 — 관심종목 세 칸, 종목 상세 현재가·등락, 호가 현재가 줄","보유 표(현재가·평가금액·손익·수익률)와 홈·내 계좌 총자산 숫자에 틱 모션","해외 목록·해외 상세·해외 보유 요약·검색 결과 목록까지 같은 모션 적용","관심종목·종목 상세·해외 헤더에 LIVE 펄스·이퀄라이저·스캔 표시와 실제 폴링 주기","시세가 도착할 때마다 LIVE 점이 뛴다 — 값이 안 바뀌는 시간대에도 폴링 생존 표시","지수 카드 플래시 색을 테마 색 변수로 통일(색 설정과 어긋나던 문제)"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 00:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

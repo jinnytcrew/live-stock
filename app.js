@@ -1905,7 +1905,7 @@ function eaBucket(f){
 }
 const EA_BUCKET_KO={nodata:'구성 미제공(해외·합성)',partial:'일부 구성종목만 확보',check:'구성종목 확인필요',error:'조회 실패'};
 import { LiveFeed } from '/feed.js?v=95';
-import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=363';   // [v2.2] 실행 중 번들의 진짜 버전
+import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=364';   // [v2.2] 실행 중 번들의 진짜 버전
 import { stockLogo, logoProbe, logoApply, logoMark, logoMiss, logoProxies, logoProbeRelay, LOGO_SRC_NAMES, logoPlanVer } from '/logo.js?v=430';                                  // [v2.6] 종목 로고
 const $=(id)=>document.getElementById(id);
 /* [추가] 안전한 클릭 바인딩 — 요소가 없거나 핸들러가 실패해도 스크립트 전체가 죽지 않는다. */
@@ -2028,6 +2028,109 @@ const pctS=(n)=>(n>0?'+':'')+(+n).toFixed(2)+'%';
 const dirOf=(n)=>n>0?'up':n<0?'down':'flat';
 const arrow=(d)=>d==='up'?'▲':d==='down'?'▼':'―';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.54] 시세 틱 모션 엔진
+   ──────────────────────────────────────────────────────────────────────────────
+   [왜] 폴링은 계속 도는데 화면은 숫자만 조용히 갈아 끼웠다. 그래서 사용자 눈에는
+     "폴링이 도는지, 방금 올랐는지 내렸는지"가 잡히지 않았다(2026-12-03 00:07 제보).
+     더 큰 문제는 적용 범위였다 — 틱 플래시가 관심종목 현재가 칸과 종목 상세
+     현재가에만 있었고, 해외 목록·해외 상세·보유 표·계좌 숫자·순위 목록에는
+     아예 없었다. 같은 폴링인데 어떤 화면은 조용하고 어떤 화면만 깜빡인 셈이다.
+   [어떻게] 두 가지 기억 방식을 둔다.
+     ① tkEl(el,값) — 사라지지 않는 요소(관심종목·해외 목록처럼 DOM 을 다시 만들지
+        않고 글자만 바꾸는 칸)에 마지막 값을 새겨 둔다. 요소 자체가 기억이므로
+        화면을 다시 그려 새 요소가 되면 기억도 없어져 헛플래시가 나지 않는다.
+     ② tkMem(키,값) — 통째로 innerHTML 을 다시 만드는 화면(보유 표·해외 헤더·
+        계좌 숫자)용. 키로 마지막 값을 기억하고, 바뀐 칸의 HTML 에 클래스를 실어
+        삽입되는 순간 애니메이션이 돌게 한다.
+   [방향] 1 = 상승 틱, -1 = 하락 틱, 0 = 변화 없음(플래시 없음).
+     등락 '색'(전일 대비)과 틱 '방향'(직전 값 대비)은 다르다 — 오늘 -3%인 종목이
+     방금 한 틱 올랐으면 상승 플래시가 맞다(MTS 와 같은 규칙).
+   ══════════════════════════════════════════════════════════════════════════════ */
+var _tkRM=false, _tkMem={}, _tkMemN=0, _tkBeatAt=0;
+try{ _tkRM=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){}
+function tkEl(el,v){
+  if(!el)return 0;
+  const p=el._tkv; el._tkv=v;
+  if(p==null||v==null||v===p)return 0;
+  return v>p?1:-1;
+}
+/* 요소가 '다른 종목'으로 바뀐 경우에는 비교하지 않는다 — 종목을 바꿨을 뿐인데
+   가격이 크게 달라졌다고 플래시가 돌면 시세가 튄 것처럼 오해한다. */
+function tkElOf(el,code,v){
+  if(!el)return 0;
+  if(el._tkc!==code){ el._tkc=code; el._tkv=v; return 0; }
+  return tkEl(el,v);
+}
+function tkMem(k,v){
+  const p=_tkMem[k]; _tkMem[k]=v;
+  if(++_tkMemN>24000){ _tkMem={}; _tkMemN=0; }         /* 오래 켜 둬도 메모리가 늘지 않게 */
+  if(p==null||v==null||v===p)return 0;
+  return v>p?1:-1;
+}
+function tkCls(d){ return d>0?' tk-up':d<0?' tk-dn':''; }
+function tkFlash(el,d){
+  if(!el||!d||_tkRM)return;
+  el.classList.remove('tk-up','tk-dn');
+  void el.offsetWidth;                                  /* 클래스 리트리거 — 같은 방향 연속 틱도 다시 돈다 */
+  el.classList.add(d>0?'tk-up':'tk-dn');
+}
+/* 값을 쓰고, 바뀌었으면 플래시까지 */
+function tkSet(el,txt,d){
+  if(!el)return;
+  const s=String(txt);
+  if(el.textContent!==s)el.textContent=s;
+  if(d)tkFlash(el,d);
+}
+/* 폴링이 살아 있음을 알리는 심박 — 시세가 한 묶음 도착할 때 LIVE 점이 한 번 뛴다.
+   값이 전혀 안 바뀌는 시간대(장 마감·프리마켓 초입)에도 "지금도 받고 있다"를 보여 준다. */
+function tkBeat(){
+  const t=Date.now();
+  if(t-_tkBeatAt<220)return;                            /* 한 묶음(수십 종목)에 한 번만 */
+  _tkBeatAt=t;
+  try{
+    document.querySelectorAll('.lvp').forEach(function(d){
+      d.classList.remove('beat'); void d.offsetWidth; d.classList.add('beat');
+    });
+  }catch(e){}
+}
+/* 폴링 주기를 사람이 읽는 문구로 — 'LIVE · 3초' 처럼 지금 실제 주기를 보여 준다 */
+function tkIvTxt(ms){
+  const s=Math.max(1,Math.round((ms||0)/1000));
+  return s>=60 ? Math.round(s/60)+'분' : s+'초';
+}
+/* ── LIVE 칩 ────────────────────────────────────────────────────────────────
+   폴링이 실제로 몇 초마다 도는지 그대로 적는다. 장이 꺼져 있어 1분 확인으로
+   내려간 시간대에는 '대기 · 1분'으로 사실대로 말한다 — 숫자가 안 변하는 것과
+   폴링이 죽은 것은 다른 일이고, 이 칩이 그 차이를 보여 준다.
+   구조는 상태가 바뀔 때만 다시 만든다(펄스 애니메이션이 끊기지 않게). */
+var _plsAt=0,_plsCache=null;
+function pollLiveState(){
+  const now=Date.now();
+  if(_plsCache&&now-_plsAt<4000)return _plsCache;
+  let r;
+  try{
+    if(connState==='off') r={s:'off',txt:'연결 오류'};
+    else{
+      const should=(typeof quoteShouldPoll==='function')&&quoteShouldPoll();
+      const ms=(typeof quoteIv==='function')?quoteIv():60000;
+      const live=connState==='on'&&!connPaused&&!fnSafe()&&should;
+      r={s:live?'on':'wait',txt:(live?'LIVE · ':'대기 · ')+tkIvTxt(ms)};
+    }
+  }catch(e){ r={s:'wait',txt:'갱신 상태 확인 중'}; }
+  _plsAt=now;_plsCache=r;return r;
+}
+function paintLiveChip(el,st){
+  if(!el||!st)return;
+  const k=st.s+'|'+st.txt;
+  if(el._lk===k)return;
+  el._lk=k;
+  el.className='lv-chip '+st.s+(el.dataset&&el.dataset.ondark?' ondark':'');
+  el.innerHTML=`<span class="lvp"><i></i><b></b></span>${st.txt}`;
+}
+function paintWatchLiveChip(){ paintLiveChip($('wlLiveChip'),pollLiveState()); }
+
 let UP='#f5384e',DOWN='#2f74ff';
 /* ===== 사용자 설정(테마·거래·색상 등) ===== */
 const DEFAULT_SETTINGS={theme:'auto', realHours:true, color:'kr', orderPass:true};
@@ -4117,11 +4220,23 @@ let connPaused=false;
 function renderConnPill(){
   const p2=n=>String(n).padStart(2,'0'),nw=new Date();
   const ts=`${p2(nw.getHours())}:${p2(nw.getMinutes())}:${p2(nw.getSeconds())}`;
+  /* ══ [v17.8.54] LIVE 표시 강화 ══════════════════════════════════════════════
+     [왜] 이 시계는 1초마다 다시 그린다. 그런데 모양까지 매초 새로 만들면
+       방금 건 펄스·이퀄라이저 애니메이션이 매초 처음부터 다시 시작해 오히려
+       '멈춘 듯한' 그림이 된다. → 구조는 상태가 바뀔 때만 만들고, 초는 숫자만
+       갈아 끼운다. 실시간일 때는 얇은 스캔 빛이 알약을 계속 지나간다. */
   const el=$('connPill');
   if(el){
     const label=connState==='on'?(fnSafe()?'절약 모드':connPaused?'갱신 대기':'실시간'):connState==='off'?'연결 오류':'연결 중';
     const dot=connState==='on'?'on':connState==='off'?'off':'idle';
-    el.innerHTML=`<span class="dot ${dot}"></span>${label} · ${ts}`;
+    const live=connState==='on'&&!connPaused&&!fnSafe();
+    const key=label+'|'+dot+'|'+(live?1:0);
+    if(el._cpK!==key){
+      el._cpK=key;
+      el.classList.toggle('live',live);
+      el.innerHTML=`<span class="dot ${dot}"></span>${live?'<span class="lvp"><i></i><b></b></span>':''}<span>${label} · <b class="cp-ts num">${ts}</b></span>`;
+    }
+    const tEl=el.querySelector('.cp-ts'); if(tEl)tEl.textContent=ts;
   }
   const dl=$('dLive');
   if(dl){
@@ -4143,12 +4258,22 @@ function renderConnPill(){
     try{ if(tone==='aft'&&typeof nxtCapability==='function'&&typeof selected!=='undefined'&&selected){
       if(nxtCapability(selected)===false)tone='off';        /* 아침(pre)은 KRX 전용도 '장 시작 전'이 자연스러우니 그대로 둔다 */
     } }catch(e){}
-    dl.innerHTML=
-      tone==='on' ? `<span class="dot on"></span>실시간 시세 · ${ts} 갱신`
-      :tone==='pre'? `<span class="dot idle"></span>장 시작 전 · 직전 종가 기준 · ${ts}`
-      :tone==='aft'? `<span class="dot idle"></span>시간외·NXT 진행 중 · 최근 체결 기준 · ${ts}`
-      : `<span class="dot off"></span>장마감 · 종가 기준 · ${ts}`;
+    const _dlK=tone+'|'+(dl._dlSel||'');
+    if(dl._dlK!==_dlK){
+      dl._dlK=_dlK;
+      dl.className='d-live '+(tone==='on'?'live-on':(tone==='pre'||tone==='aft')?'live-wait':'live-off');
+      const head =
+        tone==='on' ? '실시간 시세'
+        :tone==='pre'? '장 시작 전 · 직전 종가 기준'
+        :tone==='aft'? '시간외·NXT 진행 중 · 최근 체결 기준'
+        : '장마감 · 종가 기준';
+      dl.innerHTML=`<span class="lvp"><i></i><b></b></span><i class="lv-eq"><b></b><b></b><b></b></i><span>${head} · <b class="dl-ts num">${ts}</b> 갱신</span>`;
+    }
+    const dt=dl.querySelector('.dl-ts'); if(dt)dt.textContent=ts;
+    dl._dlSel=selected;   /* 종목을 바꿔 NXT 판정이 달라지면 다시 그린다 */
   }
+  /* 관심종목 화면의 LIVE 칩도 같은 상태를 따른다 */
+  try{ paintWatchLiveChip(); }catch(e){}
 }
 // 매초 도는 시계 — 폴링 주기(장중 2초·마감 15초)와 무관하게 헤더 시각을 초 단위로 항상 갱신
 try{renderConnPill();}catch(e){}
@@ -7905,10 +8030,16 @@ function applyQuote(q,isSnap){
     try{syncPriceField(false);}catch(e){}
     try{paintBookLive(q.code);}catch(e){}
     if(isMinute(chartTf)){curCandles=minuteSeries(q.code,minutesOf(chartTf));if(view.follow)view.end=curCandles.length-1;drawChart();}if(curFund&&curFund.code===q.code&&(infoTab==='consensus'||infoTab==='summary'))renderInfo();if(infoTab==='ai')renderAiStock($('infoBody'));}
-  // 값이 실제로 바뀌면 현재가에 플래시 효과(실시간 체감)
+  /* ══ [v17.8.54] 값이 바뀌면 현재가·등락 줄에 틱 모션 ═══════════════════════
+     방향은 '직전 값 대비'(MTS 규칙) — 오늘 -3% 인 종목이 방금 한 틱 올랐으면
+     상승 플래시가 맞다. 등락 '색'은 전일 대비 그대로 둔다.
+     기존 flash-up/flash-dn 은 화면 전체가 다시 그려지는 곳에서만 살아 있었고
+     시간도 짧았다 — 여기서는 테마 색·글로우·숫자 롤이 함께 도는 tk-* 로 바꿨다. */
   if(!isSnap&&prevP!=null&&q.price!=null&&q.price!==prevP&&currentView==='trade'&&q.code===selected){
-    const el=$('dPrice');if(el){el.classList.remove('flash-up','flash-dn');void el.offsetWidth;el.classList.add(q.price>prevP?'flash-up':'flash-dn');}
+    const _d=q.price>prevP?1:-1;
+    tkFlash($('dPrice'),_d); tkFlash($('dChange'),_d);
   }
+  try{ tkBeat(); }catch(e){}       /* 시세가 도착했다 — LIVE 점이 뛴다 */
 }
 
 /* ===== 서버 호출 보호: 함수 호출 사용량 상한(월/일, 속도설정 연동) ===== */
@@ -13730,7 +13861,7 @@ function renderWatch(){
      const up=ch.filter(x=>x.p>0).length,dn=ch.filter(x=>x.p<0).length,avg=ch.reduce((a,x)=>a+x.p,0)/ch.length;
      const srt=ch.slice().sort((a,b)=>b.p-a.p),best=srt[0],worst=srt[srt.length-1];
      const bs=sessionBasis();
-     sumBar=`<div class="wl-stats">
+     sumBar=`<div class="wl-stats scan-line">
        <div class="ws-c"><span>상승 / 하락</span><b><i class="up">${up}</i> / <i class="down">${dn}</i></b></div>
        <div class="ws-c"><span>평균 등락</span><b class="num ${avg>=0?'up':'down'}">${pctS(avg)}</b></div>
        <div class="ws-c click" data-code="${best.st.code}"><span>베스트</span><b>${anyLogo(best.st.code,best.st.name,'xs')}<u class="ws-nm">${nmText(best.st.code)}</u> <i class="num up">${pctS(best.p)}</i></b></div>
@@ -13756,6 +13887,7 @@ function renderWatch(){
       ${curF?`<button class="wl-mini danger" id="wlSelRm">이 폴더에서 빼기</button>`:''}
       <span class="wl-sp"></span><button class="wl-mini" id="wlSelX">완료</button></div>`:'';
   w.innerHTML=tabs+guestNote+tools+sumBar+body+selBar;
+  try{ paintWatchLiveChip(); }catch(e){}   /* [v17.8.54] LIVE 칩을 현재 상태로 */
   w.querySelectorAll('.ws-c.click').forEach(el=>el.onclick=()=>openTrade(el.dataset.code));
   wireWatchUi();
   const tb=$('watchBody');
@@ -13973,14 +14105,21 @@ function miniCandle(code,w,h){
 function updateWatchRow(code){
   const px=$('wpx-'+code);if(!px){renderWatch();return;}
   const w=watchCells(code),tds=px.closest('tr').children;
-  px.textContent=w.px;px.className='num '+w.dir;
-  tds[2].textContent=w.diff;tds[2].className='num '+w.dir;
-  tds[3].textContent=w.rate;tds[3].className='num '+w.dir;
+  /* ══ [v17.8.54] 세 칸(현재가·전일대비·등락률)을 모두 틱 모션으로 ═════════
+     예전에는 현재가 칸만 0.6초 배경으로 살짝 물들었다. 등락폭·등락률은
+     숫자만 조용히 바뀌어 '변화가 없는 것처럼' 보였다.
+     방향은 직전 값 대비 — className 을 먼저 정리한 뒤 클래스를 붙여야
+     다음 틱에서도 애니메이션이 다시 돈다. */
+  const dPx=tkEl(px,w.price);
+  const dDf=tds[2]?tkEl(tds[2],w.diff):0;
+  const dRt=tds[3]?tkEl(tds[3],w.rate):0;
+  px.textContent=w.px;px.className='num '+w.dir;tkFlash(px,dPx);
+  if(tds[2]){tds[2].textContent=w.diff;tds[2].className='num '+w.dir;tkFlash(tds[2],dDf);}
+  if(tds[3]){tds[3].textContent=w.rate;tds[3].className='num '+w.dir;tkFlash(tds[3],dRt);}
   /* [v2.7] '봉' 열이 tds[4]로 들어와 거래량이 tds[5]로 밀렸다. 인덱스를 함께 옮긴다. */
   const cd=$('wcd-'+code); if(cd)cd.innerHTML=miniCandle(code);
   if(tds[5])tds[5].textContent=w.vol;
   /* [수정] 예전엔 마지막 칸에 거래대금을 써서 '목표가 알림' 버튼을 지워 버렸다. 이 칸은 건드리지 않는다. */
-  if(lastPx[code]!==undefined&&lastPx[code]!==w.price){px.classList.remove('fl-up','fl-down');void px.offsetWidth;px.classList.add(w.price>lastPx[code]?'fl-up':'fl-down');}
   lastPx[code]=w.price;
 }
 /* ══ [v17.8.0] MTS 종목 미리보기 패널 ════════════════════════════════════════
@@ -14517,7 +14656,10 @@ function renderDetail(){
     if(v.trim())stockMemos[s.code]=v.trim(); else delete stockMemos[s.code];
     saveState(); renderDetail();
   };
-  const pe=$('dPrice');pe.textContent=has?KRW(_px):'—';pe.className='d-price num '+dir;
+  const pe=$('dPrice');
+  if(pe){ const _dP=tkElOf(pe,selected,_px);
+    pe.textContent=has?KRW(_px):'—';pe.className='d-price num '+dir;
+    tkFlash(pe,_dP); }
   // 대표 시세가 통합 시세임을 명시
   const uq=unifiedQuote(s.code), ex=exCache[s.code];
   safeRun('bells',updateDetailBells);
@@ -14528,7 +14670,10 @@ function renderDetail(){
     srcLab.textContent=b[0];
     srcLab.className='d-src '+b[1];
   }
-  $('dChange').innerHTML=has?`<span class="${dir}"><span class="arrow">${arrow(dir)}</span> ${signed(diff)}</span><span class="${dir}">${pctS(p)}</span>`:'';
+  const _ce=$('dChange');
+  if(_ce){ const _dC=tkElOf(_ce,selected,_px);
+    _ce.innerHTML=has?`<span class="${dir}"><span class="arrow">${arrow(dir)}</span> ${signed(diff)}</span><span class="${dir}">${pctS(p)}</span>`:'';
+    tkFlash(_ce,_dC); }
   /* ══ [v9.71] 거래량이 증권사 화면과 달라 보이던 이유를 밝힌다 ══════════════
      서버는 KRX 정규장 누적과 NXT 시간외 누적을 합친 '통합 거래량'을 보낸다
      (v5.5). 그런데 화면 라벨은 그냥 '거래량'이라, KRX 기준만 보여 주는
@@ -16852,7 +16997,12 @@ function paintBookLive(code){
     const el=$('orderBookBody'); if(!el)return;
     const px=livePx(code,null); if(!(px>0))return;
     const b=el.querySelectorAll('.ob-rt-m b');
-    if(b&&b.length){ b[b.length-1].textContent=KRW(px); }
+    if(b&&b.length){ const last=b[b.length-1];
+      /* [v17.8.54] 호가 세로줄 끝의 현재가 표시도 틱 모션 — 호가창을 보고 있어도
+         "지금도 체결이 들어오고 있다"가 보이게. */
+      const _d=tkEl(last,px);
+      last.textContent=KRW(px);
+      tkFlash(last,_d); }
   }catch(e){}
 }
 /* 호가 탭을 보고 있는 동안만 갱신한다 — 안 보는 화면을 계속 부르지 않는다 */
@@ -18035,10 +18185,16 @@ function renderHoldings(){
     const evalAmt=hEvalKRW(h),cost=hCostKRW(h),pnl=evalAmt-cost,rate=cost?pnl/cost*100:0,dir=dirOf(pnl);
     const wgt=evalAmt/totEval*100;
     const P=(v)=>h.us?('$'+USD2(v)):KRW(v);
+    /* ══ [v17.8.54] 보유 표도 틱 모션 ═══════════════════════════════════════
+       표를 통째로 다시 만드는 화면이라 요소가 매번 새로 태어난다 — 요소 기억
+       대신 키 기억(tkMem)을 쓰고, 값이 바뀐 칸에만 클래스를 실어 보낸다.
+       삽입되는 순간 애니메이션이 돌므로 다시 그려도 끊기지 않는다. */
+    const _tPx=tkMem('h:'+h.code+':px',price), _tEv=tkMem('h:'+h.code+':ev',evalAmt),
+          _tPl=tkMem('h:'+h.code+':pl',pnl), _tRt=tkMem('h:'+h.code+':rt',Math.round(rate*100)/100);
     return `<tr data-code="${h.code}" ${h.us?'data-usopen="1"':''}><td><div class="td-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="td-t"><span class="nm">${nm}</span>${h.us?'<span class="mkt-tag nxt" style="background:#1d3f8f">🇺🇸 미국</span>':mktTag(h.code,s.market)}<br><span class="cd num">${h.us?h.code:codeLine(h.code,s.market)}</span></div></div></td>
       <td class="num">${h.us?fmtQty(h.qty):KRW(h.qty)}</td><td class="num">${P(h.avg)}</td>
-      <td class="num ${s.price!=null?dirOf(s.price-s.prevClose):'flat'}">${P(price)}</td>
-      <td class="num">${KRW(evalAmt)}</td><td class="num ${dir}">${signed(pnl)}</td><td class="num ${dir}">${pctS(rate)}</td>
+      <td class="num ${s.price!=null?dirOf(s.price-s.prevClose):'flat'}${tkCls(_tPx)}">${P(price)}</td>
+      <td class="num${tkCls(_tEv)}">${KRW(evalAmt)}</td><td class="num ${dir}${tkCls(_tPl)}">${signed(pnl)}</td><td class="num ${dir}${tkCls(_tRt)}">${pctS(rate)}</td>
       <td class="hw-cell"><div class="hw-bar"><i style="width:${Math.min(100,wgt).toFixed(1)}%"></i></div><span class="num">${wgt.toFixed(1)}%</span></td>
       <td class="cdl-td">${miniCandle(h.code)}</td></tr>`;}).join('')
     /* [v17.1] 빈 상태가 오른쪽으로 밀려 잘리던 문제(첨부 5번) — 표에 min-width:520px 이
@@ -19038,8 +19194,12 @@ function renderPortfolioNumbers(){
   cash=intOf(cash,0);if(cash<0)cash=0;
   const usdKrw=Math.round(((+usdCash)||0)*(usFx()||0));            // [v4.29] 달러 예수금 원화 환산
   const pnl=te-tc,assets=te+cash+usdKrw,rate=tc?pnl/tc*100:0,dir=dirOf(pnl);
-  const set=(id,txt,cls)=>{const e=$(id);if(!e)return;e.textContent=txt;if(cls!==undefined)e.className='num '+cls;};
-  set('homeAssets',KRW(assets)+'원');set('homePnl',signed(pnl),dir);set('homeRate',pctS(rate),dir);
+  /* ══ [v17.8.54] 계좌 숫자도 틱 모션 — 총자산·평가손익·수익률이 바뀌면 그 자리에서
+     번쩍인다. cls 가 undefined 일 때 className 을 'num undefined' 로 덮던 것도 막았다. */
+  const set=(id,txt,cls,val)=>{const e=$(id);if(!e)return;
+    const _d=(val!=null)?tkMem('n:'+id,val):0;
+    e.textContent=txt; if(cls!==undefined)e.className='num '+cls; tkFlash(e,_d);};
+  set('homeAssets',KRW(assets)+'원',undefined,assets);set('homePnl',signed(pnl),dir,pnl);set('homeRate',pctS(rate),dir,Math.round(rate*100)/100);
   /* ══ [v4.72] 국내·해외를 각각의 상자로 ═══════════════════════════════════
      합계 한 줄 옆에 달러를 덧붙이니 어느 쪽이 얼마인지 여전히 애매했다.
      원화 자산과 달러 자산을 아예 갈라 각자의 예수금·보유 평가액까지 보여 준다. */
@@ -19049,15 +19209,17 @@ function renderPortfolioNumbers(){
     (holdings||[]).forEach(h=>{ if(!h)return; const v=hEvalKRW(h); if(h.us)usHold+=v; else krHold+=v; });
     const usCashKrw=(+usdCash||0)*(fx>0?fx:0);
     const krTot=intOf(cash,0)+krHold, usTot=usCashKrw+usHold;
-    const set2=(id,txt)=>{const e=$(id); if(e)e.textContent=txt;};
-    set2('hmKrTot',KRW(Math.round(krTot))+'원');
+    const set2=(id,txt,val)=>{const e=$(id); if(!e)return;
+      const _d=(val!=null)?tkMem('n:'+id,val):0;
+      e.textContent=txt; tkFlash(e,_d);};
+    set2('hmKrTot',KRW(Math.round(krTot))+'원',Math.round(krTot));
     set2('hmKrCash',KRW(intOf(cash,0))+'원');
-    set2('hmKrHold',KRW(Math.round(krHold))+'원');
+    set2('hmKrHold',KRW(Math.round(krHold))+'원',Math.round(krHold));
     /* 해외는 달러가 기준 — 원화 환산은 아래 작은 글씨로 곁들인다 */
     const usdTotal=(+usdCash||0)+(fx>0?usHold/fx:0);
-    set2('hmUsTot',fx>0?('$'+USD2(usdTotal)):'—');
+    set2('hmUsTot',fx>0?('$'+USD2(usdTotal)):'—',fx>0?Math.round(usdTotal*100)/100:null);
     set2('hmUsCash','$'+USD2(+usdCash||0));
-    set2('hmUsHold',fx>0?('$'+USD2(usHold/fx)):'—');
+    set2('hmUsHold',fx>0?('$'+USD2(usHold/fx)):'—',fx>0?Math.round(usHold/fx*100)/100:null);
     const box=$('hmSplit');
     if(box){
       const kv=box.querySelector('.hm-box.us .hm-v');
@@ -19080,7 +19242,7 @@ function renderPortfolioNumbers(){
      if(usdCash>0)set('homeUsd','$'+USD2(usdCash)+' · '+KRW(usdKrw)+'원'); }}
   /* [v4.79] 자산 비중 막대 제거 — 국내·해외 상자에 이미 금액이 나온다 */
 
-  set('acctAssets',KRW(assets)+'원');set('acctPnl',signed(pnl),dir);set('acctRate',pctS(rate),dir);set('acctCash',KRW(cash)+'원'+(usdCash>0?' + $'+USD2(usdCash):''));
+  set('acctAssets',KRW(assets)+'원',undefined,assets);set('acctPnl',signed(pnl),dir,pnl);set('acctRate',pctS(rate),dir,Math.round(rate*100)/100);set('acctCash',KRW(cash)+'원'+(usdCash>0?' + $'+USD2(usdCash):''));
 }
 /* ══ [v16.6] 예수금 변경 정책 게이트 ═══════════════════════════════════════════
    최초 1회(계좌 개설)만 즉시 반영하고, 그 뒤에는 관리자 접수 절차로 보낸다.
@@ -19479,17 +19641,20 @@ function paintSearchLive(){
         const txt=us?('$'+USD2(px)):KRW(px);
         const cur=pe.getAttribute('data-v');
         if(cur!==String(px)){
+          /* [v17.8.54] 값이 바뀐 행만 틱 모션(직전 값 대비 방향) */
+          const _pv=cur!=null?Number(cur):null;
+          const _d=(_pv!=null&&isFinite(_pv)&&_pv!==px)?(px>_pv?1:-1):0;
           pe.setAttribute('data-v',String(px));
           pe.innerHTML=(us?usBadgeHtml():mktBadgeHtml(code))+txt
             +(us?`<small class="us-krw">${USDKR(px)}</small>`:'');
           pe.classList.remove('up','down','flat'); pe.classList.add('num',dir);
+          tkFlash(pe,_d); if(ce)tkFlash(ce,_d);
         }
       }
       if(ce&&rate!=null){
         ce.textContent=(us?'':arrow(dir)+' ')+((rate>=0?'+':'')+rate.toFixed(2)+'%');
         ce.classList.remove('up','down','flat'); ce.classList.add('num',dir);
-      }
-      n++;
+      }      n++;
     });
     /* 캔들은 값이 바뀐 것만 다시 그린다 — 함수 안에서 자체 판단한다 */
     try{ srCandlesPaint(box); }catch(e){}
@@ -23486,6 +23651,7 @@ function usApplyQuote(reu,q){
     w52h:usQ[t].w52h,w52l:usQ[t].w52l,ex:usMeta[t].sfx};
   ohlSanitize(byCode[t]);   /* [v15.4.8] 해외 시세도 같은 위생 */
   usReflat(t);              /* [v17.8.22] 초기화 구간이면 전일 종가 = 현재가 */
+  tkBeat();                 /* [v17.8.54] 해외 시세가 도착했다 — LIVE 점이 뛴다 */
   return true;
 }
 /* [v4.62] cap 은 필요한 화면에서만 요청한다 — 목록에서는 시가총액을 쓰지 않으므로
@@ -24272,9 +24438,14 @@ function renderUsHero(){
     :ses.phase==='pre'?`정규장까지 프리마켓 시세로 표시됩니다`
     :ses.phase==='after'?`애프터마켓 체결가로 표시됩니다`
     :`실시간 체결 중`;
+  /* [v17.8.54] 해외 시세 헤더의 LIVE 칩 — 실제 폴링 주기(정규장 20초·확장 1분)를
+     그대로 적는다. 값이 안 바뀌는 시간대에도 '지금도 받고 있다'가 보이게. */
+  const usLive=ses.phase!=='closed';
+  const usIvMs=ses.phase==='regular'?20000:60000;
+  const chip=`<span class="lv-chip ondark ${usLive?'on':'wait'}" title="해외 시세 폴링 주기"><span class="lvp"><i></i><b></b></span>${usLive?'LIVE':'대기'} <em>${usLive?tkIvTxt(usIvMs):'휴장'}</em></span>`;
   box.innerHTML=`<div class="uz-hero-top">
       <div class="uz-hero-t"><span class="uz-dot ${ses.phase}"></span>
-        <b>미국 증시 ${ses.label}</b><small>${sub}</small></div>
+        <b>미국 증시 ${ses.label}</b>${chip}<small>${sub}</small></div>
       <div class="uz-hero-fx"><small>USD/KRW</small>
         <b class="num">${fx?KRW(Math.round(fx)):'···'}</b><i>${ses.dst?'서머타임':'표준시'}</i></div>
     </div>${track}
@@ -24610,9 +24781,11 @@ function renderUsMine(){
   mine.forEach(h=>{const q=usQ[h.code]||byCode[h.code]||{};const px=q.price!=null?q.price:h.avg;
     ev+=px*h.qty*fx; cost+=h.avg*h.qty*fx;});
   const pnl=ev-cost, rt=cost?pnl/cost*100:0;
+  /* [v17.8.54] 해외 보유 요약도 틱 모션 */
+  const _mEv=tkMem('um:ev',Math.round(ev)), _mPl=tkMem('um:pl',Math.round(pnl));
   box.innerHTML=`<div class="panel us-card">
-    <div class="uz-minehead"><div><small>평가금액</small><b class="num">${KRW(Math.round(ev))}원</b></div>
-      <div><small>평가손익</small><b class="num ${dirOf(pnl)}">${signed(Math.round(pnl))}원 <em>${pctS(rt)}</em></b></div>
+    <div class="uz-minehead"><div><small>평가금액</small><b class="num${tkCls(_mEv)}">${KRW(Math.round(ev))}원</b></div>
+      <div><small>평가손익</small><b class="num ${dirOf(pnl)}${tkCls(_mPl)}">${signed(Math.round(pnl))}원 <em>${pctS(rt)}</em></b></div>
       <div><small>달러 예수금</small><b class="num">$${USD2(usdCash)}</b></div></div>
     <div class="uz-list">${mine.map(h=>usRow(h.code)).join('')}</div></div>`;
 }
@@ -24645,15 +24818,20 @@ function usPaintRows(root){
     const px=el.querySelector('.us-px')||el.querySelector('.px');
     const rt=el.querySelector('.us-rt')||el.querySelector('.ch');
     const cls=usRateCls(q);
+    /* ══ [v17.8.54] 해외 목록에 틱 모션을 붙인다 ═══════════════════════════
+       [예전] 해외는 시세가 갱신돼도 숫자만 조용히 바뀌었다 — 국내와 달리
+       깜빡임이 아예 없어 "폴링이 멈춘 것처럼" 보였다(2026-12-03 제보).
+       행을 다시 그리지 않고 글자만 바꾸는 자리이므로 요소 기억(tkEl)을 쓴다. */
+    const _dPx=px?tkEl(px,q.price):0, _dRt=rt?tkEl(rt,q.price):0;
     if(px){px.innerHTML=usBadgeHtml()+'$'+USD2(q.price)+`<small class="us-krw">${USDKR(q.price)}</small>`;
-      px.classList.remove('up','down','flat'); px.classList.add('num',cls);}
+      px.classList.remove('up','down','flat'); px.classList.add('num',cls); tkFlash(px,_dPx);}
     if(rt){rt.textContent=usRateTxt(q);
-      rt.classList.remove('up','down','flat'); rt.classList.add('num',cls);}
+      rt.classList.remove('up','down','flat'); rt.classList.add('num',cls); tkFlash(rt,_dRt);}
     try{ el.classList.remove('skel'); usCandlePaint(t); }catch(e){}
     const p=el.querySelector('.p'), r=el.querySelector('.r');
-    if(p)p.textContent='$'+USD2(q.price);
-    if(r){r.textContent=usRateTxt(q);
-      r.classList.remove('up','down','flat'); r.classList.add('num',usRateCls(q));}
+    if(p){const _dp=tkEl(p,q.price);p.textContent='$'+USD2(q.price);tkFlash(p,_dp);}
+    if(r){const _dr=tkEl(r,q.price);r.textContent=usRateTxt(q);
+      r.classList.remove('up','down','flat'); r.classList.add('num',usRateCls(q)); tkFlash(r,_dr);}
   });
   /* [v9.3] 숫자를 갈아 끼운 뒤 당일 캔들도 다시 그린다 */
   try{ usCandlesPaint(root); }catch(e){}
@@ -27934,14 +28112,17 @@ function _renderUsHeadInner(){
   const m=usMeta[usSel],q=usQ[usSel]||byCode[usSel]||{};
   const ses=usSession();
   const d=(q.price!=null&&q.prev)?q.price-q.prev:null;
+  /* [v17.8.54] 해외 상세 현재가·등락에 틱 모션 — 헤더를 통째로 다시 만드는 자리라
+     키 기억(tkMem)으로 방향을 정해 HTML 에 싣는다(삽입 순간 애니메이션). */
+  const _dTk=tkMem('u:'+usSel+':px',q.price);
   $('usHead').innerHTML=`<div class="us-head-top">
     <div class="us-head-l">${usTick(usSel)}
       <div class="us-head-nm"><b>${htmlEsc(m.kr)}<span class="us-ex">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span>${m.etf?'<span class="us-ex">ETF</span>':''}
 </b>
         <span>${usSel} · ${htmlEsc(m.en||'')}</span></div></div>
-    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${q.ext==='PRE'?'pre':'aft'}">${q.ext==='PRE'?'프리마켓':'애프터마켓'} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}">$${USD2(q.price)}</div>
+    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${q.ext==='PRE'?'pre':'aft'}">${q.ext==='PRE'?'프리마켓':'애프터마켓'} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}${tkCls(_dTk)}">$${USD2(q.price)}</div>
       <div class="k num">${USDKR(q.price)}</div>
-      <div class="d num ${dirOf(d||0)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div>
+      <div class="d num ${dirOf(d||0)}${tkCls(_dTk)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div>
       ${q.ext&&q.regClose!=null?`<div class="us-ext-note num">정규장 종가 $${USD2(q.regClose)} 대비</div>`:''}</div></div>
   <!-- ══ [v10.6] 해외에도 국내와 같은 도구 줄 ═══════════════════════════════
        관심·가격알림·비교함·공시·손절익절·메모가 해외에는 아예 없었다.
