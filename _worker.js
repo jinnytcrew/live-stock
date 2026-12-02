@@ -15694,8 +15694,8 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.54",
-  releasedAt: "2026-11-30 22:20",
+  version: "17.8.55",
+  releasedAt: "2026-12-03 09:10",
   notes: [
     "상·하한가 잠금 도입 — 상한가에서는 매수, 하한가에서는 매도가 대기 접수",
     "잠금이 풀리면(반대 잔량 출회·가격 이탈) 대기 주문 자동 체결 — 브라우저·서버 동일 규칙",
@@ -19475,7 +19475,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.54";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.55";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19828,7 +19828,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 00:30"; BUNDLED_VERSION.notes = ["국내·해외 주가 폴링 애니메이션 전면 개편 — 상승·하락 배경 플래시 + 글로우 + 숫자 롤","틱 방향은 직전 값 대비로 판정 — 등락 색은 전일 대비 그대로 두고 방향만 플래시","적용 범위 확대 — 관심종목 세 칸, 종목 상세 현재가·등락, 호가 현재가 줄","보유 표(현재가·평가금액·손익·수익률)와 홈·내 계좌 총자산 숫자에 틱 모션","해외 목록·해외 상세·해외 보유 요약·검색 결과 목록까지 같은 모션 적용","관심종목·종목 상세·해외 헤더에 LIVE 펄스·이퀄라이저·스캔 표시와 실제 폴링 주기","시세가 도착할 때마다 LIVE 점이 뛴다 — 값이 안 바뀌는 시간대에도 폴링 생존 표시","지수 카드 플래시 색을 테마 색 변수로 통일(색 설정과 어긋나던 문제)"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 00:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 09:10"; BUNDLED_VERSION.notes = ["환전 '가능 금액' 오류 수정 — 달러 잔고 전액이 막히던 T+1 미결제 잠금 폐지","모의투자 매도 대금 즉시 정산 — 서버 자동체결 매도도 정산 예약을 쌓지 않는다","환전 통화 목록에 원화(KRW) 추가 — 보유·주요·아시아·전체·검색에서 보인다","원화를 고르면 곧바로 '외화 → 원화' — 보낼 외화를 눌러 바꾼다","환전 미리보기가 입력한 금액 그대로 계산 — 가능액 초과를 그 자리에서 알린다"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 09:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
@@ -20411,7 +20411,9 @@ function afEvalUser(uid, usr, quotes, fx, now) {
       var ufxA = Number(ush.fxAvg) || fx || 0;
       var upnl = Math.round((ufill - uavg) * uqty * ufxA + ufill * uqty * ((fx || 0) - ufxA) - (ucst.feeUsd + ucst.secUsd) * (fx || 0));
       bk.usdCash = afR2(bk.usdCash + ucst.netUsd);
-      bk.usdSettling.push({ amt: ucst.netUsd, settle: afUsNextBiz(today) });
+      /* [v17.8.55] 모의투자는 매도 대금 즉시 정산 — 미결제(T+1) 예약을 두지 않는다.
+         예약을 쌓으면 클라이언트가 환전 가능액을 (달러 예수금 − 미결제)로 계산해
+         그날 판 전액이 잠겼다('가능 $3.49' 제보). */
       ush.qty = Math.round(((Number(ush.qty) || 0) - uqty) * 1e4) / 1e4;
       if (ush.qty <= 1e-9) { var ui = bk.holdings.indexOf(ush); if (ui >= 0) bk.holdings.splice(ui, 1); }
       unlogRec(bk, { ts: now, date: today, code: uc, name: unm, side: "sell", qty: uqty, price: ufill,

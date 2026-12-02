@@ -3520,6 +3520,14 @@ html[data-theme="dark"] .mkt-tabs button.on{background:linear-gradient(135deg,#4
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .afx-c.on{border-color:#3b7ef0;background:linear-gradient(135deg,rgba(59,126,240,.10),transparent)}
 .afx-c.on span{color:#3b7ef0}
+/* [v17.8.55] 환전 통화 목록 — 원화(받는 통화)와 '보내는 외화' 표시 */
+.afx-picklab{font-size:11px;font-weight:800;color:var(--sub-2);margin:10px 0 6px;letter-spacing:-.2px}
+.afx-c.krw b{color:#c53030}
+.afx-c.krw.on{border-color:#c53030;background:linear-gradient(135deg,rgba(197,48,48,.10),transparent)}
+.afx-c.krw.on span{color:#c53030}
+.afx-c.src{border-style:dashed;border-color:#3b7ef0}
+.afx-c.src b{color:#3b7ef0}
+.afx-c.src::after{content:'보냄';font-size:9px;font-weight:900;color:#3b7ef0;margin-left:2px;flex:none}
 
 
 

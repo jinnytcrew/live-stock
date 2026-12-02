@@ -1905,7 +1905,7 @@ function eaBucket(f){
 }
 const EA_BUCKET_KO={nodata:'구성 미제공(해외·합성)',partial:'일부 구성종목만 확보',check:'구성종목 확인필요',error:'조회 실패'};
 import { LiveFeed } from '/feed.js?v=95';
-import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=364';   // [v2.2] 실행 중 번들의 진짜 버전
+import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=365';   // [v2.2] 실행 중 번들의 진짜 버전
 import { stockLogo, logoProbe, logoApply, logoMark, logoMiss, logoProxies, logoProbeRelay, LOGO_SRC_NAMES, logoPlanVer } from '/logo.js?v=430';                                  // [v2.6] 종목 로고
 const $=(id)=>document.getElementById(id);
 /* [추가] 안전한 클릭 바인딩 — 요소가 없거나 핸들러가 실패해도 스크립트 전체가 죽지 않는다. */
@@ -2601,7 +2601,7 @@ async function ensureNxt(code){
 
 /* ===== 계정/세션 상태 ===== */
 let currentUser=null, watchlist=[], holdings=[], cash=0, ipoPlans=[], tradeLog=[], tradeArchive={}, acctPassHash=legacyHash('0000');
-var usdCash=0, usdSettling=[];   // [v4.29] 달러 예수금 · T+1 미결제분
+var usdCash=0, usdSettling=[];   // [v4.29] 달러 예수금 · 정산 예약(모의투자는 즉시 정산)
 var acctType='general';          // [v4.32] 활성 계좌의 종류(호환 유지)
 /* ══ [v4.40] 다계좌 시스템 ═══════════════════════════════════════════════════
    지금까지는 계좌가 하나로 고정돼 '선택'도 '미개설'도 없었다. 실제 증권사처럼
@@ -2799,6 +2799,13 @@ function acctOpen(type,initCash,pwHashed){
    해외 라운지의 환전은 달러 전용이다. 실제 증권사처럼 여러 통화를 다루도록
    통화별 잔고와 환전 화면을 만든다. 환율은 원화 기준으로 환산해 계산한다. */
 var CURRENCIES=[
+  /* ══ [v17.8.55] 원화도 통화 목록의 한 자리로 ══════════════════════════════
+     [제보] "환전 선택지에 원화도 없고, 가능 수량도 이상하잖아"
+     목록·검색 어디에도 KRW 가 없어, 보유 외화를 원화로 바꾸려면 통화를 고른 뒤
+     방향 칩을 한 번 더 골라야 했고 '원화'가 선택지에 없다고 느꼈다.
+     목록에서 원화를 고르면 곧바로 '외화 → 원화'가 되도록 첫 자리에 둔다.
+     (금액 계산은 krwPer('KRW')=1 로 이미 원화 기준이라 그대로 쓴다) */
+  {c:'KRW',n:'대한민국 원',f:'🇰🇷',sym:'₩',dec:0,spread:0,alts:['원화','대한민국','won','krw','₩','￦']},
   {c:'USD',n:'미국 달러',f:'🇺🇸',sym:'$',dec:2,spread:10},
   {c:'JPY',n:'일본 엔',   f:'🇯🇵',sym:'¥',dec:0,spread:9,per:100},
   {c:'EUR',n:'유로',      f:'🇪🇺',sym:'€',dec:2,spread:14},
@@ -2835,7 +2842,8 @@ var CURRENCIES=[
   {c:'SAR',n:'사우디 리얄',f:'🇸🇦',sym:'﷼',dec:2,spread:24},
   {c:'ILS',n:'이스라엘 셰켈',f:'🇮🇱',sym:'₪',dec:2,spread:26},
 ];
-function curInfo(c){ return CURRENCIES.find(x=>x.c===c)||CURRENCIES[0]; }
+var FX_CUR_COUNT=CURRENCIES.length-1;              /* [v17.8.55] 원화를 뺀 환전 대상 통화 수 */
+function curInfo(c){ return CURRENCIES.find(x=>x.c===c)||CURRENCIES[1]||CURRENCIES[0]; }
 /* [v4.61] 통화가 많아져 묶음·검색이 필요해졌다 */
 var fxFind='', fxGroup='fav';
 var FX_GROUP={
@@ -2848,14 +2856,20 @@ function fxListShown(){
   const q=String(fxFind||'').trim().toLowerCase();
   let list=CURRENCIES.slice();
   if(q){
-    list=list.filter(c=>c.c.toLowerCase().includes(q)||c.n.toLowerCase().includes(q));
+    /* [v17.8.55] '원화'로도 원화가 나온다 — 이름이 '대한민국 원'이라 '원화'로는 걸리지 않았다 */
+    list=list.filter(c=>c.c.toLowerCase().includes(q)||c.n.toLowerCase().includes(q)
+      ||(c.alts||[]).some(a=>String(a).toLowerCase().includes(q)));
   }else if(fxGroup==='fav'){
-    /* 보유 중인 통화를 먼저, 그다음 거래가 많은 주요 통화 */
+    /* 보유 중인 통화를 먼저, 그다음 거래가 많은 주요 통화. 원화는 항상 맨 앞 */
     const major=['USD','JPY','EUR','CNY','HKD','GBP','AUD','CAD','CHF','SGD'];
-    list=list.filter(c=>fxBal(c.c)>0||major.includes(c.c))
-      .sort((a,b)=>(fxBal(b.c)>0?1:0)-(fxBal(a.c)>0?1:0));
+    list=list.filter(c=>c.c==='KRW'||fxBal(c.c)>0||major.includes(c.c))
+      .sort((a,b)=>{
+        if(a.c==='KRW')return -1; if(b.c==='KRW')return 1;
+        return (fxBal(b.c)>0?1:0)-(fxBal(a.c)>0?1:0);
+      });
   }else if(fxGroup!=='all'){
-    const g=FX_GROUP[fxGroup]||[];
+    /* 원화는 아시아 묶음에도 넣어 둔다('원화'를 아시아 탭에서도 찾을 수 있게) */
+    const g=(fxGroup==='asia')?(FX_GROUP.asia||[]).concat(['KRW']):(FX_GROUP[fxGroup]||[]);
     list=list.filter(c=>g.includes(c.c));
   }
   return list;
@@ -2901,6 +2915,7 @@ function fxSetBal(c,v){
 /* 환전 실행 — 매수/매도 스프레드에 계좌 우대율 적용 */
 function fxExchange(dir,cur,amount){
   if(!acctOpened())return {ok:false,msg:'계좌를 먼저 개설해 주세요'};
+  if(cur==='KRW')return {ok:false,msg:'원화는 다른 통화로 바꿀 때만 고를 수 있습니다'};
   const base=krwPer(cur);
   if(!base)return {ok:false,msg:'환율을 아직 받지 못했습니다. 잠시 후 다시 시도해 주세요'};
   const info=curInfo(cur);
@@ -2921,7 +2936,7 @@ function fxExchange(dir,cur,amount){
     const p=Math.pow(10,info.dec);
     const amt=Math.floor((+amount||0)*p)/p;
     let avail=fxBal(cur);
-    if(cur==='USD')avail=usUsdAvailable();       // 달러는 T+1 미결제분 제외
+    if(cur==='USD')avail=usUsdAvailable();       // [v17.8.55] 달러 매도 대금도 바로 환전 가능
     if(!(amt>0))return {ok:false,msg:'금액을 확인하세요'};
     if(amt>avail)return {ok:false,msg:`환전 가능액 초과 · 가능 ${info.sym}${fmtCur(avail,cur)}`};
     const krw=Math.floor(amt*sell);
@@ -2956,7 +2971,7 @@ function acctCloseBlockers(id){
   if(c>0)out.push(`예수금 ${KRW(c)}원이 남아 있습니다. 다른 계좌로 송금한 뒤 해지해 주세요.`);
   const ud=+(bk.usdCash||0);
   if(ud>0)out.push(`달러 예수금 $${USD2(ud)}가 남아 있습니다. 원화로 환전한 뒤 해지해 주세요.`);
-  if((bk.usdSettling||[]).length)out.push('정산 대기 중인 해외 매도 대금이 있습니다. 정산 후 해지할 수 있습니다.');
+  /* [v17.8.55] 정산 대기(usdSettling)는 해지 조건에서 뺐다 — 매도 대금은 이제 바로 정산으로 본다 */
   const fx=bk.fx||{};
   const cur=Object.keys(fx).filter(k=>+fx[k]>0);
   if(cur.length)out.push(`외화 잔고(${cur.join(', ')})가 남아 있습니다. 원화로 환전한 뒤 해지해 주세요.`);
@@ -3529,18 +3544,24 @@ async function acctPwReset(){
 /* ══ [v4.40] 계좌 선택 바 + 미개설 안내 ═══════════════════════════════════ */
 var aeSel='general';
 var fxSel='USD', fxDir='toCur';
+/* ══ [v17.8.55] 환전 목록에서 원화를 고를 수 있게 ═══════════════════════════
+   fxPick='krw' 이면 '외화 → 원화' 상태다. 이때 fxSel 은 '보내는 외화'가 된다.
+   목록에서 원화를 누르면 바로 이 상태로 들어가고, 외화를 누르면 보내는
+   통화가 바뀐다(원화 모드가 아닐 때는 '바꿀 통화'가 바뀐다). */
+var fxPick='cur';
 /* 내 계좌 환전 코너 */
 function renderAcctFx(){
   const sec=$('acctFxSec'); if(!sec)return;
   if(!acctOpened()){ sec.innerHTML=''; return; }
+  const krwPick=fxPick==='krw';
   const info=curInfo(fxSel), base=krwPer(fxSel);
   const pref=US_FX_PREF_OF();
   const mg=base?info.spread*(1-pref)*(base/1385):0;
   const buy=base?base+mg:null, sell=base?Math.max(0.0001,base-mg):null;
-  const held=CURRENCIES.filter(c=>fxBal(c.c)>0);
-  const toCur=fxDir==='toCur';
+  const held=CURRENCIES.filter(c=>c.c!=='KRW'&&fxBal(c.c)>0);
+  const toCur=krwPick?false:fxDir==='toCur';
   const avail=fxSel==='USD'?usUsdAvailable():fxBal(fxSel);
-  sec.innerHTML=`<div class="sec"><div class="sec-title">환전 <span class="sec-sub">· 원화 ↔ ${CURRENCIES.length}개 통화 · 계좌 우대 ${Math.round(pref*100)}%</span></div>
+  sec.innerHTML=`<div class="sec"><div class="sec-title">환전 <span class="sec-sub">· 원화 ↔ ${FX_CUR_COUNT}개 통화 · 계좌 우대 ${Math.round(pref*100)}%</span></div>
     <div class="panel afx">
       <div class="afx-wallet">
         <div class="afw-i"><small>🇰🇷 KRW 예수금</small><b class="num">${KRW(cash)}원</b></div>
@@ -3554,9 +3575,13 @@ function renderAcctFx(){
         <div class="afx-groups">${[['fav','보유·주요'],['asia','아시아'],['eu','유럽'],['am','미주'],['etc','기타'],['all','전체']]
           .map(([k,l])=>`<button class="afx-g ${fxGroup===k?'on':''}" data-fxg="${k}">${l}</button>`).join('')}</div>
       </div>
-      <div class="afx-cur" id="afxCur">${fxListShown().map(c=>
-        `<button class="afx-c ${fxSel===c.c?'on':''} ${fxBal(c.c)>0?'has':''}" data-cur="${c.c}"><i>${c.f}</i><b>${c.c}</b>
-          <span class="num">${krwPer(c.c)?fmtRate(krwPer(c.c),c.c):'—'}</span></button>`).join('')
+      <div class="afx-picklab">${krwPick?'받는 통화 · 🇰🇷 KRW 원화':'바꿀 통화'}</div>
+      <div class="afx-cur" id="afxCur">${fxListShown().map(c=>{
+        const isKrw=c.c==='KRW';
+        const on=isKrw?krwPick:(c.c===fxSel&&!krwPick);
+        const src=!isKrw&&c.c===fxSel&&krwPick;              /* 원화로 바꿀 '보내는 외화' */
+        return `<button class="afx-c ${on?'on':''} ${src?'src':''} ${isKrw?'krw':''} ${(!isKrw&&fxBal(c.c)>0)?'has':''}" data-cur="${c.c}"><i>${c.f}</i><b>${c.c}</b>
+          <span class="num">${isKrw?'원화':(krwPer(c.c)?fmtRate(krwPer(c.c),c.c):'—')}</span></button>`;}).join('')
         ||'<div class="afx-none">맞는 통화가 없습니다</div>'}</div>
       <div class="us-chips" style="margin:12px 0 8px">
         <button class="us-chip ${toCur?'on':''}" data-fxdir="toCur">원화 → ${info.c} (살 때 ${buy?fmtRate(buy,fxSel):'—'})</button>
@@ -3569,22 +3594,37 @@ function renderAcctFx(){
       <div id="afxPrev" class="us-ord-note" style="margin:6px 0 10px"></div>
       <button class="us-submit buy" id="afxGo">${base?'환전 실행':'환율 확인 중 · 눌러서 다시 시도'}</button>
       <div class="us-ord-note">※ 환율은 실시간 기준가에 통화별 스프레드를 적용하며, 계좌 종류에 따라 우대율이 다릅니다.<br>
-      ※ 달러는 해외 주식 주문에 바로 쓰이고, 매도 대금은 T+1 정산 후 원화로 환전할 수 있습니다.</div>
+      ※ 달러는 해외 주식 주문에 바로 쓰이고, 매도 대금도 <b>바로 원화로 환전</b>할 수 있습니다(모의투자 · 실제 시장은 T+1 결제).</div>
     </div></div>`;
   {const f=$('afxFind');
    if(f)f.oninput=()=>{ fxFind=f.value; renderAcctFx();
      const g=$('afxFind'); if(g){g.focus(); g.setSelectionRange(g.value.length,g.value.length);} };}
   sec.querySelectorAll('[data-fxg]').forEach(b=>b.onclick=()=>{ fxGroup=b.dataset.fxg; renderAcctFx(); });
   const amt=$('afxAmt'), pv=$('afxPrev');
-  const prev=()=>{ const v=parseFloat(amt.value)||0;
-    if(!base||!(v>0)){pv.textContent='';return;}
+  const prev=()=>{ const v=parseFloat(String(amt.value||'').replace(/[,\s]/g,''))||0;
+    if(!base||!(v>0)){pv.innerHTML='';return;}
     if(toCur){ const p=Math.pow(10,info.dec);
       pv.innerHTML=`받게 될 금액: <b class="num">${info.sym}${fmtCur(Math.floor(v/buy*p)/p,fxSel)}</b>`; }
-    else pv.innerHTML=`받게 될 원화: <b class="num">${KRW(Math.floor(Math.min(v,avail)*sell))}원</b>`; };
+    else{
+      /* [v17.8.55] 입력한 금액 그대로 계산한다 — 예전에는 Math.min(v,avail) 로
+         잘라 7503 을 넣어도 $3.49 기준 4,630원만 보여 '계산이 안 된다'고 느꼈다. */
+      const over=v>avail+1e-9;
+      pv.innerHTML=`받게 될 원화: <b class="num">${KRW(Math.floor(v*sell))}원</b>`
+        +(over?` <b style="color:#d33">· 가능 ${info.sym}${fmtCur(avail,fxSel)} 초과</b>`:'');
+    } };
   amt.oninput=prev;
   $('afxMax').onclick=()=>{ amt.value=toCur?cash:avail; prev(); };
-  sec.querySelectorAll('[data-cur]').forEach(b2=>b2.onclick=()=>{fxSel=b2.dataset.cur;renderAcctFx();});
-  sec.querySelectorAll('[data-fxdir]').forEach(b2=>b2.onclick=()=>{fxDir=b2.dataset.fxdir;renderAcctFx();});
+  sec.querySelectorAll('[data-cur]').forEach(b2=>b2.onclick=()=>{
+    const c=b2.dataset.cur;
+    if(c==='KRW'){ fxPick='krw'; fxDir='toKrw'; }        /* 원화를 고르면 곧바로 '외화 → 원화' */
+    else { fxSel=c; }                                    /* 원화 모드에서는 '보내는 외화'가 바뀐다 */
+    renderAcctFx();
+  });
+  sec.querySelectorAll('[data-fxdir]').forEach(b2=>b2.onclick=()=>{
+    if(b2.dataset.fxdir==='toKrw'){ fxDir='toKrw'; fxPick='krw'; }
+    else { fxDir='toCur'; fxPick='cur'; }
+    renderAcctFx();
+  });
   $('afxGo').onclick=()=>{
     if(!acctRequire('환전'))return;                             // [v5.00]
     if(!krwPer(fxSel)){ toast('warn','환율을 받는 중입니다','잠시 후 자동으로 표시됩니다');
@@ -23447,11 +23487,10 @@ function usFxSet(v){ if(!(v>800&&v<3000))return;
   }catch(e){} },0); }
 }
 var USD2=(v)=>v==null?'—':(+v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-/* ══ [v4.29] 직접 환전 · T+1 정산 ══════════════════════════════════════════
-   실제 증권사 구조를 그대로 옮긴다.
+/* ══ [v4.29] 직접 환전 ═════════════════════════════════════════════════
    · 환전 스프레드: 기준 10원/$ 에 우대 95% 적용 → 실부담 0.5원/$ (매수환율 +0.5 / 매도환율 -0.5)
-   · T+1: 매도 대금(달러)은 즉시 재매수에 쓸 수 있지만, 원화로 되파는 환전은
-     다음 영업일부터 가능하다(미국 T+1 결제). 주말은 건너뛴다(미국 휴장일은 근사). */
+   · [v17.8.55] T+1 잠금 폐지 — 모의투자에서는 매도 대금을 바로 원화로 환전한다.
+     (예전에는 매도 대금을 다음 영업일까지 '미결제'로 묶어 잔고와 가능액이 달랐다) */
 var US_FX_SPREAD=10, US_FX_PREF_BASE=0.95;
 /* [v4.32] 계좌 종류별 환전 우대 */
 function US_FX_PREF_OF(){const a=acctInfo();return a.fxPref!=null?a.fxPref:US_FX_PREF_BASE;}
@@ -23467,14 +23506,23 @@ function usNextBiz(day){                                           // 'YYYY-MM-D
   return d.toISOString().slice(0,10);
 }
 function usSettle(){                                               // 정산일 도래분 해제
-  const today=kstDay(); let moved=0;
-  usdSettling=usdSettling.filter(x=>{ if(x.settle<=today){moved+=x.amt;return false;} return true; });
+  /* ══ [v17.8.55] 모의투자 매도 대금은 바로 쓴다 — T+1 잠금 폐지 ══════════
+     [제보] 달러 잔고가 $7,503.40 인데 환전 '가능 $3.49' 만 뜨고 실행하면
+       '환전 가능액 초과'로 막혔다.
+     [원인] 매도할 때마다 대금을 usdSettling 에 '다음 영업일'로 예약해 두고
+       환전 가능액을 (달러 예수금 − 미결제 합계)로 계산했다. 그날 매도한 대금이
+       전부 미결제로 잡히면서 잔고 전액이 잠겼다(7503.40 − 7499.91 = 3.49).
+       모의투자에서 '화면에 있는 돈을 쓸 수 없다'는 경험은 설명이 안 되고,
+       잔고와 가능액이 다르게 보이는 원인이다.
+     [고침] 매도 대금은 즉시 정산으로 본다. 이미 예약된 미결제분도 모두 해제해
+       기존 계좌(오늘 판 $7,503.40)가 새로고침하면 바로 풀린다. */
+  const moved=usdSettling.reduce((a,x)=>a+(+x.amt||0),0);
+  usdSettling=[];
   return moved;
 }
 function usUsdAvailable(){                                         // 환전(달러→원) 가능액
   usSettle();
-  const hold=usdSettling.reduce((a,x)=>a+x.amt,0);
-  return Math.max(0,Math.round((usdCash-hold)*100)/100);
+  return Math.max(0,Math.round(usdCash*100)/100);
 }
 function usExchange(dir,amount){                                   // dir:'toUsd'|'toKrw'
   if(!acctOpened())return {ok:false,msg:'계좌를 먼저 개설해 주세요 — 내 계좌 화면에서 개설할 수 있습니다'};
@@ -23495,7 +23543,7 @@ function usExchange(dir,amount){                                   // dir:'toUsd
     if(!(usd>0))return {ok:false,msg:'금액을 확인하세요'};
     if(usd>avail){
       const hold=usdSettling.reduce((a,x)=>a+x.amt,0);
-      return {ok:false,msg:`환전 가능액 초과 · 가능 $${USD2(avail)}`+(hold>0?` (미결제 $${USD2(hold)} — T+1 정산 후 가능)`:'')};
+      return {ok:false,msg:`환전 가능액 초과 · 가능 $${USD2(avail)}`+(hold>0?` (정산 대기 $${USD2(hold)})`:'')};
     }
     const rate=usFxSell(), krw=Math.floor(usd*rate);
     usdCash=+(usdCash-usd).toFixed(2); cash=intOf(cash+krw,0);
@@ -24724,7 +24772,7 @@ function renderUsFxCard(){
     <div class="uz-fxbal">
       <div><small>원화 예수금</small><b class="num">${KRW(cash)}원</b></div>
       <div><small>달러 예수금</small><b class="num">$${USD2(usdCash)}</b>
-        <i>${hold>0?`환전 가능 $${USD2(avail)} · 미결제 $${USD2(hold)} (T+1)`:'전액 환전 가능'}</i></div></div>
+        <i>${hold>0?`환전 가능 $${USD2(avail)} · 정산 대기 $${USD2(hold)}`:'전액 환전 가능'}</i></div></div>
     <div class="uz-chips" style="margin:12px 0 10px">
       <button type="button" class="uz-chip ${toU?'on':''}" data-usfxdir="toUsd">원화 → 달러 ${fx?`<em>${KRW(usFxBuy())}</em>`:''}</button>
       <button type="button" class="uz-chip ${!toU?'on':''}" data-usfxdir="toKrw">달러 → 원화 ${fx?`<em>${KRW(usFxSell())}</em>`:''}</button></div>
@@ -24734,7 +24782,7 @@ function renderUsFxCard(){
         <button type="button" id="usFxMax" style="width:64px;font-size:12px">전액</button></div></div>
     <div id="usFxPreview" class="us-ord-note" style="margin:6px 0 10px"></div>
     <button type="button" class="us-submit buy" id="usFxGo">${fx?'환전 실행':'환율 확인 중 · 눌러서 다시 시도'}</button>
-    <div class="us-ord-note">※ 매도 대금(달러)은 즉시 재매수에 쓸 수 있지만, 원화 환전은 미국 T+1 결제가 끝나는 <b>다음 영업일부터</b> 가능합니다.</div></div>`;
+    <div class="us-ord-note">※ 매도 대금(달러)은 즉시 재매수에 쓸 수 있고, <b>바로 원화로 환전</b>할 수도 있습니다(모의투자 · 실제 시장은 T+1 결제).</div></div>`;
   const amt=$('usFxAmt'), pv=$('usFxPreview');
   const prev=()=>{const v=parseFloat(amt.value)||0;
     if(!fx||!(v>0)){pv.textContent='';return;}
@@ -24795,7 +24843,7 @@ function renderUsRules(){
   box.innerHTML=`<div class="uz-guide">
     ${[['💱','두 가지 결제 방식',`<b>직접 환전</b>: 미리 달러로 바꿔 두면 추가 환전 비용 없이 결제됩니다.<br><b>원화 자동환전</b>: 원화로 바로 주문 — 매수환율(스프레드 포함)이 적용됩니다.`],
        ['🧾','수수료 0.25% + SEC Fee',`매수·매도 각 0.25%, 매도 시 미국 증권거래위원회 수수료 ${(US_SEC_FEE*100).toFixed(4)}%가 추가 차감됩니다. 거래세는 없습니다.`],
-       ['📅','T+1 결제','매도 대금(달러)은 <b>즉시 재매수</b>에 쓸 수 있지만, 원화 환전은 <b>다음 영업일</b>부터 가능합니다 (2024년부터 미국 T+1 시행).'],
+       ['📅','매도 대금 즉시 사용','매도 대금(달러)은 <b>즉시 재매수</b>에 쓸 수 있고, 모의투자에서는 <b>바로 원화로 환전</b>할 수도 있습니다. (실제 시장은 미국 T+1 결제 후 가능)'],
        ['🔢','소수점 매매','0.01주 단위로 살 수 있어 고가 주식도 소액으로 연습할 수 있습니다. 호가는 $0.01, 상·하한가 제도는 없습니다.'],
        ['🕒','장 시간 (한국 시각)',`프리마켓 ${ses.kst.pre}~${ses.kst.open} · 정규장 ${ses.kst.open}~${ses.kst.close} · 애프터마켓 ${ses.kst.close}~${ses.kst.aft}<br>데이마켓 ${ses.kst.day} · 소수점 거래 ${ses.kst.frac}<br>유럽(독일·영국) ${ses.kst.eu} (${ses.kst.euDst?'서머타임':'표준시'})<br>${ses.dst?'미국 서머타임은 '+ses.dstOff+'부터 해제되어 모든 시각이 한 시간씩 늦춰집니다. ':''}서머타임은 자동 반영되며, 미국 휴장일은 반영되지 않을 수 있습니다.`],
        ['📊','환차익 · 환차손','주가가 올라도 환율이 내리면 원화 수익이 줄 수 있습니다. 주문 화면에서 주가손익과 환손익을 나눠 보여 드립니다.'],
@@ -27681,7 +27729,7 @@ function renderUsAi(el){
       <p>· 미국 주식은 <b>상·하한가가 없습니다.</b> 하루에 30% 넘게 움직이는 일도 있어, 손절 라인을 미리 정해 두는 편이 안전합니다.</p>
       <p>· 원화 손익은 <b>환율</b>에 함께 좌우됩니다. 주가가 올라도 환율이 내리면 원화 수익은 줄어듭니다${fx>0?` (현재 ${KRW(Math.round(fx))}원)`:''}.</p>
       <p>· 지금은 <b>${sess.label}</b>입니다. ${sess.phase==='regular'?'정규장에는 거래가 활발해 위 지표가 가장 잘 맞습니다.':'정규장 밖에는 거래가 적어 가격이 크게 튈 수 있습니다.'}</p>
-      <p>· 매도 대금은 <b>T+1 정산</b> 뒤에 원화로 환전할 수 있습니다.</p>
+      <p>· 매도 대금은 <b>달러 예수금</b>으로 들어오며 바로 원화로 환전할 수 있습니다(모의투자 · 실제 시장은 T+1 결제).</p>
     </div>
     <div class="us-sum-note">공개 시세를 규칙에 따라 계산한 참고 정보이며 투자 권유가 아닙니다. 과거 흐름이 미래를 보장하지 않습니다.</div>
   </div>`;
@@ -28324,7 +28372,7 @@ function usTradeFormHtml(q, fx, px, pay, maxQ, held, heldBox) {
             <div class="us-ord-note" style="margin-top:5px">${pay === 'usd'
               ? '미리 환전해 둔 달러로 결제합니다 — 추가 환전 비용이 없습니다'
               : '원화 예수금에서 매수환율(우대 95% · +' + usFxMargin().toFixed(1) + '원)로 자동 환전됩니다'}</div></div>`
-            : `<div class="us-ord-note" style="margin-bottom:10px">매도 대금은 <b>달러 예수금</b>으로 들어오며, 즉시 재매수할 수 있습니다. 원화 환전은 <b>다음 영업일(T+1)</b>부터 가능해요.</div>`}
+            : `<div class="us-ord-note" style="margin-bottom:10px">매도 대금은 <b>달러 예수금</b>으로 들어오며, 즉시 재매수할 수 있고 <b>바로 원화로 환전</b>할 수도 있습니다.</div>`}
           <div class="us-fld"><label><span>주문가격 (USD)</span><span class="num">현재가 $${q.price != null ? USD2(q.price) : '—'}</span></label>
             <div class="us-inrow"><button id="usPxDn">−</button><input id="usPxIn" inputmode="decimal" value="${px ? px.toFixed(2) : ''}"><button id="usPxUp">＋</button></div>
             <div class="us-ord-note" style="margin-top:5px">${krwPx ? '주문가 원화 환산 <b class="num">' + KRW(krwPx) + '원</b> (환율 ' + KRW(Math.round(fx)) + '원)' : '적용 환율을 받는 중입니다'}</div></div>
@@ -28557,9 +28605,8 @@ function usExecuteOrder(side,o){
     const h=holdings.find(x=>x.code===usSel&&x.us);
     if(!h||h.qty-reservedQty(usSel,o.bookId)<qty-1e-9){toast('warn','매도 가능 수량 부족',`보유 ${h?fmtQty(h.qty):0}주 · 미체결 매도에 묶임 ${fmtQty(reservedQty(usSel,o.bookId))}주`);return false;}
     const c=usOrderCost('sell',px,qty,null);
-    /* 매도 대금은 달러로 입금 + T+1 정산 예약 (재매수는 즉시 가능, 환전은 정산 후) */
+    /* 매도 대금은 달러로 입금 — [v17.8.55] 모의투자는 즉시 정산이라 예약을 두지 않는다 */
     usdCash=+(usdCash+c.netUsd).toFixed(2);
-    usdSettling.push({amt:c.netUsd,settle:usNextBiz(kstDay())});
     const fxA=h.fxAvg||fx;
     const pnl=Math.round((px-h.avg)*qty*fxA + px*qty*(fx-fxA) - (c.feeUsd+c.secUsd)*fx);   // 주가+환손익-비용
     const roi=h.avg?((px-h.avg)/h.avg*100):0;
@@ -28568,7 +28615,7 @@ function usExecuteOrder(side,o){
       usdIn:c.netUsd,secUsd:c.secUsd,fxAt:Math.round(fx)});
     h.qty=+(h.qty-qty).toFixed(4); if(h.qty<=1e-9)holdings=holdings.filter(x=>x!==h);
     toast(pnl>=0?'buy':'sell',m.kr+' 매도 체결(모의)',
-      `${fmtQty(qty)}주 · $${USD2(px)} · 수령 $${USD2(c.netUsd)} (T+1 정산) · 실현손익 ${signed(pnl)}원`);
+      `${fmtQty(qty)}주 · $${USD2(px)} · 수령 $${USD2(c.netUsd)} · 실현손익 ${signed(pnl)}원`);
   }
   try{sanitizeAccount(true);}catch(e){}
   saveState();
