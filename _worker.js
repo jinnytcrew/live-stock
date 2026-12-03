@@ -15694,17 +15694,16 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.55",
-  releasedAt: "2026-12-03 09:10",
+  version: "17.8.56",
+  releasedAt: "2026-12-03 17:10",
   notes: [
-    "상·하한가 잠금 도입 — 상한가에서는 매수, 하한가에서는 매도가 대기 접수",
-    "잠금이 풀리면(반대 잔량 출회·가격 이탈) 대기 주문 자동 체결 — 브라우저·서버 동일 규칙",
-    "상한가 잠금 중 매도·하한가 잠금 중 매수는 대기 물량과 즉시 체결",
-    "시장가도 잠금 앞에서는 상한가·하한가 가격으로 대기 접수",
-    "종목 상세·주문 화면·호가창·미체결 목록에 잠금 상태 표시",
-    "내 계좌 진입·보유 종목 클릭 지연 개선 — 단계별 그리기",
-    "시세 갱신마다 표를 다시 그리던 것을 한 프레임으로 합침(보유 표 400ms)",
-    "해외주식은 가격제한폭이 없어 잠금 판정에서 제외"
+    "설정에서 장 시간 제한을 꺼 두어도 해외주식 주문이 '미국 증시 휴장'으로 막히던 문제 수정",
+    "원인은 해외만 다른 설정 키를 보던 것 — 국내와 같은 스위치(실제 시장 시간으로 매수/매도)로 통일",
+    "휴장 시간대에도 해외 모의 매수·매도가 정상 접수·체결",
+    "해외주식 상세에서 기기 뒤로 가기가 먹지 않던 문제 수정",
+    "원인은 종목 없는 해외 상세가 뒤로 가기 기록에 남던 것 — 목록으로 바로 열고 기록을 남기지 않는다",
+    "뒤로 가기 시 목록에서 상세로 다시 끌려 들어가지 않고 이전 화면으로 복귀",
+    "휴장·마감 시간에도 해외 모의 주문이 막히지 않아 연습이 끊기지 않는다"
   ]
 };
 
@@ -19475,7 +19474,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.55";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.56";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19828,7 +19827,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 09:10"; BUNDLED_VERSION.notes = ["환전 '가능 금액' 오류 수정 — 달러 잔고 전액이 막히던 T+1 미결제 잠금 폐지","모의투자 매도 대금 즉시 정산 — 서버 자동체결 매도도 정산 예약을 쌓지 않는다","환전 통화 목록에 원화(KRW) 추가 — 보유·주요·아시아·전체·검색에서 보인다","원화를 고르면 곧바로 '외화 → 원화' — 보낼 외화를 눌러 바꾼다","환전 미리보기가 입력한 금액 그대로 계산 — 가능액 초과를 그 자리에서 알린다"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 09:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 17:10"; BUNDLED_VERSION.notes = ["설정에서 장 시간 제한을 꺼 두어도 해외주식 주문이 '미국 증시 휴장'으로 막히던 문제 수정","해외 주문 게이트를 국내와 같은 스위치(실제 시장 시간으로 매수/매도)로 통일 — 휴장에도 모의 주문 정상","해외주식 상세에서 기기 뒤로 가기가 먹지 않던 문제 수정","종목 없는 해외 상세가 뒤로 가기 기록에 남아 목록에서 상세로 되돌아가던 문제 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 17:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

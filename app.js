@@ -6325,7 +6325,7 @@ function renderSettingsUI(){
   segSel('setTheme',settings.theme);segSel('setColor',settings.color);
   $('setReal').classList.toggle('on',settings.realHours);$('setReal').setAttribute('aria-checked',settings.realHours);
   $('setOrderPass').classList.toggle('on',settings.orderPass);$('setOrderPass').setAttribute('aria-checked',settings.orderPass);
-  $('setRealDesc').textContent=settings.realHours?'켜짐 · 실제 장 시간에만 주문 가능 (KRX 08:30~15:30, 15:40~20:00 · NXT 종목 08:00~20:00)':'꺼짐 · 시간과 무관하게 항상 매수/매도 가능';
+  $('setRealDesc').textContent=settings.realHours?'켜짐 · 실제 장 시간에만 주문 가능 (국내 KRX 08:30~15:30, 15:40~20:00 · NXT 종목 08:00~20:00 / 해외 미국 프리·정규·애프터마켓)':'꺼짐 · 시간과 무관하게 항상 매수/매도 가능 (국내·해외 모두)';
   const b=_fbGet();
   /* [v6.8] Cloudflare 는 하루 기준이므로 '오늘'을 앞에 둔다 */
   $('setUsage').innerHTML=`오늘 <b>${b.dc.toLocaleString()}</b> / ${fnCapD().toLocaleString()}회 <b>(${Math.min(100,Math.round(b.dc/fnCapD()*100))}%)</b> · 이번 달 <b>${b.mc.toLocaleString()}</b>회<br><span class="set-d">Cloudflare Workers 무료 요금제는 <b>하루 100,000회</b>가 한도입니다. 80,000회에 닿으면 자동으로 갱신을 늦춰 초과를 막습니다.</span>`;
@@ -7543,7 +7543,13 @@ function handleBack(){
 
   /* ② 이전 화면으로 */
   if(_navStack.length){
-    const prev=_navStack.pop();
+    let prev=_navStack.pop();
+    /* [v17.8.56] 종목이 없는 해외 상세는 화면이 아니다(즉시 목록으로 되돌아간다).
+       예전 스택에 그런 자리가 남아 있으면 한 번 뒤로 눌러도 화면이 그대로여서
+       '뒤로 가기가 안 먹는다'로 보였다 → 건너뛰고 그 아래 화면으로 간다. */
+    let guard=0;
+    while(prev==='ustrade'&&!usSel&&_navStack.length&&guard++<10)prev=_navStack.pop();
+    if(prev==='ustrade'&&!usSel)prev='us';
     navPush();
     try{ _showView(prev); }catch(e){}
     return;
@@ -7571,6 +7577,13 @@ function showView(name){
 function _showView(name){
   /* [v17.8.48] 체험 모드 — 클랜·친구(랭킹 포함)는 회원 전용 */
   if((name==='clan'||name==='friend')&&trialLock(name==='clan'?'클랜·클랜 랭킹':'친구·수익률 랭킹'))return;
+  /* ══ [v17.8.56] 종목 없이 해외 상세로 들어오면 목록으로 — 그리고 히스토리에 남기지 않는다 ═
+     [무엇이 문제였나] 하단 탭 '해외주식'(data-bv=ustrade)을 누르면 상세 화면이 먼저 열렸다가
+     종목이 없어 renderUsTrade 가 showView('us') 로 되돌렸다. 그런데 그 되돌림이
+     'ustrade' 를 뒤로 가기 스택에 쌓아 버려서, 목록에서 종목을 열고 뒤로 가기를 누르면
+     한 번은 목록으로 왔다가 다음 번에 다시 상세로 끌려 들어갔다(사용자 제보).
+     → 목록으로 갈 것이라면 처음부터 'us' 로 정규화해 스택에 상세를 남기지 않는다. */
+  if(name==='ustrade'&&!usSel)name='us';
   /* [v7.0] 뒤로 가기로 돌아갈 수 있게 직전 화면을 쌓아 둔다.
      같은 화면을 다시 열거나 뒤로 가기로 온 경우에는 쌓지 않는다. */
   try{
@@ -28221,6 +28234,17 @@ function usMaxQty(px,pay){
 }
 /* ══ [v17.8.27] 해외 지정가도 같은 규칙 — 현재가에 닿아야 체결, 닿기 전엔 미체결 ═══════ */
 function usSellAvail(t){ const h=holdings.find(x=>x.code===t&&x.us); return Math.max(0,(h?h.qty:0)-reservedQty(t)); }
+/* ══ [v17.8.56] 해외 주문의 '장 시간 제한' 은 설정의 그 스위치를 따른다 ═════════
+   [무엇이 문제였나] 해외 주문 게이트는 userPrefs.realGate 만 봤다. 그런데 설정 화면의
+   '실제 시장 시간으로 매수/매도' 스위치는 settings.realHours 를 바꾸고, realGate 는
+   어느 화면에서도 쓰이지 않아 언제나 undefined 였다. `undefined !== false` 는 참이므로
+   사용자가 설정에서 제한을 꺼 두어도 미국 증시가 닫혀 있으면 '미국 증시 휴장' 토스트로
+   모의 주문이 막혔다(2026-12-03 제보 사진). 국내와 같은 스위치 하나로 통일한다.
+   (realGate 를 명시적으로 false 로 둔 사용자는 예전처럼 그대로 존중한다) */
+function usGateOn(){
+  try{ if(userPrefs&&userPrefs.realGate===false)return false; }catch(e){}
+  try{ return !!settings.realHours; }catch(e){ return false; }
+}
 function usRouteOrder(side,o){
   const m=usMeta[usSel]; if(!m)return false;
   const px=Math.round((+o.price||0)*100)/100, qty=Math.round((+o.qty||0)*100)/100;
@@ -28233,7 +28257,7 @@ function usRouteOrder(side,o){
   if(!acctRequire('해외 주문'))return false;
   {const a=ACCT_TYPES[acctType]; if(a&&a.usOk===0){toast('warn','이 계좌로는 해외 주식을 살 수 없습니다',`${a.n}는 해외 주식 직접매매를 지원하지 않습니다.`);return false;}}
   if(!usFx()){toast('warn','주문 불가','환율을 아직 받지 못했습니다. 잠시 후 다시 시도하세요');return false;}
-  try{ if(userPrefs&&userPrefs.realGate!==false&&usSession().phase==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+usSession().next+' (한국시간)');return false;} }catch(e){}
+  try{ if(usGateOn()&&usSession().phase==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+usSession().next+' (한국시간)');return false;} }catch(e){}
   let pay='usd';
   if(side==='buy'){
     pay=usPay==='auto'?usAutoPay(px,qty):usPay;
@@ -28256,7 +28280,7 @@ function usRouteOrder(side,o){
 function usBookTick(o){
   const cur=+(usQ[o.code]||{}).price; if(!(cur>0))return false;
   const hit=o.side==='buy'?cur<=o.price:cur>=o.price; if(!hit)return false;
-  try{ if(userPrefs&&userPrefs.realGate!==false&&usSession().phase==='closed')return false; }catch(e){}
+  try{ if(usGateOn()&&usSession().phase==='closed')return false; }catch(e){}
   const keepSel=usSel, keepPay=usPay; let ok=false;
   try{ usSel=o.code; usPay=o.pay||'usd'; ok=usExecuteOrder(o.side,{price:+cur.toFixed(2),qty:o.qty,bookId:o.id}); }
   finally{ usSel=keepSel; usPay=keepPay; }
@@ -28572,7 +28596,7 @@ function usExecuteOrder(side,o){
   if(!(px>0)||!(qty>=0.01)){toast('warn','주문 실패','가격과 수량(0.01주 이상)을 확인하세요');return false;}
   const fx=usFx();
   if(!fx){toast('warn','주문 불가','환율을 아직 받지 못했습니다. 잠시 후 다시 시도하세요');return false;}
-  try{ if(userPrefs&&userPrefs.realGate!==false){
+  try{ if(usGateOn()){
     const ses=usSession();
     if(ses.phase==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+ses.next+' (한국시간) · 설정에서 장 시간 제한을 끄면 언제든 모의 주문할 수 있어요');return false;}
   }}catch(e){}
@@ -28689,6 +28713,24 @@ try{
     openTrade:(c)=>openTrade(c),
     openUS:(t)=>openUS(t),
     idxOpen:(k)=>idxOpen(k),
+    /* [v17.8.56] 뒤로 가기·해외 장시간 회귀 검증 통로 — 화면 상태를 읽기만 한다 */
+    nav:()=>({view:currentView,stack:_navStack.slice(),hist:history.length}),
+    usSessionInfo:()=>{ try{ const s=usSession(); return {phase:s.phase,label:s.label,next:s.next}; }catch(e){ return {err:String(e)}; } },
+    usQTest:(code,o)=>{ try{ const c=String(code);
+      usQ[c]=Object.assign(usQ[c]||{},{prev:151.72},o||{});
+      return {price:usQ[c].price,prev:usQ[c].prev}; }catch(e){ return {err:String(e)}; } },
+    /* 해외 주문도 화면 버튼과 같은 함수(usExecuteOrder)를 태운다 — 모의 체결이다 */
+    usOrderTest:(o)=>{ try{
+      o=o||{}; const code=String(o.code||'NVDA');
+      usSel=code; usSide=o.side==='sell'?'sell':'buy'; usPay=o.pay||'krw';
+      if(o.price!=null||!(usQ[code]&&+usQ[code].price>0))window.__diag.usQTest(code,{price:o.price!=null?+o.price:151.72});
+      const px=o.price!=null?+o.price:+usQ[code].price, qty=+o.qty||0.01;
+      const before=(tradeLog||[]).length, books=(bookOrders||[]).length;
+      const res=usExecuteOrder(usSide,{price:px,qty});
+      const tl=document.querySelector('#toastWrap .toast:last-child');
+      return {ok:!!res,price:px,qty,trades:(tradeLog||[]).length-before,
+        books:(bookOrders||[]).length-books,cash,usdCash,reason:tl?tl.textContent:''};
+    }catch(e){ return {ok:false,reason:String(e)}; } },
     state:()=>({view:currentView,selected,usSel,
       codes:Object.keys(byCode).length,us:Object.keys(usMeta).length,
       indices:(market.indices||[]).length,watch:watchlist.length,holdings:holdings.length}),
