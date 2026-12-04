@@ -12643,10 +12643,19 @@ function srchScore(name,code,q){
   if(n===qn)return 0;
   if(n.startsWith(qn))return 1;
   if(n.includes(qn)){
-    /* 앞이 공백·기호로 끊긴 단어의 시작이면('SK하이닉스'에서 '하이닉스') 포함보다 앞에 */
+    /* 공백·기호로 끊긴 '단어 하나'와 정확히 같으면('TIGER 삼성전자') 포함보다 앞에.
+       'SK하이닉스'에서 '하이닉스'는 단어 중간이므로 포함(3)으로 두고,
+       같은 점수 안에서 이름이 짧은 쪽이 앞선다 — 종목 본체가 ETF보다 위에 온다. */
     const spaced=String(name||'').toLowerCase().replace(/[^0-9a-z가-힣ㄱ-ㅎ]+/g,' ');
     const qraw=String(q||'').toLowerCase().trim().replace(/\s+/g,' ');
-    if(qraw&&(spaced.startsWith(qraw)||spaced.includes(' '+qraw)))return 2;
+    if(qraw){
+      const at=spaced.indexOf(qraw);
+      if(at>=0){
+        const before=at===0?' ':spaced[at-1];
+        const after=spaced[at+qraw.length]||' ';
+        if(before===' '&&after===' ')return 2;
+      }
+    }
     return 3;
   }
   const c=String(code||'').toLowerCase();
