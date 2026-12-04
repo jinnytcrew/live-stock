@@ -2514,7 +2514,12 @@ function drainMkt(){
 function isFundLike(code){
   const s=byCode[code];if(!s)return false;
   if(/ETF|ETN/i.test(s.kind||''))return true;
-  return /^(KODEX|TIGER|SOL|ACE|RISE|PLUS|KOSEF|ARIRANG|HANARO|TIMEFOLIO|KIWOOM|히어로즈|마이다스|파워)/i.test(s.name||'');
+  /* ══ [v17.8.57] '파워로직스'가 ETF 로 분류되던 문제 ═════════════════════
+     운용사 브랜드는 뒤에 공백을 두고 상품명이 붙는다('TIGER 200', '파워 KODEX…').
+     앞부분만 보고 판정하면 '파워'로 시작하는 일반 종목(파워로직스·파워넷)까지
+     ETF 가 되어, 순위·검색 목록에 ETF 배지가 붙고 ETF 전용 표기·동작이 적용됐다.
+     → 브랜드 뒤가 공백·끝·영문/숫자일 때만 ETF 로 본다. */
+  return /^(KODEX|TIGER|SOL|ACE|RISE|PLUS|KOSEF|ARIRANG|HANARO|TIMEFOLIO|KIWOOM|히어로즈|마이다스|파워)(?=\s|$|[0-9A-Za-z])/i.test(s.name||'');
 }
 /* ══════════════════════════════════════════════════════════════════════
    NXT(넥스트레이드) 거래가능 종목 — 명단(whitelist) 방식
@@ -13524,7 +13529,8 @@ function liveRateOf(code){
 function viewSortedRank(items,shownTab){
   const arr=(items||[]).slice();
   if(shownTab==='상승률'||shownTab==='하락률'){
-    const key=x=>{const r=rankRateNum(x&&x.rate); if(r!=null)return r; const lr=liveRateOf(x&&x.code); return lr==null?null:lr;};
+    const key=x=>{/* 화면에 보이는 값과 순서를 맞춘다 — 살아 있는 시세가 있으면 그것 */
+      const lr=liveRateOf(x&&x.code); if(lr!=null)return lr; return rankRateNum(x&&x.rate);};
     arr.sort((a,b)=>{
       const ra=key(a), rb=key(b);
       if(ra==null&&rb==null)return String(a&&a.code||'').localeCompare(String(b&&b.code||''));
