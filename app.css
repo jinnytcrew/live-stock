@@ -1839,6 +1839,9 @@ html.reduce-motion .info-tabs .lv{animation:none}
 #searchResults .sr{padding:13px 14px;border-radius:14px;transition:background .1s}
 #searchResults .sr:hover{background:var(--border-soft)}
 #searchResults .sr .nm{font-size:14px}
+/* ══ [v17.8.57] 검색 결과 — 입력한 키워드가 이름 어디에 있든 눈에 띄게 ══════ */
+.sr-hit{background:rgba(59,130,246,.16);color:inherit;border-radius:4px;padding:0 1px;font-weight:900}
+[data-theme="dark"] .sr-hit{background:rgba(96,165,250,.28)}
 #searchResults .sr .px{font-size:14.5px;font-weight:800}
 /* ══ [v4.69] 2단이 계속 깨지던 진짜 이유 ═══════════════════════════════════
    #searchResults 자체가 1000px 이상에서 이미 '2열 그리드'였다(국내 결과를 두 줄로

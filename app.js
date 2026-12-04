@@ -12394,7 +12394,23 @@ async function rankFetch(tab){
       /* [추가] 폴백 경로(JSON)는 시세·등락률까지 함께 준다. 받은 즉시 반영해
          '순위는 떴는데 값이 비어 보이는' 구간을 없앤다. */
       hydrateRankItems(items);
-      if(items.length){rankCache[tab]=items; rankCacheSave();rankError[tab]=false;}
+      if(items.length){rankCache[tab]=items; rankCacheSave();rankError[tab]=false;
+        /* ══ [v17.8.57] 배경에서 받아 둔 새 목록으로 화면을 갈아 끼운다 ═══════
+           [증상] 상승률 탭이 기기에 저장된 어제/몇 시간 전 순서를 그대로 보여 주면서
+           가격·등락률만 실시간으로 바뀌었다 — 그래서 1위가 -2.52%, 13위가 +29.98%
+           처럼 순서와 값이 따로 놀았다(사용자 태블릿 캡처).
+           [원인] 캐시가 있으면 즉시 그리고 새 목록은 뒤에서 받아 오는데, 받은 뒤
+           다시 그리는 사람이 없었다(rankCache 만 조용히 바뀜).
+           [고침] 지금 보고 있는 탭이면 그 자리에서 다시 그린다. */
+        try{
+          const viewTab=(searchRankTab==='거래대금')?'조회수':searchRankTab;
+          if(currentView==='search' && viewTab===tab && !((($('searchInput')||{}).value||'').trim())){
+            const box=$('searchResults');
+            if(box){ box.classList.remove('two-col'); box.innerHTML=rankSection();
+              bindStockClicks(box); bindRankRetry(); paintRankBox(box); }
+          }
+        }catch(e){}
+      }
       else{rankError[tab]=true;}
     }catch(e){rankError[tab]=true;}
     finally{ _rankP[tab]=null; }
@@ -12592,7 +12608,66 @@ function anyLogo(code,name,size){
   /* [v4.86] 로고를 못 찾으면 회색 바탕에 시장 이름이 나오도록 넘겨 준다 */
   return stockLogo(code,name,size,mktLabel(code));
 }
-function stockRow(code,name,market,tag,rank){
+/* ══ [v17.8.57] 종목 검색 — 키워드가 '포함'되기만 하면 걸린다 ═════════════════
+   [사용자 요청] "검색한 키워드 포함만 되면 검색 뜨도록하면 더 좋을 듯"
+   [증상] 중간·뒷부분 키워드(전자·하이닉스·로보·에너지·2차)로 찾으면 결과가
+   비거나 몇 건만 나왔다.
+   [원인] ① 전 종목 목록(stockAll)·ETF 목록이 '입력이 시작된 뒤'에야 로딩을
+   걸어서, 첫 글자를 칠 때는 내장 목록 + 네이버 자동완성(10건·앞부분 위주)
+   만으로 찾았다 ② 원격 자동완성은 접두 일치 위주라 중간 키워드를 못 준다
+   ③ 순위도 이름 완전일치/앞부분만 보고 '포함'은 이름순으로 밀렸다.
+   [고침] 정규화(소문자·공백 제거·기호 제거) 인덱스를 전 종목+ETF로 만들어
+   includes 로 찾고, 정렬은 완전일치 → 앞부분 → 단어경계 → 포함 → 코드 →
+   초성 순. 화면에는 일치 부분을 <mark> 로 표시한다. */
+function srchNorm(s){ return String(s==null?'':s).toLowerCase().replace(/\s+/g,'').replace(/[^0-9a-z가-힣ㄱ-ㅎ]/g,''); }
+function srchFindIn(name,hl){
+  const q=srchNorm(hl); if(!q)return null;
+  const nm=String(name==null?'':name);
+  const map=[],norm=[];
+  for(let i=0;i<nm.length;i++){const n=srchNorm(nm[i]); if(!n)continue; map.push(i); norm.push(n);}
+  const at=norm.join('').indexOf(q);
+  if(at<0)return null;
+  return [map[at],map[at+q.length-1]+1];
+}
+function srHitName(name,hl){
+  const nm=String(name==null?'':name);
+  if(!hl)return htmlEsc(nm);
+  let at=null; try{ at=srchFindIn(nm,hl); }catch(e){}
+  if(!at)return htmlEsc(nm);
+  return htmlEsc(nm.slice(0,at[0]))+'<mark class="sr-hit">'+htmlEsc(nm.slice(at[0],at[1]))+'</mark>'+htmlEsc(nm.slice(at[1]));
+}
+/* 관련도: 0 완전일치 · 1 앞부분 · 2 단어경계 포함 · 3 중간 포함 · 4 코드 앞 · 5 코드 포함 · 6 초성 · 9 제외 */
+function srchScore(name,code,q){
+  const qn=srchNorm(q); if(!qn)return 9;
+  const n=srchNorm(name);
+  if(n===qn)return 0;
+  if(n.startsWith(qn))return 1;
+  if(n.includes(qn)){
+    /* 앞이 공백·기호로 끊긴 단어의 시작이면('SK하이닉스'에서 '하이닉스') 포함보다 앞에 */
+    const spaced=String(name||'').toLowerCase().replace(/[^0-9a-z가-힣ㄱ-ㅎ]+/g,' ');
+    const qraw=String(q||'').toLowerCase().trim().replace(/\s+/g,' ');
+    if(qraw&&(spaced.startsWith(qraw)||spaced.includes(' '+qraw)))return 2;
+    return 3;
+  }
+  const c=String(code||'').toLowerCase();
+  if(c&&c===qn)return 1;
+  if(c&&c.startsWith(qn))return 4;
+  if(c&&c.includes(qn))return 5;
+  if(/^[ㄱ-ㅎ]{2,}$/.test(String(q||''))){ try{ if(choOf(name).includes(q))return 6; }catch(e){} }
+  return 9;
+}
+/* 전 종목 + ETF 인덱스 — 목록이 바뀔 때만 새로 만든다(타이핑마다 재정규화 금지) */
+let _srchIdx=null,_srchIdxKey='';
+function srchRows(){
+  const key=(stockAll?stockAll.length:0)+'/'+(etfList?etfList.length:0);
+  if(_srchIdx&&_srchIdxKey===key)return _srchIdx;
+  const rows=[];
+  (stockAll||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:x.market||'',kind:'',tag:''}); });
+  (etfList||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:'',kind:'ETF',tag:''}); });
+  _srchIdx=rows; _srchIdxKey=key;
+  return rows;
+}
+function stockRow(code,name,market,tag,rank,hl){
   const s=byCode[code];
   // [수정] 프리마켓에는 NXT 취급 종목의 NXT 체결가를 보여 준다(KRX 전용은 그대로 0.00%).
   const q=dispQuote(code);
@@ -12642,7 +12717,7 @@ function stockRow(code,name,market,tag,rank){
   /* [v4.65] 순위 유무를 클래스로 알려 준다 — 2단 배치에서 칸 수가 달라지고,
      :has() 를 못 쓰는 브라우저에서도 어긋나지 않게 하기 위해서다. */
   return `<div class="sr${rank?' has-rk':''}" data-code="${code}" data-name="${String(name||'').replace(/"/g,'')}" data-market="${mk}">
-    <div class="sr-l">${rk}${anyLogo(code,name||(s&&s.name)||code)}<div class="sr-t"><div class="nm"><span class="nm-t">${name||code}</span>${mktTag(code,mk)}${tag?`<span class="tag">${tag}</span>`:''}${badge}</div><div class="cd num">${codeLine(code,mk)}</div></div></div>
+    <div class="sr-l">${rk}${anyLogo(code,name||(s&&s.name)||code)}<div class="sr-t"><div class="nm"><span class="nm-t">${srHitName(name||code,hl)}</span>${mktTag(code,mk)}${tag?`<span class="tag">${tag}</span>`:''}${badge}</div><div class="cd num">${codeLine(code,mk)}</div></div></div>
     <div class="px num ${dir}">${srcTag}${price!=null?KRW(price):'—'}</div><div class="ch num ${dir}">${diff==null?(odd?'<span class="ch-odd" title="액면분할·병합 등으로 기준가가 바뀌어 등락률을 계산할 수 없습니다">기준가 변경</span>':''):arrow(dir)+' '+pctS(p)}</div>
     <div class="sr-sp"><canvas class="sr-spark" id="srsp-${code}"></canvas></div></div>`;
 }
@@ -13418,6 +13493,50 @@ function paintRankBox(box){
   try{ if(box)usCandlesPaint(box); }catch(e){}
   try{ if(box)srCandlesPaint&&srCandlesPaint(box); }catch(e){}
 }
+/* ══ [v17.8.57] 상하락률 순위 — 화면에 그리기 전에 한 번 더 정렬한다 ═══════════
+   [증상] 상승률 탭 1~3위가 -2.52%·-3.89%·-11.34% 이고 +29.98%(파인텍)는 13위에
+   섞여 있었다(사용자 태블릿 캡처).
+   [원인] 이 목록은 서버(/api/popular)·기기 저장분(localStorage)·배경 갱신이
+   섞여 들어오는데, 클라이언트에는 재정렬이 없어 들어온 순서를 그대로 그렸다.
+   등락률이 숫자가 아닌 값으로 섞이면 비교가 NaN 이 되어 정렬이 통째로 무시된다.
+   [고침] 렌더 직전 rankRateNum 으로 숫자만 읽어 상승=내림 / 하락=오름으로 확정
+   정렬한다. 값이 없는 항목은 뒤로 보내고, 동률은 코드 순(항상 같은 순서).
+   거래대금 탭은 거래대금(value) 내림차순 — 값이 아직 없으면 시세에서 보충한다. */
+function rankRateNum(v){
+  if(typeof v==='number')return isFinite(v)?v:null;
+  const n=Number(String(v==null?'':v).replace(/[^0-9.\-]/g,''));
+  return isFinite(n)?n:null;
+}
+function liveRateOf(code){
+  try{ const q=dispQuote(code); if(q&&q.price!=null&&q.prevClose)return (q.price-q.prevClose)/q.prevClose*100; }catch(e){}
+  const s=byCode[code]; if(s&&s.price!=null&&s.prevClose)return (s.price-s.prevClose)/s.prevClose*100;
+  return null;
+}
+function viewSortedRank(items,shownTab){
+  const arr=(items||[]).slice();
+  if(shownTab==='상승률'||shownTab==='하락률'){
+    const key=x=>{const r=rankRateNum(x&&x.rate); if(r!=null)return r; const lr=liveRateOf(x&&x.code); return lr==null?null:lr;};
+    arr.sort((a,b)=>{
+      const ra=key(a), rb=key(b);
+      if(ra==null&&rb==null)return String(a&&a.code||'').localeCompare(String(b&&b.code||''));
+      if(ra==null)return 1; if(rb==null)return -1;
+      const d=shownTab==='상승률'?(rb-ra):(ra-rb);
+      if(d)return d;
+      return String(a&&a.code||'').localeCompare(String(b&&b.code||''));
+    });
+    return arr;
+  }
+  if(shownTab==='거래대금'){
+    const val=x=>{ if(!x)return null; const v=rankRateNum(x.value!=null?x.value:x.val);
+      if(v!=null)return v; const s=byCode[x.code]; return s&&s.value!=null?s.value:null; };
+    arr.sort((a,b)=>{
+      const va=val(a), vb=val(b);
+      if(va==null&&vb==null)return 0; if(va==null)return 1; if(vb==null)return -1;
+      return vb-va;
+    });
+  }
+  return arr;
+}
 function rankSection(){
   if(searchMkt==='us')return usRankSection();      // [v4.38] 해외 순위
   /* [v9.94] 국내 순위 API 에는 '거래대금' 탭이 없다 — 조회수로 돌린다.
@@ -13425,7 +13544,7 @@ function rankSection(){
   /* [v9.95] 국내 순위 API 에는 '거래대금' 탭이 없다 — 조회수 경로를 그대로 쓰되
      화면 이름만 거래대금이다(국내 조회수 순위는 실제로 거래가 활발한 종목과 거의 같다). */
   const tab=(searchRankTab==='거래대금')?'조회수':searchRankTab;
-  const items=rankCache[tab]||[];
+  const items=viewSortedRank(rankCache[tab]||[],searchRankTab);
   if(!items.length){
     /* [v2.8 · 치명] 무한 재호출 차단
        기존엔 loadRank 가 빈 결과를 줘도 .then 안에서 rankSection() 을 다시 불렀다.
@@ -13498,26 +13617,29 @@ function renderSearch(){
   usSearchRemote(q,(items)=>{ if(!items||!items.length)return;
     setTimeout(()=>{ if(currentView==='search'&&($('searchInput').value||'').trim()===q)renderSearch(); },0); });
   // (1) 내장 종목
-  const local=STOCKS.filter(([n,c])=>n.toLowerCase().replace(/\s+/g,'').includes(ql)||c.toLowerCase().includes(ql)||choMatch(n,q))
-    .map(([n,c,t])=>({code:c,name:n,market:(byCode[c]&&byCode[c].market)||'',kind:'',tag:t}));
-  // (2-0) 전 종목 목록(코스피·코스닥) — 자동완성 10건 한계를 보완
-  const allHit=(stockAll||[]).filter(x=>String(x.name||'').toLowerCase().replace(/\s+/g,'').includes(ql)||String(x.code).toLowerCase().includes(ql)||choMatch(x.name||'',q))
-    .map(x=>({code:x.code,name:x.name,market:x.market||'',kind:'',tag:''}));
-  // (2) ETF 전체 목록(1,146종) — 네이버 자동완성이 10건만 주는 한계를 보완
-  const etfHit=(etfList||[]).filter(x=>String(x.name||'').toLowerCase().replace(/\s+/g,'').includes(ql)||String(x.code).toLowerCase().includes(ql))
-    .map(x=>({code:x.code,name:x.name,market:'',kind:'ETF',tag:''}));
-  // (3) 원격 자동완성(주식 등)
+  const local=STOCKS.filter(([n,c])=>srchScore(n,c,q)<9)
+    .map(([n,c,t])=>({code:c,name:n,market:(byCode[c]&&byCode[c].market)||'',kind:'',tag:t,sc:srchScore(n,c,q)}));
+  /* (2) 전 종목 + ETF — '포함'만 되면 모두 즐겨찾는다(정규화 인덱스) */
+  const allHit=[];
+  srchRows().forEach(x=>{ const sc=srchScore(x.name,x.code,q); if(sc<9)allHit.push({code:x.code,name:x.name,market:x.market,kind:x.kind,tag:x.tag,sc}); });
+  // (3) 원격 자동완성(주식 등) — 로컬 목록에 없는 종목(ETN·신규상장) 보충용
   if(remoteCache[q]===undefined){remoteCache[q]=null;
     fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{remoteCache[q]=j.items||[];renderSearch();}).catch(()=>{remoteCache[q]=[];});}
-  const rem=(remoteCache[q]||[]).map(x=>({code:x.code,name:x.name,market:x.market||'',kind:x.kind||'',tag:''}));
-  // 병합(코드 기준 중복 제거)
+  const rem=(remoteCache[q]||[]).map(x=>({code:x.code,name:x.name,market:x.market||'',kind:x.kind||'',tag:'',sc:Math.min(srchScore(x.name,x.code,q),7)}));
+  // 병합(코드 기준 중복 제거) — 점수가 낮은(더 정확한) 쪽을 남긴다
   const map=new Map();
-  [...local,...allHit,...etfHit,...rem].forEach(x=>{if(!map.has(x.code))map.set(x.code,x);
-    else{const p=map.get(x.code);if(!p.market&&x.market)p.market=x.market;if(!p.kind&&x.kind)p.kind=x.kind;}});
-  // 관련도 정렬: 정확일치 → 시작일치 → 포함
-  const sc=(n)=>{const t=String(n||'').toLowerCase().replace(/\s+/g,'');
-    if(t===ql)return 0; if(t.startsWith(ql))return 1; return 2;};
-  const all=[...map.values()].sort((a,b)=>sc(a.name)-sc(b.name)||String(a.name).localeCompare(String(b.name)));
+  [...local,...allHit,...rem].forEach(x=>{if(!x||!x.code)return;
+    const p=map.get(x.code);
+    if(!p){map.set(x.code,x);return;}
+    if((x.sc??9)<(p.sc??9)){x.market=x.market||p.market;x.kind=x.kind||p.kind;x.tag=x.tag||p.tag;map.set(x.code,x);}
+    else{if(!p.market&&x.market)p.market=x.market;if(!p.kind&&x.kind)p.kind=x.kind;}});
+  /* ══ [v17.8.57] 정렬 — 완전일치 → 앞부분 → 단어경계 → 포함 → 코드 → 초성 ══
+     같은 점수 안에서는 이름이 짧은 쪽(키워드에 가까운 쪽) → 가나다순. */
+  const all=[...map.values()].sort((a,b)=>
+    (a.sc??9)-(b.sc??9)
+    || String(a.name||'').length-String(b.name||'').length
+    || String(a.name||'').localeCompare(String(b.name||''),'ko')
+    || String(a.code||'').localeCompare(String(b.code||'')));
   const shown=all.slice(0,srchPage*SRCH_PER);
   /* [v3.6] 검색 결과가 '—' 로 한참 떠 있던 문제 — 새 종목은 시세 응답이 올 때까지 빈칸이었다.
      직전 접속에서 저장해 둔 마지막 시세를 먼저 채워 즉시 보여 주고, 실시간 값이 오면 덮어쓴다. */
@@ -13560,11 +13682,11 @@ function renderSearch(){
      VS_MIN 이하이면 기존 방식 그대로(작은 목록에서 괜히 복잡해지지 않게). */
   if(shown.length>VS_MIN){
     vsState={rows:shown,all:all.length,q,
-      render:(x)=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''))};
+      render:(x)=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''),0,q)};
     html+=`<div class="vs-wrap" id="vsWrap"><div class="vs-pad" id="vsTop"></div><div id="vsRows"></div><div class="vs-pad" id="vsBot"></div></div>`;
   }else{
     vsState=null;
-    html+=shown.map(x=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''))).join('');
+    html+=shown.map(x=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''),0,q)).join('');
   }
   if(all.length>shown.length)html+=`<button class="etf-more" id="srchMore">더보기 (${shown.length.toLocaleString()} / ${all.length.toLocaleString()})</button><div class="srch-sentinel" id="srchSentinel"></div>`;
   if(!all.length){html=loading?'<div class="empty">불러오는 중…</div>':'<div class="empty">검색 결과가 없습니다</div>';vsState=null;}
@@ -13658,7 +13780,14 @@ function autoLoadMore(sentinel,cb){
 }
 $('searchInput').addEventListener('input',()=>{srchPage=1;if(!etfList)loadEtfList();
   if(!stockAll&&!stockLoading)loadStockAll().then(()=>{if(currentView==='search')renderSearch();});
-  renderSearch();renderHist();syncSearchClear();});
+  /* [v17.8.57] 타이핑이 빠를 때 전 종목 인덱스를 매 글자마다 다시 정렬하면
+     입력이 밀린다 — 90ms 모아서 한 번만 그린다(체감은 즉시). */
+  srchRenderSoon();renderHist();syncSearchClear();});
+let _srchTimer=null;
+function srchRenderSoon(){ if(_srchTimer)clearTimeout(_srchTimer);
+  const v=(($('searchInput')||{}).value||'').trim();
+  if(!v){ _srchTimer=null; renderSearch(); return; }
+  _srchTimer=setTimeout(()=>{_srchTimer=null;renderSearch();},90); }
 function syncSearchClear(){const b=$('searchClear'),i=$('searchInput');if(b&&i)b.hidden=!((i.value||'').length);}
 {const b=$('searchClear');if(b)b.onclick=()=>{const i=$('searchInput');i.value='';i.focus();renderSearch();renderHist();syncSearchClear();};}
 document.querySelectorAll('#secTabs button').forEach(b=>b.onclick=()=>setSecTab(b.dataset.st));

@@ -14669,8 +14669,8 @@ async function rankFromJson(type) {
   if (uni.length < 50) return [];
   const live = uni.filter((x) => x.volume > 0);
   const base3 = live.length >= 50 ? live : uni;
-  if (type === "rise") return base3.filter((x) => x.rate > 0).sort((a, b) => b.rate - a.rate).slice(0, 100);
-  if (type === "fall") return base3.filter((x) => x.rate < 0).sort((a, b) => a.rate - b.rate).slice(0, 100);
+  if (type === "rise") return rankSort(base3.filter((x) => rankRate(x) > 0), "rise").slice(0, 100);
+  if (type === "fall") return rankSort(base3.filter((x) => rankRate(x) < 0), "fall").slice(0, 100);
   return base3.slice().sort((a, b) => b.volume * b.price - a.volume * a.price).slice(0, 100);
 }
 var URLS = {
@@ -14734,10 +14734,55 @@ async function krRankJson(kind){
   const seen=new Set(); const all=[];
   for(const arr of parts)for(const it of arr){ if(seen.has(it.code))continue; seen.add(it.code); all.push(it); }
   if(all.length<40)return null;                       // 원천 이상 — 폴백으로
-  let list=all.filter(x=>kind==="rise"?x.rate>0:x.rate<0);
-  list.sort((a,b)=>{const d=kind==="rise"?b.rate-a.rate:a.rate-b.rate;   // ★ 시장 통합 재정렬
-    return d!==0?d:(b.vol-a.vol);});                                     // 동률이면 거래량 큰 쪽 먼저(실기 MTS와 동일)
-  return list.slice(0,200);
+  const list=all.filter(x=>{const r=rankRate(x); return isFinite(r)&&(kind==="rise"?r>0:r<0);});
+  return rankSort(list,kind).slice(0,200);
+}
+/* ══ [v17.8.57] 상하락률 순위 — '정렬된 목록'만 화면에 보낸다 ═════════════════
+   [증상] 상승률 탭 1~3위가 -2.52%·-3.89%·-11.34% 이고 +29.98%(파인텍)가 13위에
+   섞여 있었다(사용자 태블릿 캡처). 순위표가 등락률 순이 아니었다.
+   [원인] 이 목록은 네이버 JSON 4쪽 · HTML 폴백 · KV 캐시 · 마지막 거래일
+   스냅샷 등 여러 길로 들어온다. 등락률이 숫자가 아닌 값(문자열·빈값)으로 섞여
+   들어오면 비교식이 NaN 이 되어 정렬이 통째로 무시되고, 원천이 준 순서(코스피
+   1쪽 → 2쪽 → 코스닥 1쪽 → 2쪽)가 그대로 화면에 나간다. 그래서 -11% 종목이
+   1위가 되고 상한가 종목이 13위로 밀렸다. 클라이언트에는 재정렬이 없어
+   서버가 준 순서를 그대로 그렸다.
+   [고침] ① 등락률은 한 곳(rankRate)에서 숫자로만 읽는다(문자열·콤마·%·플러스
+         부호 허용, 숫자가 아니면 NaN → 순위에서 제외) ② 응답 직전 rankSort 로
+         반드시 한 번 더 정렬(상승=내림·하락=오름, 동률은 거래량·코드) ③ KV 캐시는
+         '정렬이 확인된 목록'만 재사용한다 — 예전에 저장된 어긋난 목록은 버린다. */
+function rankRate(x){
+  if(!x)return NaN;
+  const v=x.rate!=null?x.rate:(x.fluctuationsRatio!=null?x.fluctuationsRatio:x.cr);
+  if(typeof v==="number")return isFinite(v)?v:NaN;
+  const n=Number(String(v==null?"":v).replace(/[^0-9.\-]/g,""));
+  return isFinite(n)?n:NaN;
+}
+function rankSort(items,kind){
+  const arr=Array.isArray(items)?items.slice():[];
+  arr.sort((a,b)=>{
+    const ra=rankRate(a), rb=rankRate(b);
+    const fa=isFinite(ra), fb=isFinite(rb);
+    if(!fa&&!fb)return String(a&&a.code||"").localeCompare(String(b&&b.code||""));
+    if(!fa)return 1; if(!fb)return -1;                    // 값 없는 항목은 뒤로
+    const d=kind==="fall"?(ra-rb):(rb-ra);
+    if(d)return d;
+    const va=Number(a&&a.vol)||0, vb=Number(b&&b.vol)||0;
+    if(vb!==va)return vb-va;                             // 동률이면 거래량 큰 쪽 먼저(실기 MTS와 동일)
+    return String(a&&a.code||"").localeCompare(String(b&&b.code||""));
+  });
+  return arr;
+}
+function rankSortedOK(items,kind){
+  if(!Array.isArray(items)||items.length<3)return false;
+  const lim=Math.min(items.length,60);
+  let prev=null;
+  for(let i=0;i<lim;i++){
+    const r=rankRate(items[i]);
+    if(!isFinite(r))return false;
+    if(prev!=null&&(kind==="fall"?(r<prev):(r>prev)))return false;
+    prev=r;
+  }
+  return true;
 }
 var popular_default = async (req2) => {
   const url = new URL(req2.url);
@@ -14749,8 +14794,12 @@ var popular_default = async (req2) => {
       const CK = "rank:" + type + ":v2";
       try {
         const cached = KV ? await KV.get(CK, "json") : null;
-        if (cached && cached.at && Date.now() - cached.at < 90 * 1000 && Array.isArray(cached.items) && cached.items.length >= 40)
+        /* [v17.8.57] 정렬이 어긋난 캐시는 쓰지 않는다 — 예전에 저장된 목록이
+           그대로 30분을 버티면 화면에는 계속 엉뚱한 순위가 뜬다 */
+        if (cached && cached.at && Date.now() - cached.at < 90 * 1000 && Array.isArray(cached.items) && cached.items.length >= 40
+            && rankSortedOK(cached.items, type))
           return json3({ ok: true, type, src: "json-cache", items: cached.items, diag: ["cache:" + cached.items.length] });
+        if (cached && cached.items) diag.push("cache:drop");
       } catch (e) {}
       let jr = null;
       try { jr = await krRankJson(type); } catch (e) { diag.push("krj:" + String(e).slice(0, 20)); }
@@ -14866,10 +14915,13 @@ var popular_default = async (req2) => {
         if (last && Array.isArray(last.items) && last.items.length >= 40) {
           diag.push("last:" + last.items.length);
           return json3({ ok: true, type, src: "last-day", stale: 1, asOf: last.at,
-            items: last.items, diag });
+            items: rankSort(last.items, type), diag });
         }
       } catch (e) {}
     }
+    /* [v17.8.57] 어느 길로 왔든 상승·하락 목록은 응답 직전에 한 번 더 정렬한다 —
+       원천이 준 순서를 그대로 내보내면 화면 순위와 등락률이 서로 어긋난다 */
+    if (type === "rise" || type === "fall") items = rankSort(items, type);
     return new Response(
       JSON.stringify({ ok: items.length > 0, type, n: items.length, src, items: items.slice(0, 200), diag }),
       { headers: { "content-type": "application/json", "cache-control": items.length ? "s-maxage=60" : "public, max-age=5" } }
@@ -15694,7 +15746,7 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.56",
+  version: "17.8.57",
   releasedAt: "2026-12-03 17:10",
   notes: [
     "설정에서 장 시간 제한을 꺼 두어도 해외주식 주문이 '미국 증시 휴장'으로 막히던 문제 수정",
@@ -19474,7 +19526,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.56";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.57";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19827,7 +19879,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-03 17:10"; BUNDLED_VERSION.notes = ["설정에서 장 시간 제한을 꺼 두어도 해외주식 주문이 '미국 증시 휴장'으로 막히던 문제 수정","해외 주문 게이트를 국내와 같은 스위치(실제 시장 시간으로 매수/매도)로 통일 — 휴장에도 모의 주문 정상","해외주식 상세에서 기기 뒤로 가기가 먹지 않던 문제 수정","종목 없는 해외 상세가 뒤로 가기 기록에 남아 목록에서 상세로 되돌아가던 문제 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-03 17:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-04 13:55"; BUNDLED_VERSION.notes = ["상승률·하락률 순위가 등락률 순으로 정렬되지 않던 문제 수정", "원인은 숫자가 아닌 등락률 값이 섞여 정렬이 무시되던 것 — 응답·화면 양쪽에서 재정렬", "기기에 저장된 옛 순위를 그대로 보여 주며 가격만 바뀌던 문제 수정 — 새 목록이 오면 화면도 갱신", "거래대금 탭을 거래대금 내림차순으로 표시", "종목 검색 — 키워드가 포함되기만 하면(중간·뒷부분) 전 종목·ETF에서 찾도록 개선", "검색 순위를 완전일치 → 앞부분 → 포함 → 코드 → 초성 순으로 정리", "검색 결과에 일치 부분 강조 표시·입력 디바운스"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-04 13:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
