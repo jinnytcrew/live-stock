@@ -6141,7 +6141,14 @@ var accounts_default = async (req2) => {
         return json({ ok: false, err: "invalid" });
       }
       if (v.upgraded || v.rehash) { await setPassword(acc, pass); await saveAcc(id); }   /* [v9.75] */
-      clearTries(db, id); try { delete (db.accounts[id] || {})._stries; } catch (e) {} await saveAcc(id);          /* [v9.75] */
+      /* ══ [v17.8.58] 동기화마다 계정 키를 다시 쓰지 않는다 ═════════════════════════
+         [낭비] 예전에는 실패 이력이 없어도 매번 saveAcc(id) 를 불렀다 — sync 한 번에
+           KV 쓰기가 한 번씩 더 나갔다. KV 무료 한도는 하루 1,000회라, 기기 간 동기화가
+           잦을수록 한도에 먼저 부딪혔다(실제로 50% 경고가 반복됐다).
+         [고침] 지울 실패 기록이 있을 때만 저장한다. */
+      const _hadSyncFail = !!(db.accounts[id] && ((Array.isArray(db.accounts[id]._tries) && db.accounts[id]._tries.length) || (Array.isArray(db.accounts[id]._stries) && db.accounts[id]._stries.length)));
+      clearTries(db, id); try { delete (db.accounts[id] || {})._stries; } catch (e) {}
+      if (_hadSyncFail) await saveAcc(id);          /* [v9.75] 잠금 카운트 정리분만 */
       /* ══ [v13.1] 4겹 — 내용 있는 기록을 빈 것으로 덮지 않는다 ═══════════════
          화면이 어떤 이유로든 빈 상태를 보내오면(초기화 사고, 잘못된 복원 등)
          서버 사본까지 함께 사라져 되돌릴 길이 없어진다. 서버는 마지막 방어선이므로,
@@ -7891,6 +7898,15 @@ async function usrLoad(st, id, legacyDb, fresh) {
   let v = null;
   try { v = await st.get("usr:" + id, { type: "json" }); } catch (e) { v = null; }
   if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  /* ══ [v17.8.58] KV 복제본이 뒤처진 순간의 방어 ══════════════════════════════
+     [증상] 방금 올린 거래가 다른 기기의 pull 에서 잠깐 안 보이다가 나중에 나타났다.
+     [원인] KV 는 최종 일관성이라(최대 60초) 다른 엣지·다른 지역이 옛 사본을 돌려줄 수 있다.
+     [고침] 이 인스턴스가 방금 더 앞선 개정판(rv)을 알고 있으면 그것을 쓴다 —
+       같은 인스턴스에서 난 '내가 쓴 것을 못 읽는' 경우를 막는다. */
+  if (fresh && v != null && c && c.v && Date.now() - c.at < 120000 && (+((c.v || {}).rv) || 0) > (+((v || {}).rv) || 0)) {
+    try { console.warn("[LIVE] KV 사본이 뒤처졌습니다 — 메모리의 최신 판을 씁니다:", id); } catch (e) {}
+    v = c.v;
+  }
   /* [v17.8.18] KV 에 실제로 저장돼 있는 내용의 지문을 기억한다(저장 시각은 제외) —
      화면이 보낸 값이 이것과 같으면 usrSave 가 KV 쓰기를 건너뛴다. 인스턴스가 새로 떠도 통한다. */
   if (v != null) { try { _usrSig[id] = usrSigOf(v); } catch (e) {} }
@@ -15746,16 +15762,18 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.57",
-  releasedAt: "2026-12-03 17:10",
+  version: "17.8.58",
+  releasedAt: "2026-12-08 17:30",
   notes: [
-    "설정에서 장 시간 제한을 꺼 두어도 해외주식 주문이 '미국 증시 휴장'으로 막히던 문제 수정",
-    "원인은 해외만 다른 설정 키를 보던 것 — 국내와 같은 스위치(실제 시장 시간으로 매수/매도)로 통일",
-    "휴장 시간대에도 해외 모의 매수·매도가 정상 접수·체결",
-    "해외주식 상세에서 기기 뒤로 가기가 먹지 않던 문제 수정",
-    "원인은 종목 없는 해외 상세가 뒤로 가기 기록에 남던 것 — 목록으로 바로 열고 기록을 남기지 않는다",
-    "뒤로 가기 시 목록에서 상세로 다시 끌려 들어가지 않고 이전 화면으로 복귀",
-    "휴장·마감 시간에도 해외 모의 주문이 막히지 않아 연습이 끊기지 않는다"
+    "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
+    "한 기기의 옛 장부가 다른 기기의 최신 예수금·보유·거래내역을 덮어쓰던 문제",
+    "원인은 저장 시각만 보고 장부를 양자택일하던 것 — 이자 정산·부수 저장이 시각을 올렸다",
+    "예수금·보유는 거래 건수가 많고 최근에 거래한 쪽을 기준으로 정한다",
+    "거래내역·연도 요약·공모주 관심은 두 기기 것을 모두 합친다(같은 체결은 한 번만)",
+    "거래·주문·환전·이체·계좌개설은 디바운스 없이 즉시 서버로 보낸다",
+    "앱을 닫거나 백그라운드로 내려도 저장 요청이 취소되지 않게 keepalive 전송",
+    "앱을 열 때 첫 서버 확인 전에는 저장하지 않는다 — 옛 장부가 올라가지 않게",
+    "동기화 뒤 자산·보유·거래내역·미체결·주문창까지 화면 전체 갱신"
   ]
 };
 
@@ -19526,7 +19544,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.57";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.58";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19879,7 +19897,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-04 13:55"; BUNDLED_VERSION.notes = ["상승률·하락률 순위가 등락률 순으로 정렬되지 않던 문제 수정", "원인은 숫자가 아닌 등락률 값이 섞여 정렬이 무시되던 것 — 응답·화면 양쪽에서 재정렬", "기기에 저장된 옛 순위를 그대로 보여 주며 가격만 바뀌던 문제 수정 — 새 목록이 오면 화면도 갱신", "거래대금 탭을 거래대금 내림차순으로 표시", "종목 검색 — 키워드가 포함되기만 하면(중간·뒷부분) 전 종목·ETF에서 찾도록 개선", "검색 순위를 완전일치 → 앞부분 → 포함 → 코드 → 초성 순으로 정리", "검색 결과에 일치 부분 강조 표시·입력 디바운스"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-04 13:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-08 17:30"; BUNDLED_VERSION.notes = ["상승률·하락률 순위가 등락률 순으로 정렬되지 않던 문제 수정", "원인은 숫자가 아닌 등락률 값이 섞여 정렬이 무시되던 것 — 응답·화면 양쪽에서 재정렬", "기기에 저장된 옛 순위를 그대로 보여 주며 가격만 바뀌던 문제 수정 — 새 목록이 오면 화면도 갱신", "거래대금 탭을 거래대금 내림차순으로 표시", "종목 검색 — 키워드가 포함되기만 하면(중간·뒷부분) 전 종목·ETF에서 찾도록 개선", "검색 순위를 완전일치 → 앞부분 → 포함 → 코드 → 초성 순으로 정리", "검색 결과에 일치 부분 강조 표시·입력 디바운스", "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 항목별로 합쳐 예수금·보유·거래내역 유실 방지", "거래·주문·환전·이체·계좌개설 즉시 서버 저장·keepalive 전송·KV 쓰기 절감"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-08 17:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

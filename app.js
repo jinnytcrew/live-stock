@@ -2664,6 +2664,9 @@ function acctGateShow(what){
 function acctInterestTick(){
   try{
     if(!acctOpened())return;
+    /* [v17.8.58] 서버 판과 맞추기 전에는 아무것도 적지 않는다. 여기서 intDay 를 적고
+       저장하면, 이 기기의 옛 장부가 '방금 바뀐 것'이 되어 다른 기기의 거래를 덮었다. */
+    if(!syncReadyNow())return;
     const a=ACCT_TYPES[acctType];
     const rate=a&&+a.rate;
     const today=kstDay();
@@ -2713,8 +2716,8 @@ function acctSnap(){
 }
 /* 계좌 장부를 화면 상태로 펼친다 */
 function acctLoad(id){
-  /* 계좌를 열 때 밀린 이자를 먼저 정산한다 */
-  try{ setTimeout(()=>{try{acctInterestTick();}catch(e){}},600); }catch(e){}
+  /* 계좌를 열 때 밀린 이자를 먼저 정산한다 — 서버 맞춤이 끝난 뒤에 돌린다 */
+  try{ _interestSoon(0); }catch(e){}
   const bk=acctBooks[id]||{};
   cash=intOf(bk.cash,0); usdCash=+(bk.usdCash||0);
   usdSettling=Array.isArray(bk.usdSettling)?bk.usdSettling.slice():[];
@@ -2796,7 +2799,7 @@ function acctOpen(type,initCash,pwHashed){
      운영 정책상 개설 이후의 변경은 관리자 접수 절차를 거친다. 개설 때 예수금을
      정했다면 그 1회를 여기서 소진한 것으로 본다. */
   try{ const a=acctList.find(x=>x.id===id); if(a)a.cashSet=intOf(initCash,0)>0?1:0; }catch(e){}
-  acctSnap(); acctLoad(id); saveState();
+  acctSnap(); acctLoad(id); saveState(true);
   return id;
 }
 /* 예전 단일 계좌 사용자를 자동 이전한다 — 데이터를 잃지 않는다 */
@@ -2935,7 +2938,7 @@ function fxExchange(dir,cur,amount){
     const got=Math.floor(krw/buy*p)/p;
     if(!(got>0))return {ok:false,msg:'금액이 너무 작습니다'};
     cash=intOf(cash-Math.ceil(got*buy),0); fxSetBal(cur,fxBal(cur)+got);
-    saveState();
+    saveState(true);
     return {ok:true,msg:`${info.sym}${fmtCur(got,cur)} 환전 완료 · 적용환율 ${fmtRate(buy,cur)} (우대 ${Math.round(pref*100)}%)`};
   }else{
     const p=Math.pow(10,info.dec);
@@ -2946,7 +2949,7 @@ function fxExchange(dir,cur,amount){
     if(amt>avail)return {ok:false,msg:`환전 가능액 초과 · 가능 ${info.sym}${fmtCur(avail,cur)}`};
     const krw=Math.floor(amt*sell);
     fxSetBal(cur,fxBal(cur)-amt); cash=intOf(cash+krw,0);
-    saveState();
+    saveState(true);
     return {ok:true,msg:`${KRW(krw)}원 환전 완료 · 적용환율 ${fmtRate(sell,cur)} (우대 ${Math.round(pref*100)}%)`};
   }
 }
@@ -3008,7 +3011,7 @@ function acctCloseDo(id){
     const live=new Set(acctList.map(a=>a.id));
     Object.keys(acctBooks).forEach(k=>{ if(!live.has(k))delete acctBooks[k]; });
   }catch(e){}
-  saveState();
+  saveState(true);
   toast('warn','계좌 해지 완료',`${acctLabel(a)} (${a.no||''}) 계좌를 해지했습니다`);
   return true;
 }
@@ -3175,7 +3178,7 @@ async function xferPull(silent){
       got.push(it);
     }
     if(!got.length)return 0;
-    saveState();
+    saveState(true);
     /* 받았다고 알린 뒤에야 보관함에서 지워진다 — 알림이 실패하면 다음에 다시 받는다 */
     await xferCall('ack',{ids:got.map(x=>x.xid)});
     try{renderPortfolioNumbers();renderAcctSend();}catch(e){}
@@ -3230,7 +3233,7 @@ async function doSendOut(toNo,amt,memo){
     return {ok:false,msg:`1일 이체한도 ${KRW(SEND_LIMIT_DAY)}원을 넘습니다`};
   /* 먼저 빼고, 서버가 실패하면 되돌린다 */
   const xid='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  cash=intOf(cash-v,0); acctSnap(); saveState();
+  cash=intOf(cash-v,0); acctSnap(); saveState(true);
   const r=await xferCall('send',{fromNo:from.no||'',toNo:no,amt:v,memo:String(memo||'').slice(0,30),xid});
   if(!r||!r.ok){
     cash=intOf(cash+v,0); acctSnap(); saveState();   // 되돌린다
@@ -3241,7 +3244,7 @@ async function doSendOut(toNo,amt,memo){
     return {ok:false,msg:why};
   }
   sendLog.push({day:kstDay(),amt:v,dir:'out',to:r.toName||no,at:Date.now()});
-  saveState();
+  saveState(true);
   return {ok:true,msg:`${r.toName||'상대'}님에게 ${KRW(v)}원을 보냈습니다`};
 }
 function doSend(toId,amt,memo){
@@ -4367,10 +4370,25 @@ if(!window._admBnT)window._admBnT=setInterval(()=>{try{ loadAdmBanner().then(ren
 function accounts(){return store.get('accounts')||{};}
 /* ===== 클라우드(Cloudflare KV) 동기화 — 실패 시 로컬로 폴백 ===== */
 let CLOUD=true,syncT=null;
-async function cloudCall(body){
+/* ══ [v17.8.58 · 치명] 보내던 요청이 화면을 닫는 순간 취소되던 문제 ═══════════
+   [증상] 폰에서 거래하고 바로 앱을 닫거나 다른 앱으로 넘어가면, 그 거래가 서버에
+     올라가지 않은 채 사라졌다. 다시 열면 이 기기에는 남아 있지만 다른 기기에는 없다.
+     '분명히 다른 곳에서 거래했는데 반영이 안 된다'의 한 줄기다.
+   [원인] 모바일 브라우저는 문서가 사라질 때 진행 중인 fetch 를 끊는다. 저장이
+     4~30초 디바운스 뒤로 밀려 있으면 그 사이에 끊긴다.
+   [고침] 문서가 사라지는 길(페이지 숨김·pagehide)에서 보내는 요청은 keepalive 로
+     보낸다 — 브라우저가 문서와 무관하게 끝까지 마저 보낸다. keepalive 는 본문이
+     64KB 를 넘으면 거부되므로 그 아래일 때만 쓰고, 넘으면 예전처럼 일반 fetch 로
+     보낸다(큰 본문은 애초에 keepalive 로 못 보낸다). */
+const KA_MAX=60000;                      // 64KB 한도보다 조금 아래(헤더 여유)
+async function cloudCall(body,opts){
   if(!CLOUD&&body.action!=='login'&&body.action!=='signup'&&body.action!=='ensure')return null;  // [v4.18] 가입·복구도 항상 시도
-  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(),8000);   // 8초 넘으면 포기(무한 '확인 중' 방지)
-  try{const r=await fetch('/api/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
+  let payload=''; try{ payload=JSON.stringify(body); }catch(e){ payload=''; }
+  const useKA=!!(opts&&opts.keepalive)&&payload.length>0&&payload.length<=KA_MAX;
+  const ctrl=useKA?null:new AbortController(); const to=ctrl?setTimeout(()=>ctrl.abort(),8000):null;   // 8초 넘으면 포기(무한 '확인 중' 방지). keepalive 에는 중단 장치를 달지 않는다
+  try{const init={method:'POST',headers:{'content-type':'application/json'},body:payload};
+    if(useKA)init.keepalive=true; else init.signal=ctrl.signal;
+    const r=await fetch('/api/accounts',init);
     /* [v17.8.18] 서버가 뭐라고 답했는지 기억해 둔다 — '실패' 두 글자로는 원인을 알 수 없었다 */
     const _kvw=(()=>{try{return r.headers.get('x-kvw')||'';}catch(e){return '';}})();
     if(!r.ok){window.__srvLast={at:Date.now(),action:body.action,status:r.status,err:'http'+r.status,kvw:_kvw};return null;}
@@ -4382,7 +4400,7 @@ async function cloudCall(body){
     try{ if(j&&j.ok&&(j.tier!=null||j.lv!=null))tierSet(j); }catch(e){}
     return j;}
   catch(e){window.__srvLast={at:Date.now(),action:body.action,status:0,err:(e&&e.name==='AbortError')?'timeout':'net'};return null;}
-  finally{clearTimeout(to);}
+  finally{if(to)clearTimeout(to);}
 }
 /* [v17.8.18] 서버 응답 코드를 사람이 읽는 말로 */
 function srvWhy(l){
@@ -4480,6 +4498,95 @@ function _mergeList(b,l,s,idOf,pick){
   });
   return out;
 }
+/* ══ [v17.8.58 · 치명] 계좌 장부를 '한 덩어리'로 골라 덮어쓰던 것을 항목별로 ══
+   [증상] 같은 계정인데 기기마다 예수금·보유·거래내역이 다르고, 다른 곳에서 한 거래가
+     반영되지 않는다.
+   [원인] 계좌 장부(acctBooks)를 한 덩어리로 보고 'savedAt 이 새것인 쪽'을 통째로
+     골랐다(pick = newerL ? l : s). 그런데 savedAt 은 거래 때만 오르지 않는다 —
+     앱을 열면 acctLoad → 600ms 뒤 acctInterestTick 이 intDay 를 적고 saveState 를
+     부르고, 계좌번호 발급 같은 부수 저장도 시각을 올린다. 그래서 옛 장부를 든
+     기기가 '더 새것'이 되어, 다른 기기의 최신 거래·예수금·보유를 통째로 지웠다.
+   [고침] 장부 안에서 항목을 나눠 합친다.
+     · 거래내역·보관요약·공모주 관심은 양쪽을 합친다(같은 체결은 한 번만).
+     · 예수금·보유는 '그 장부가 실제로 거래를 더 많이/더 최근에 한 쪽'의 것을 쓴다.
+       현금과 보유는 거래의 결과이므로, 거래가 많은 쪽이 곧 참인 장부다.
+       이자 정산(intDay)·부수 저장은 거래 수·최근 거래시각을 바꾸지 않으므로
+       이제 판정을 뒤집지 못한다.
+     · intDay 는 둘 중 더 나중 것을 둔다(이자를 두 번 얹지 않기 위해). */
+function _tradeKey(t){
+  if(!t||typeof t!=='object')return 'v:'+String(t);
+  return [ +((t.ts||t.at)||0), t.code||'', t.side||'', +t.qty||0, +((t.price!=null?t.price:t.px)||0), +t.pnl||0 ].join('|');
+}
+function _mergeTrades(l,s){
+  const A=(x)=>Array.isArray(x)?x:[];
+  const out=[], seen=new Set();
+  const put=(t)=>{ const k=_tradeKey(t); if(seen.has(k))return; seen.add(k); out.push(t); };
+  A(s).forEach(put); A(l).forEach(put);
+  /* 시간순으로 — 국내는 push, 해외는 unshift 로 쌓여 있어 방향이 섞여 있었다 */
+  out.sort((x,y)=>(+((x&&(x.ts||x.at))||0))-(+((y&&(y.ts||y.at))||0)));
+  return out;
+}
+function _mergeArchive(l,s){
+  const O=(x)=>(x&&typeof x==='object'&&!Array.isArray(x))?x:{};
+  l=O(l); s=O(s);
+  const out={}; const keys=Object.keys(s).concat(Object.keys(l).filter(k=>!(k in s)));
+  keys.forEach(k=>{
+    const lv=l[k], sv=s[k];
+    if(lv&&sv){ out[k]=(+lv.count||0)>=(+sv.count||0)?lv:sv; }   /* 많은 쪽을 기준 — 합치면 두 번 세진다 */
+    else out[k]=lv||sv;
+  });
+  return out;
+}
+/* 장부의 '거래 무게' — 예수금·보유의 주인이 누구인지 가리는 근거 */
+function _bookWeight(bk){
+  const t=Array.isArray(bk&&bk.tradeLog)?bk.tradeLog:[];
+  let last=0; t.forEach(x=>{ const v=+((x&&(x.ts||x.at))||0); if(v>last)last=v; });
+  return {n:t.length,last:last,at:+((bk&&bk.savedAt)||0)};
+}
+function _mergeBook(b,l,s,pick){
+  const O=(x)=>(x&&typeof x==='object'&&!Array.isArray(x))?x:{};
+  b=O(b); l=O(l); s=O(s);
+  let out, base, other=null;
+  if(_eq(l,s)){ out=l; base=l; }
+  else if(_eq(l,b)){ out=s; base=s; }                 /* 이 기기는 안 바꿨다 → 서버 장부 */
+  else if(_eq(s,b)){ out=l; base=l; }                 /* 서버는 안 바뀌었다 → 이 기기 장부 */
+  else{
+    const wl=_bookWeight(l), ws=_bookWeight(s);
+    if(wl.n!==ws.n) base=(wl.n>ws.n)?l:s;                 /* 거래 건수가 많은 쪽 */
+    else if(wl.last!==ws.last) base=(wl.last>ws.last)?l:s; /* 최근 거래가 더 나중인 쪽 */
+    else base=(wl.at>=ws.at)?l:s;                          /* 둘 다 같으면 이전 규칙 */
+    other=(base===l)?s:l;
+    out=Object.assign({},base);
+    out.tradeLog=_mergeTrades(l.tradeLog,s.tradeLog);
+    out.tradeArchive=_mergeArchive(l.tradeArchive,s.tradeArchive);
+    try{ out.ipoPlans=_mergeList(b.ipoPlans,l.ipoPlans,s.ipoPlans,x=>x&&typeof x==='object'?(x.id||x.name||x.code):x,(bb,ll)=>ll).slice(0,300); }catch(e){ out.ipoPlans=Array.isArray(base.ipoPlans)?base.ipoPlans:[]; }
+    /* 이자 정산일은 더 나중 것을 둔다 — 옛 날짜를 두면 같은 기간 이자가 두 번 붙는다 */
+    try{ if(String((other&&other.intDay)||'')>String(out.intDay||''))out.intDay=other.intDay; }catch(e){}
+  }
+  /* 1,000건 상한 — 넘친 옛 체결은 연도 요약으로 접는다(앱의 규칙과 같다).
+     어느 길로 나왔든 적용한다 — 한쪽 장부를 그대로 쓰는 길에서도 상한은 지켜야 한다. */
+  try{
+    if(Array.isArray(out.tradeLog)&&out.tradeLog.length>1000){
+      const drop=out.tradeLog.splice(0,out.tradeLog.length-1000);
+      out.tradeArchive=out.tradeArchive||{};
+      drop.forEach(t=>{ const y=String((t&&t.date)||'').slice(0,4)||'기타';
+        const a=out.tradeArchive[y]=out.tradeArchive[y]||{count:0,buy:0,sell:0,pnl:0,fee:0,tax:0};
+        a.count++; a[(t&&t.side)==='sell'?'sell':'buy']+=(+((t&&t.amount)||0));
+        a.pnl+=+((t&&t.pnl)||0); a.fee+=+((t&&t.fee)||0); a.tax+=+((t&&t.tax)||0); });
+    }
+  }catch(e){}
+  /* 잔고(현금·보유)를 기준 쪽에서 가져왔는데 합친 거래내역에 그 쪽에 없는 체결이 있으면
+     기록해 둔다 — 숫자를 임의로 고쳐 쓰지는 않는다(돈은 조용히 만들지 않는다). */
+  try{
+    if(other){
+      const have=new Set((Array.isArray(base.tradeLog)?base.tradeLog:[]).map(_tradeKey));
+      const last=_bookWeight(base).last;
+      const miss=out.tradeLog.filter(t=>!have.has(_tradeKey(t))&&+((t&&(t.ts||t.at))||0)>last);
+      if(miss.length)console.warn('[LIVE] 병합된 장부에 잔고 기준 쪽에 없는 체결이 있습니다:',miss.length,'건');
+    }
+  }catch(e){}
+  return out;
+}
 function mergeUser(base,loc,srv){
   base=(base&&typeof base==='object')?base:{};
   loc=loc||{}; srv=srv||{};
@@ -4498,8 +4605,8 @@ function mergeUser(base,loc,srv){
   out.bookOrders=_mergeList(base.bookOrders,loc.bookOrders,srv.bookOrders,o=>o.id,pick);
   out.sendLog=_mergeList(base.sendLog,loc.sendLog,srv.sendLog,o=>JSON.stringify(o),pick);
   out.watchlist=_mergeList(base.watchlist,loc.watchlist,srv.watchlist,c=>c,(b,l)=>l);
-  /* 계좌 장부는 계좌 하나를 통째로 한 덩어리로 본다(현금·보유·거래가 서로 맞물려 있다) */
-  out.acctBooks=_mergeMap(base.acctBooks,loc.acctBooks,srv.acctBooks,pick);
+  /* [v17.8.58] 계좌 장부는 항목별로 합친다(현금·보유는 거래가 많은 쪽, 내역은 합집합) */
+  out.acctBooks=_mergeMap(base.acctBooks,loc.acctBooks,srv.acctBooks,(b,l,s)=>_mergeBook(b,l,s,pick));
   ['stockMemos','priceAlerts','priceTargets','prefs'].forEach(k=>{ out[k]=_mergeMap(base[k],loc[k],srv[k],pick); });
   /* 활성 계좌가 사라졌으면 첫 계좌로 */
   if(Array.isArray(out.acctList)&&out.acctList.length){
@@ -4524,6 +4631,24 @@ function mergeUser(base,loc,srv){
   out.savedAt=Date.now();
   return out;
 }
+/* ══ [v17.8.58] 다른 기기의 내용을 받은 뒤 화면 '전체'를 다시 그린다 ═══════════
+   [증상] 동기화는 됐는데 자산 숫자·보유 표·주문창이 옛 값으로 남아 있었다.
+   [원인] adoptUser 가 renderAll() 만 불렀다. renderAll 은 홈·시세·관심·검색·상세를
+     그리지만, 계좌 화면의 계좌바·거래내역·송금·환전과 미채결·주문창은 빠져 있었다.
+   [고침] 지금 열려 있는 화면을 기준으로 계좌 화면 전체를 다시 그린다. */
+function refreshAfterSync(uid){
+  try{ renderAll&&renderAll(); }catch(e){}
+  try{ renderPortfolioNumbers&&renderPortfolioNumbers(); }catch(e){}
+  try{ renderAcctBar&&renderAcctBar(); }catch(e){}
+  try{ renderHoldings&&renderHoldings(); }catch(e){}
+  try{ renderPendBox&&renderPendBox(); }catch(e){}
+  try{ renderOrdAcct&&renderOrdAcct(); }catch(e){}
+  try{ renderAutoCard&&renderAutoCard(); }catch(e){}
+  try{ syncMaxQty&&syncMaxQty(); }catch(e){}
+  try{ if(typeof $==='function'&&$('cashInput'))$('cashInput').value=KRW(cash); }catch(e){}
+  try{ if(currentView==='account'){ paintAccountView(); } }catch(e){}
+  try{ if(orderScreenOpen&&orderScreenOpen()){ renderOrderWorkspace&&renderOrderWorkspace(); } }catch(e){}
+}
 /* 이 기기에 서버 내용을 적용한다 — 로컬 저장 → 화면 갱신. rv/base 도 함께 기록 */
 function adoptUser(uid,user,srv,rv,quiet){
   const blob=Object.assign({},user,{rv:+rv||0});
@@ -4532,7 +4657,7 @@ function adoptUser(uid,user,srv,rv,quiet){
   try{ revSet(uid,revGet(uid)+1); }catch(e){}
   if(currentUser===uid){
     applyUser(uid);
-    try{ renderAll&&renderAll(); }catch(e){}
+    try{ refreshAfterSync(uid); }catch(e){}
     if(!quiet){ try{ toast('ok','다른 기기의 변경을 반영했어요',''); }catch(e){} }
   }
 }
@@ -4557,7 +4682,35 @@ function reconcileUser(uid,srv,rv,quiet){
   if(!quiet){ try{ toast('ok','두 기기의 변경을 합쳤어요','관심종목·계좌가 모두 이어집니다'); }catch(e){} }
   return 'merged';
 }
-function cloudSync(){
+/* ══ [v17.8.58 · 치명] 서버와 한 번 맞추기 전에 올리지 않는다 ═══════════════
+   [증상] 앱을 열자마자 이 기기의 '옛 장부'가 서버로 올라가 다른 기기의 최신 거래를
+     덮었다. 특히 그 사이에 이자 정산·계좌번호 발급 같은 부수 저장이 일어나면 바로 그랬다.
+   [고침] 서버 판과 맞춘 뒤에만 올린다. 맞추기 전에는 '로컬 저장만' 한다.
+     (서버에 닿지 않으면 12초 뒤·또는 로그인 응답이 끝나는 순간 풀린다)
+     체험·로컬 전용 계정은 서버가 없으므로 항상 올릴 수 있다. */
+var _syncReady={};
+function syncReadyNow(){
+  const u=currentUser; if(!u)return false;
+  if(_syncReady[u])return true;
+  try{ if(!accounts()[u])return true; }catch(e){ return true; }   /* 체험·로컬 전용 */
+  return false;
+}
+function syncMarkReady(uid){
+  const u=uid||currentUser; if(!u)return;
+  const first=!_syncReady[u];
+  _syncReady[u]=true;
+  if(first){
+    try{ _interestSoon(0); }catch(e){}
+    /* 밀려 있던 이 기기의 변경(병합 결과 포함)을 올린다 — 아직 안 올라간 것이 없으면 바로 돌아온다 */
+    try{ setTimeout(()=>{ try{ if(currentUser===u)cloudSync(); }catch(e){} },300); }catch(e){}
+  }
+}
+/* [v17.8.58] 이자 정산은 서버 맞춤 뒤에 — 부수 저장이 장부를 덮는 길을 막는다 */
+function _interestSoon(tries){
+  const n=+tries||0;
+  setTimeout(()=>{ try{ if(!syncReadyNow()){ if(n<15)_interestSoon(n+1); return; } acctInterestTick(); }catch(e){} },600);
+}
+function cloudSync(now){
   if(!currentUser)return;const acc=accounts()[currentUser];if(!acc)return;
   /* ══ [v13.2] 빈 상태는 아예 올리지 않는다 ═══════════════════════════════════
      로컬에 내용이 있는데 지금 화면이 비었다면 그건 '아직 안 불러온 상태'다. */
@@ -4573,13 +4726,16 @@ function cloudSync(){
   }catch(e){}
   /* [v17.8.31] 바뀐 것이 없으면 서버에 아무것도 보내지 않는다(KV 쓰기 절약 + 부수 저장이 '최신'을 흉내 내는 것 방지) */
   try{ if(!userIsDirty(currentUser)&&umetaGet(currentUser).sig!==undefined)return; }catch(e){}
+  /* [v17.8.58] 첫 서버 맞춤 전에는 올리지 않는다 — 옛 장부가 서버를 덮지 않게 */
+  if(!syncReadyNow())return;
   clearTimeout(syncT);
+  if(now){ syncT=null; try{ syncOnce(acc); }catch(e){} return; }   /* [v17.8.58] 핵심 자산 변경 — 디바운스 없이 바로 */
   syncT=setTimeout(()=>{ syncT=null; syncOnce(acc); },_syncDelay());   /* [v17.8.31] 울린 뒤에는 반드시 비운다 — 안 비우면 받아 오기가 영영 막힌다 */
 }
 /* ══ [v13.6] 서버 저장 실패를 알아챈다 ═══════════════════════════════════════
    실패하면 몇 초 뒤 다시 시도하고, 계속 실패하면 분명히 알린다. */
 var _syncFail=0, _syncWarnAt=0, _syncBusy=false;
-async function syncPush(uid,acc){
+async function syncPush(uid,acc,opts){
   /* 최대 4바퀴: 올림 → (낡았다고 거절) → 병합 → 다시 올림 */
   for(let round=0;round<4;round++){
     if(currentUser!==uid)return null;
@@ -4587,7 +4743,7 @@ async function syncPush(uid,acc){
     let meta=umetaGet(uid);
     /* 이 기기가 새 방식으로 서버와 맞춰 본 적이 없다 — 올리기 전에 먼저 받아 맞춘다(옛 사본이 서버를 덮지 않게) */
     if(meta.rv===undefined){
-      const pj=await cloudCall({action:'pull',id:uid,pass:acc.pass});
+      const pj=await cloudCall({action:'pull',id:uid,pass:acc.pass},opts);
       if(!pj||!pj.ok)return pj;
       const srv=(pj.user&&typeof pj.user==='object')?pj.user:null;
       if(srv){ try{ reconcileUser(uid,srv,pj.rv,true); }catch(e){} }
@@ -4597,7 +4753,7 @@ async function syncPush(uid,acc){
     if(meta.sig!==undefined&&sigOf(loc)===meta.sig)return {ok:true,stored:'kept'};   /* 올릴 것이 없다 */
     const sa=Date.now();
     const j=await cloudCall({action:'sync',id:uid,pass:acc.pass,baseRv:meta.rv,
-      user:Object.assign({},loc,{savedAt:+loc.savedAt||sa})});
+      user:Object.assign({},loc,{savedAt:+loc.savedAt||sa})},opts);
     if(!j||!j.ok)return j;
     if(j.stored==='usr'||j.stored==='kept'){
       /* 서버가 받았다(또는 이미 같았다) — 지금 내 것이 서버 판이다 */
@@ -4621,12 +4777,12 @@ async function syncPush(uid,acc){
   }
   return {ok:true,stored:'kept'};
 }
-function syncOnce(acc){
+function syncOnce(acc,opts){
   const _cur=currentUser;
   if(!_cur||!acc)return;
-  if(_syncBusy){ clearTimeout(syncT); syncT=setTimeout(()=>{ syncT=null; syncOnce(acc); },1500); return; }
+  if(_syncBusy){ clearTimeout(syncT); syncT=setTimeout(()=>{ syncT=null; syncOnce(acc,opts); },1500); return; }
   _syncBusy=true;
-  syncPush(_cur,acc)
+  syncPush(_cur,acc,opts)
   .then(j=>{
     if(j===null)return;
     if(j&&j.ok&&(j.stored==='usr'||j.stored==='kept')){ _syncFail=0; return; }
@@ -4677,15 +4833,24 @@ function _syncDelay(){
     return 4000;
   }catch(e){ return 4000; }
 }
-/* 탭을 벗어나거나 앱을 닫을 때 밀린 저장을 즉시 보낸다 */
+/* 탭을 벗어나거나 앱을 닫을 때 밀린 저장을 즉시 보낸다 — keepalive 로 보내야
+   모바일 브라우저가 문서를 닫으면서 요청을 취소하지 않는다([v17.8.58]) */
 try{
-  const flush=()=>{ try{ if(syncT){ clearTimeout(syncT); syncT=null; cloudSyncNow(); } }catch(e){} };
+  const flush=()=>{ try{
+    if(!currentUser)return;
+    const acc=accounts()[currentUser]; if(!acc)return;
+    if(!syncReadyNow())return;                 /* 맞추기 전에는 올리지 않는다 */
+    clearTimeout(syncT); syncT=null;
+    let dirty=true; try{ dirty=userIsDirty(currentUser); }catch(e){}
+    if(dirty||_syncFail>0)syncOnce(acc,{keepalive:true});
+  }catch(e){} };
   document.addEventListener('visibilitychange',()=>{ if(document.hidden)flush(); });
   window.addEventListener('pagehide',flush);
 }catch(e){}
-function cloudSyncNow(){
+function cloudSyncNow(opts){
   if(!currentUser)return; const acc=accounts()[currentUser]; if(!acc)return;
-  try{ syncOnce(acc); }catch(e){}
+  if(!syncReadyNow())return;
+  try{ syncOnce(acc,opts); }catch(e){}
 }
 /* ══ [v17.8.25 → v17.8.31] 다른 기기에서 바꾼 내용을 받아 온다 ═════════════════
    앱을 열 때·화면으로 돌아올 때·켜 두는 동안 30초마다 서버에 '읽기 전용'으로 묻는다.
@@ -4721,7 +4886,10 @@ try{
   window.addEventListener('pageshow',()=>{ liveSyncPull('pageshow'); });
   setInterval(()=>{ if(!document.hidden)liveSyncPull('tick'); },30000);
 }catch(e){}
-function saveState(){ if(!currentUser)return; try{acctSnap();}catch(e){}   // [v4.40] 활성 계좌 장부 반영
+function saveState(now){ if(!currentUser)return; try{acctSnap();}catch(e){}   // [v4.40] 활성 계좌 장부 반영
+  /* [v17.8.58] now=true 면 '핵심 자산 변경' — 디바운스 없이 바로 서버로 보낸다.
+     거래·주문·환전·이체·계좌개설처럼 다시 만들 수 없는 변화는 4~30초 미루는 사이에
+     폰 화면이 닫혀 사라질 수 있다. 그런 길만 saveState(true) 로 부른다. */
   /* [v13.9] 저장 시각을 함께 남긴다 — 로컬과 서버 중 어느 쪽이 새것인지 가리는 근거 */
   /* [v17.8.31] 예약주문·가격알림·목표가·정렬·검색기록까지 한 덩어리로 — 이전에는 이것들이 이 기기에만 남았다.
      변수가 아직 선언 전(TDZ)일 수 있어 하나씩 안전하게 읽는다. */
@@ -4759,7 +4927,7 @@ function saveState(){ if(!currentUser)return; try{acctSnap();}catch(e){}   // [v
      조용한 실패가 가장 위험하다 — 실패하면 공간을 만들어 다시 시도하고,
      그래도 안 되면 사용자에게 분명히 알린다. */
   if(!saveUserSafe(currentUser,_next))return;
-  cloudSync(); }
+  cloudSync(!!now); }
 /* 저장을 확실히 한다. 실패하면 스냅샷을 비워 공간을 만들고 다시 시도한다. */
 var _saveWarnAt=0;
 function saveUserSafe(u,d){
@@ -5394,6 +5562,7 @@ async function oaConsume(){
         if(_r==='merged'){ try{ toast('ok','두 기기의 변경을 합쳤어요','관심종목·계좌가 모두 이어집니다'); }catch(e){} }
       }catch(e){}
     }
+    try{ syncMarkReady(j.id); }catch(e){}   /* [v17.8.58] */
     setTimeout(()=>{ try{ cloudSync(); }catch(e){} },1500);
     applyUser(j.id); unlockApp(); initApp();
     /* ══ [v6.9] 발급된 아이디를 반드시 보여 준다 ═══════════════════════════
@@ -5659,6 +5828,8 @@ async function doSignupRun(){
     if(!_carried) store.set('user:'+id,{watchlist:[],watchFolders:[],holdings:[],cash:0,usdCash:0,
       ipoPlans:[],acctPass:acctH,acctType:'general',acctActive:'',acctList:[],acctBooks:{}});
     applyUser(id); unlockApp(); initApp();
+    /* [v17.8.58] 가입 응답이 왔다는 것은 서버와 통신이 됐다는 뜻 — 바로 올릴 수 있게 둔다 */
+    try{ syncMarkReady(id); }catch(e){}
     /* [v7.5] 일반 가입도 같은 안내창을 띄운다 — 아이디를 분명히 알려 준다 */
     setTimeout(()=>{try{ welcomeBox({id,name,email,google:0}); }catch(e){}},700);
   }catch(e){
@@ -5749,8 +5920,9 @@ async function pullFromServer(manual){
     const srv=(j.user&&typeof j.user==='object')?j.user:null;
     /* [v17.8.31] 저장된 데이터가 깨졌던 경우 — 깨진 로컬은 없는 것으로 보고 서버 것을 받는다 */
     if(_localBroken){ try{ localStorage.removeItem('user:'+uid); localStorage.removeItem('usync:'+uid); }catch(e){} _localBroken=false; }
-    if(!srv){ try{ cloudSync(); }catch(e){} if(manual)toast('warn','서버에도 저장된 기록이 없어요',''); return false; }
+    if(!srv){ syncMarkReady(uid); try{ cloudSync(); }catch(e){} if(manual)toast('warn','서버에도 저장된 기록이 없어요',''); return false; }
     const r=reconcileUser(uid,srv,j.rv,!manual);
+    try{ syncMarkReady(uid); }catch(e){}   /* [v17.8.58] 맞췄으니 이제 올려도 된다 */
     if(r==='merged'){ try{ cloudSync(); }catch(e){} }
     if(manual){
       if(r==='same')toast('ok','이미 최신입니다','서버와 이 기기의 내용이 같아요');
@@ -5850,6 +6022,8 @@ $('doLogin').onclick=async()=>{
           try{ toast('ok','두 기기의 변경을 합쳤어요','관심종목·계좌가 모두 이어집니다'); }catch(e){}
         }
       }
+      /* [v17.8.58] 첫 맞춤이 끝났다 — 이제 이 기기의 변경을 올려도 된다 */
+      syncMarkReady(id);
       setTimeout(()=>{ try{ cloudSync(); }catch(e){} },1500);
     }catch(e){}
     applyUser(id);unlockApp();initApp();
@@ -6394,7 +6568,7 @@ function renderSettingsExtra(){
     if(!await cashChangeAllowed())return;                       // [v16.6] 최초 1회 정책
     const v=await askText('예수금 리셋',{placeholder:'새 예수금(원) 예: 10000000',value:String(cash||0),maxLen:12});
     if(v===null)return;const nv=Math.max(0,Math.round(+String(v).replace(/[^0-9]/g,'')||0));
-    cash=nv;cashSetMark();saveState();renderPortfolioNumbers&&renderPortfolioNumbers();
+    cash=nv;cashSetMark();saveState(true);renderPortfolioNumbers&&renderPortfolioNumbers();
     toast('buy','예수금 변경',KRW(nv)+'원 · 이후 변경은 관리자 접수 절차로 진행됩니다');};
   const hr=$('setHistClear');if(hr)hr.onclick=async()=>{
     if(!await askConfirm('검색·열람 기록 삭제','최근 검색어와 최근 본 종목 기록을 모두 지웁니다.'))return;
@@ -21638,7 +21812,7 @@ function placePendingOrder(s,o){
   /* [v17.8.44] 접수 거래소(ex)·주문유형(type)을 함께 남긴다 — 체결 판정을
      '내가 주문한 시장'의 시간과 가격으로만 하기 위해서다(위 orderWindowOpen). */
   bookOrders.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),code:s.code,name:s.name,side:o.side,qty,price,acct:acctActive,ex:(String(ordExchange||'').toUpperCase()||'SOR'),type:ordTypeName,createdAt:Date.now(),lock:lockTag||undefined});
-  subscribeAutoCodes();saveState();
+  subscribeAutoCodes();saveState(true);
   const q=dispQuote(s.code)||{}, cur=(q.price!=null)?q.price:s.price;
   if(lockTag==='up'){
     toast('warn','상한가 매수 대기로 접수',`${nmText(s.code)} 매수 ${KRW(qty)}주 · ${KRW(price)}원 · 상한가에서 팔 물량이 없어 지금은 체결되지 않습니다 · 잠금이 풀리면 체결`);
@@ -21655,7 +21829,7 @@ function placePendingOrder(s,o){
 function cancelPending(id){
   const n=bookOrders.length;
   bookOrders=bookOrders.filter(o=>o.id!==id);
-  if(bookOrders.length!==n){saveState();toast('warn','미체결 주문 취소','묶여 있던 예수금·수량이 풀렸습니다');}
+  if(bookOrders.length!==n){saveState(true);toast('warn','미체결 주문 취소','묶여 있던 예수금·수량이 풀렸습니다');}
   try{renderPendBox();}catch(e){}
   try{syncMaxQty();}catch(e){}
   try{if(orderScreenOpen())renderOrderWorkspace();}catch(e){}
@@ -21811,7 +21985,7 @@ function openOrderModify(id){
         const holding=holdings.find(h=>h.code===live.code),available=Math.max(0,(holding?intOf(holding.qty,0):0)-reservedQty(live.code,live.id));
         if(qty>available){toast('warn','매도 가능 수량 부족',`정정 가능 수량 ${KRW(available)}주`);return;}
       }
-      live.price=price;live.qty=qty;live.updatedAt=Date.now();saveState();close();toast('buy','예약 주문 정정 완료',`${KRW(price)}원 · ${KRW(qty)}주로 변경했습니다.`);renderOrderWorkspace();
+      live.price=price;live.qty=qty;live.updatedAt=Date.now();saveState(true);close();toast('buy','예약 주문 정정 완료',`${KRW(price)}원 · ${KRW(qty)}주로 변경했습니다.`);renderOrderWorkspace();
     };
   }
   ov.dataset.orderId=id;$('orderEditInfo').textContent=`${nmFor(o)} · ${o.side==='buy'?'매수':'매도'} · ${orderWhen(o.createdAt)}`;$('orderEditPrice').value=o.price;$('orderEditQty').value=o.qty;ov.hidden=false;
@@ -21908,7 +22082,7 @@ function executeOrderCore(s,o,tag){   /* o.bookId: 미체결 주문이 닿아 �
       const a=tradeArchive[y]=tradeArchive[y]||{count:0,buy:0,sell:0,pnl:0,fee:0,tax:0};
       a.count++; a[t.side==='sell'?'sell':'buy']+=t.amount||0; a.pnl+=t.pnl||0; a.fee+=t.fee||0; a.tax+=t.tax||0;});
   }
-  setQty(0);saveState();syncFeedCodes();renderPortfolioNumbers();renderHoldings();syncMaxQty();
+  setQty(0);saveState(true);syncFeedCodes();renderPortfolioNumbers();renderHoldings();syncMaxQty();
   if($('cashInput'))$('cashInput').value=KRW(cash);
   if(currentView==='account')renderJournal();
   try{if(orderScreenOpen())renderOrderWorkspace();}catch(e){}
@@ -21981,26 +22155,33 @@ function __bootMain(){
     try{
       const _a=accounts()[sess];
       if(_a&&_a.pass){
-        cloudCall({action:'login',id:sess,pass:_a.pass}).then(j=>{
+        const _bootP=cloudCall({action:'login',id:sess,pass:_a.pass}).then(j=>{
           /* ══ [v17.8.31] 세션으로 열 때도 서버 판과 맞춘다 ════════════════════════════
              예전에는 '로컬이 비었고 서버에 돈·보유·거래가 있을 때'만 가져왔다. 관심종목·폴더·빈 계좌만
              있는 계정은 영영 안 가져왔고, 반대로 이 기기의 옛 값이 서버로 올라갔다.
              이제 서버가 더 앞서 있으면 받고, 둘 다 바뀌었으면 합친다. */
           try{
-            if(!j||!j.ok||currentUser!==sess)return;
+            if(!j||!j.ok||currentUser!==sess)return false;
             const _srv=(j.user&&typeof j.user==='object')?j.user:null;
             if(_srv){
               const _r=reconcileUser(sess,_srv,j.rv,false);
+              /* [v17.8.58] 맞췄다 — 이제부터 이 기기의 변경을 올려도 된다 */
+              syncMarkReady(sess);
               if(_r==='merged'){ try{ cloudSync(); }catch(e){} }
-            }else{ try{ cloudSync(); }catch(e){} }
+            }else{ syncMarkReady(sess); try{ cloudSync(); }catch(e){} }
           }catch(e){}
-        }).catch(()=>{});
+          return true;
+        }).catch(()=>false).finally(()=>{ try{ syncMarkReady(sess); }catch(e){} });
+        /* [v17.8.58] 서버 맞춤이 끝난 뒤에 '열기 pull' — 둘이 동시에 돌면 늦게 온 옛 응답이
+           방금 받은 최신 내용을 덮어쓸 수 있었다. 맞춤이 늦으면 최대 8초 뒤로 미룬다. */
+        setTimeout(()=>{ try{ _bootP.then(()=>{ if(currentUser===sess){ try{ liveSyncPull('open'); }catch(e){} } }); }catch(e){} }, 1200);
       }
       /* [v13.0] 관리자가 보낸 이용권 안내가 있으면 띄운다 */
       setTimeout(()=>{ try{ checkTierInbox(); }catch(e){} }, 2500);
-      /* [v17.8.25] 열자마자 다른 기기의 최신 내용을 받아 온다 */
-      setTimeout(()=>{ try{ liveSyncPull('open'); }catch(e){} }, 1200);
     }catch(e){}
+    /* [v17.8.58] 안전장치 — 로그인 응답이 끝내 안 오거나 정보가 모자라도
+       '이제 올려도 된다'를 12초 뒤에는 풀어 준다(동기화가 영영 막히지 않게) */
+    setTimeout(()=>{ try{ if(currentUser)syncMarkReady(currentUser); }catch(e){} }, 12000);
   }
   else if(backFromGoogle){
     /* 표를 처리한 뒤 결과에 따라 결정한다 */
@@ -23692,7 +23873,7 @@ function usExchange(dir,amount){                                   // dir:'toUsd
     const rate=usFxBuy(), usd=Math.floor(krw/rate*100)/100;
     if(!(usd>0))return {ok:false,msg:'금액이 너무 작습니다'};
     cash=intOf(cash-Math.ceil(usd*rate),0); usdCash=+(usdCash+usd).toFixed(2);
-    saveState();
+    saveState(true);
     return {ok:true,msg:`$${USD2(usd)} 환전 완료 · 적용환율 ${KRW(rate)}원 (우대 ${US_FX_PREF_OF()*100}%)`,usd,rate};
   }else{
     const usd=Math.floor((+amount||0)*100)/100;
@@ -23704,7 +23885,7 @@ function usExchange(dir,amount){                                   // dir:'toUsd
     }
     const rate=usFxSell(), krw=Math.floor(usd*rate);
     usdCash=+(usdCash-usd).toFixed(2); cash=intOf(cash+krw,0);
-    saveState();
+    saveState(true);
     return {ok:true,msg:`${KRW(krw)}원 환전 완료 · 적용환율 ${KRW(rate)}원 (우대 ${US_FX_PREF_OF()*100}%)`,krw,rate};
   }
 }
@@ -28415,7 +28596,7 @@ function usRouteOrder(side,o){
   }
   if(bookOrders.length>=tierLimit('book')){ tierBlockLimit('book',bookOrders.length+1,'미체결 주문은'); return false; }
   bookOrders.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),code:usSel,name:m.kr,side,qty,price:px,us:1,pay,acct:acctActive,createdAt:Date.now()});
-  saveState();
+  saveState(true);
   toast('on','미체결 주문 접수',`${m.kr} ${side==='buy'?'매수':'매도'} ${fmtQty(qty)}주 · $${USD2(px)} · 현재가 $${USD2(cur)} → $${USD2(px)}에 닿으면 체결`);
   try{ $('usPassWrap').hidden=true; $('usPassIn').value=''; }catch(e){}
   renderUsOrder(); try{renderPortfolioNumbers();}catch(e){}
@@ -28683,7 +28864,7 @@ function wireUsOrder(){
     if(v==null)return;
     const px=Math.round((parseFloat(v)||0)*100)/100;
     if(!(px>0)){toast('warn','가격을 확인하세요','0보다 큰 값을 입력해 주세요');return;}
-    o.price=px;o.updatedAt=Date.now();saveState();
+    o.price=px;o.updatedAt=Date.now();saveState(true);
     toast('buy','주문 정정','$'+USD2(px)+'로 바꿨습니다');renderUsOrder();
   });
   document.querySelectorAll('[data-us-revise-cancel]').forEach(b=>b.onclick=()=>{cancelPending(b.dataset.usReviseCancel);renderUsOrder();});
@@ -28786,7 +28967,7 @@ function usExecuteOrder(side,o){
       `${fmtQty(qty)}주 · $${USD2(px)} · 수령 $${USD2(c.netUsd)} · 실현손익 ${signed(pnl)}원`);
   }
   try{sanitizeAccount(true);}catch(e){}
-  saveState();
+  saveState(true);
   try{renderPortfolioNumbers();}catch(e){}
   try{ $('usPassWrap').hidden=true; $('usPassIn').value=''; }catch(e){}   /* [v17.8.27] 다른 화면에서 미체결이 체결될 때는 이 칸이 없다 */
   try{ if($('usOrder'))renderUsOrder(); }catch(e){} renderUsMineSafe();
