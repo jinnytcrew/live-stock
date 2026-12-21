@@ -25017,7 +25017,7 @@ function renderUsHero(){
       <span style="left:0%">${atsTxt}</span>
       <span style="left:${pct(480)}%">${preTxt}</span>
       <span style="left:${pct(810)}%">${openTxt}</span>
-      <span style="left:${pct(1200)}%">${closeTxt}</span>
+      <span style="left:${pct(1200)}%;transform:translateX(-100%)">${closeTxt}</span>
       <span style="left:100%;transform:translateX(-100%)">${aftTxt}</span></div>`;
   const sub=ses.phase==='closed'?`다음 개장 ${ses.next}`
     :ses.phase==='break'?'휴장 10분 · ATS 예약주문 접수 중'
