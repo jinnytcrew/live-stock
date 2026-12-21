@@ -257,7 +257,7 @@ const SWR_CFG = {
   etf:        { fresh: 600e3, stale: 24 * 3600e3, kv: 0 },
   meta:       { fresh: 120e3, stale: 30 * 60e3,  kv: 0 },
   quote:      { fresh: 5e3,   stale: 20e3,       kv: 0 },
-  usquote:    { fresh: 8e3,   stale: 40e3,       kv: 0 },
+  usquote:    { fresh: 4e3,   stale: 20e3,      kv: 0 },
   askprice:   { fresh: 4e3,   stale: 15e3,       kv: 0 },
   banner:     { fresh: 60e3,  stale: 10 * 60e3,  kv: 0 },
   version:    { fresh: 60e3,  stale: 30 * 60e3,  kv: 0 },
@@ -15762,7 +15762,7 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.58",
+  version: "17.8.59",
   releasedAt: "2026-12-08 17:30",
   notes: [
     "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
@@ -16642,7 +16642,7 @@ async function naverMOne(reu,diag,budget){
 }
 async function usFetchOne(reu,diag,budget){
   const hit=USQ_MEM.get(reu);
-  if(hit&&Date.now()-hit.at<25e3)return hit.q;
+  if(hit&&Date.now()-hit.at<(afUsLivePhase(afUsPhaseAt(Date.now()))?4e3:25e3))return hit.q;
   const tk=usSym(reu);
   /* ① 네이버 m.stock — 이 앱에서 유일하게 '작동이 확인된' 호스트다. 맨 앞에 세운다. */
   const nv=await naverMOne(reu,diag,budget);
@@ -16829,20 +16829,26 @@ async function usquote_default(req2){
        외부 호출은 예산 카운터로 총 38회 아래에 묶는다(무료 플랜 50회 한도 ★11). */
   const T0=Date.now(), u=new URL(req2.url), diag=[];
   const budget={left:38};
-  const codes=[...new Set(String(u.searchParams.get("codes")||"").split(",").map(s=>s.trim()).filter(Boolean))].slice(0,18);
+  /* [v17.8.59] 해외 시세 응답 캐시 — 거래 중에는 국내(/api/quote)와 같은 짧은 캐시
+     (live 2초 · idle 300초). 예전에는 장중에도 15초 고정이라 프리·정규·애프터
+     내내 시세가 15초 이상 낡은 채로 보였다. */
+  const _live=afUsLivePhase(afUsPhaseAt(Date.now()));
+  const codes=[...new Set(String(u.searchParams.get("codes")||"").split(",").map(s=>s.trim()).filter(Boolean))].slice(0,40);
   const out={}; let miss=[];
-  /* 1) 메모리 → KV 캐시 우선 */
+  /* 1) 메모리 → KV 캐시 우선 — 거래 중에는 2초/4초만 (예전 20초/40초는 폴링을 무의미하게 만들었다) */
   for(const c of codes){
     const m=USQ_MEM.get(c);
-    if(m&&Date.now()-m.at<20e3){ out[c]=m.q; continue; }
+    if(m&&Date.now()-m.at<(_live?2e3:20e3)){ out[c]=m.q; continue; }
     miss.push(c);
   }
-  if(miss.length&&KV){
+  /* 거래 중에는 KV 캐시를 건너뛴다 — KV 값은 쓰기 간격(240초) 때문에 늘 4초보다 오래되어
+     어차피 쓰지 못하고, 40종을 한 번에 조회하는 지연만 더한다. 바로 네이버 배치로 간다. */
+  if(miss.length&&KV&&!_live){
     try{
       const got=await Promise.all(miss.map(c=>KV.get("usq:"+c,"json").catch(()=>null)));
       const still=[];
       miss.forEach((c,i)=>{ const v=got[i];
-        if(v&&v.at&&Date.now()-v.at<40e3&&v.q){ out[c]=v.q; USQ_MEM.set(c,{at:Date.now(),q:v.q}); }
+        if(v&&v.at&&Date.now()-v.at<(_live?4e3:40e3)&&v.q){ out[c]=v.q; USQ_MEM.set(c,{at:Date.now(),q:v.q}); }
         else still.push(c); });
       diag.push("cache:"+(codes.length-still.length));
       miss=still;
@@ -16900,7 +16906,7 @@ async function usquote_default(req2){
      ② Cboe 는 52주·시가총액을 주지 않는다. Cboe 가 개별 체인 1순위이므로 CNBC 배치가
         실패한 종목은 시가총액이 영원히 '—' 로 남는다.
      둘 다 KV 로 메운다 — KV 읽기는 외부 호출 예산(★11)을 쓰지 않으므로 공짜다. */
-  const lack=Object.keys(out).filter(c=>out[c]&&(out[c].w52h==null||out[c].w52l==null||out[c].prev==null)).slice(0,18);
+  const lack=Object.keys(out).filter(c=>out[c]&&(out[c].w52h==null||out[c].w52l==null||out[c].prev==null)).slice(0,40);
   if(lack.length&&KV){
     try{
       const cds=await Promise.all(lack.map(c=>KV.get("uscd:"+c,"json").catch(()=>null)));
@@ -16921,7 +16927,7 @@ async function usquote_default(req2){
      CNBC 가 죽어도 '기업 규모'가 빈칸으로 남지 않게 하는 안전망. */
   if(KV){
     try{
-      const need=Object.keys(out).filter(c=>out[c]&&!(out[c].cap>0)).slice(0,18);
+      const need=Object.keys(out).filter(c=>out[c]&&!(out[c].cap>0)).slice(0,40);
       if(need.length){
         const got=await Promise.all(need.map(c=>KV.get("uscap:"+c,"json").catch(()=>null)));
         need.forEach((c,i)=>{ const v=got[i];
@@ -16959,7 +16965,7 @@ async function usquote_default(req2){
        시가총액이 필요한 곳은 종목 상세와 시가총액 순위뿐이므로, 그때만 cap=1 로
        요청하게 한다. 목록 화면은 네이버 배치 한 번으로 곧장 끝난다. */
     const wantCap=u.searchParams.get("cap")==="1";
-    const noCap=wantCap?Object.keys(out).filter(c=>out[c]&&!(out[c].cap>0)).slice(0,18):[];
+    const noCap=wantCap?Object.keys(out).filter(c=>out[c]&&!(out[c].cap>0)).slice(0,40):[];
     if(noCap.length&&budget.left>1&&Date.now()-T0<8000){
       const cm=await cnbcBatch(noCap,diag,budget);
       let n=0;
@@ -16986,7 +16992,7 @@ async function usquote_default(req2){
      그대로 기다림이 됐다. 200종을 오가면 같은 요청이 수십 번 반복된다.
      시세는 20초쯤 묵어도 목록에서는 문제가 없다(상세 화면은 따로 갱신한다).
      짧은 캐시를 허용해 두 번째부터는 브라우저가 즉시 돌려주게 한다. */
-  return new Response(JSON.stringify(body),{headers:{ "content-type":"application/json", "cache-control":"public, max-age=15, stale-while-revalidate=45", "access-control-allow-origin":"*" }});
+  return new Response(JSON.stringify(body),{headers:Object.assign({},cacheHdr(2,300,_live),{"access-control-allow-origin":"*"})});
 }
 function usPickCandles(txt){
   let j=null; try{ j=JSON.parse(txt); }catch(e){ return null; }
@@ -17030,6 +17036,96 @@ function etSession(){
     else if(t.hm>=960&&t.hm<1200)phase="after";
   }
   return {phase,date:t.date,hm:t.hm,wd:t.wd};
+}
+/* ══ [v17.8.59] 미국 주식 '하루 23시간 50분' 거래 사이클(2026-12-07 시행) ══════
+   표준시(KST): ATS 10:00~11:00 · 데이마켓 11:00~18:00 · 프리 18:00~23:30 ·
+   정규장 23:30~06:00 · 애프터 06:00~09:50 · 휴장(ATS 예약주문) 09:50~10:00
+   서머타임에는 전부 1시간 당겨진다. ET 날짜 기준 거래일은 전날 20:00 ET 에 시작한다.
+   클라이언트 usSession/app.js 와 같은 규칙이다 — 한쪽만 고치면 어긋난다. */
+var US_HOL = {
+  "20260101":1,"20260119":1,"20260216":1,"20260403":1,"20260525":1,"20260619":1,"20260703":1,"20260907":1,"20261126":1,"20261225":1,
+  "20270101":1,"20270118":1,"20270215":1,"20270326":1,"20270531":1,"20270618":1,"20270705":1,"20270906":1,"20271125":1,"20271224":1
+};
+function usDstAtMs(ms) {
+  const y = new Date(ms).getUTCFullYear();
+  const nthSun = function (m, n) { const d = new Date(Date.UTC(y, m, 1)); const first = 1 + ((7 - d.getUTCDay()) % 7); return first + 7 * (n - 1); };
+  return ms >= Date.UTC(y, 2, nthSun(2, 2), 7) && ms < Date.UTC(y, 10, nthSun(10, 1), 6);
+}
+function afUsTradingDate(date8) {
+  if (!date8 || date8.length !== 8) return false;
+  const wd = new Date(Date.UTC(+date8.slice(0, 4), +date8.slice(4, 6) - 1, +date8.slice(6, 8))).getUTCDay();
+  return wd >= 1 && wd <= 5 && !US_HOL[date8];
+}
+function afUsTradingYmd(y, m, d) {
+  return afUsTradingDate(`${y}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`);
+}
+function afUsPhaseAt(now) {
+  const p = etParts(now == null ? Date.now() : now);
+  if (!p) return "closed";
+  if (p.hm >= 1200) {
+    const d = new Date(Date.UTC(+p.date.slice(0, 4), +p.date.slice(4, 6) - 1, +p.date.slice(6, 8) + 1));
+    const nd = d.toISOString().slice(0, 10).replace(/-/g, "");
+    if (!afUsTradingDate(nd)) return "closed";
+    return p.hm < 1260 ? "ats" : "day";
+  }
+  if (!afUsTradingDate(p.date)) return "closed";
+  if (p.hm < 240) return "day";
+  if (p.hm < 570) return "pre";
+  if (p.hm < 960) return "regular";
+  if (p.hm < 1190) return "after";
+  return "break";
+}
+function afUsLivePhase(ph) { return ph === "ats" || ph === "day" || ph === "pre" || ph === "regular" || ph === "after"; }
+function afKstMs(y, m, d, H, M) { return Date.UTC(y, m - 1, d, (H || 0) - 9, M || 0); }
+function afUsBoundaryMs(y, m, d) {
+  const dst = usDstAtMs(afKstMs(y, m, d, 12, 0));
+  return dst ? afKstMs(y, m, d, 8, 50) : afKstMs(y, m, d, 9, 50);
+}
+/* 주문 유효시간 — 10:00 ~ 익일 09:50 사이에 넣은 주문은 다음날 09:50까지 (미체결 시 일괄 취소) */
+function afUsExpireAt(now) {
+  const t = now == null ? Date.now() : +now;
+  const kb = new Date(t + 9 * 3600e3);
+  const Y0 = kb.getUTCFullYear(), M0 = kb.getUTCMonth() + 1, D0 = kb.getUTCDate();
+  for (let i = 0; i < 15; i++) {
+    const d = new Date(Date.UTC(Y0, M0 - 1, D0 + i));
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+    const b = afUsBoundaryMs(y, m, dd);
+    if (!(b > t)) continue;
+    const pd = new Date(Date.UTC(y, m - 1, dd - 1));
+    if (!afUsTradingYmd(pd.getUTCFullYear(), pd.getUTCMonth() + 1, pd.getUTCDate())) continue;
+    return b;
+  }
+  return t + 24 * 3600e3;
+}
+/* 예약주문 발주 시점 — ATS(사이클 시작) · 장개시(정규장 개장) · 장개시 30분 후 · 장마감 30분 전 */
+function afUsFireAt(y, m, d, when) {
+  const dst = usDstAtMs(afKstMs(y, m, d, 12, 0));
+  if (when === "ats") return afKstMs(y, m, d, dst ? 9 : 10, 0);
+  const open = afKstMs(y, m, d, dst ? 22 : 23, 30);
+  if (when === "open") return open;
+  if (when === "open30") return open + 30 * 60e3;
+  if (when === "close30") return open + 6 * 3600e3;
+  return afKstMs(y, m, d, 10, 0);
+}
+function afUsNextFireAt(when, from) {
+  const t = from == null ? Date.now() : +from;
+  const kb = new Date(t + 9 * 3600e3);
+  const Y0 = kb.getUTCFullYear(), M0 = kb.getUTCMonth(), D0 = kb.getUTCDate();
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(Date.UTC(Y0, M0, D0 + i));
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+    if (!afUsTradingYmd(y, m, dd)) continue;
+    const f = afUsFireAt(y, m, dd, when);
+    if (f > t + 1000) return f;
+  }
+  return 0;
+}
+function afQuoteFresh(q, now) {
+  try {
+    const t = q && q.tail ? Date.parse(q.tail) : NaN;
+    if (!isFinite(t)) return false;
+    return Math.abs((now == null ? Date.now() : now) - t) < 10 * 60e3;
+  } catch (e) { return false; }
 }
 async function cnbcExt(tk){
   try{
@@ -19544,7 +19640,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.58";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.59";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20068,6 +20164,14 @@ function afPendSummary(user) {
     out.n++;
     if (o.us) us[String(o.code).toUpperCase()] = 1; else kr[String(o.code)] = 1;
   }
+  /* [v17.8.59] 미국 예약주문도 크론이 찾아야 한다(앱을 닫아 둔 사이 10:00 자동 발주) */
+  var rsvs = Array.isArray(user.usReserves) ? user.usReserves : [];
+  for (var ri = 0; ri < rsvs.length; ri++) {
+    var rs = rsvs[ri];
+    if (!rs || !rs.id || !rs.code || !(Number(rs.qty) > 0) || !(Number(rs.price) > 0)) continue;
+    out.n++;
+    us[String(rs.code).toUpperCase()] = 1;
+  }
   var books = user.acctBooks || {};
   for (var aid in books) {
     var bk = books[aid]; if (!bk) continue;
@@ -20159,23 +20263,39 @@ function afPickQuote(d) {
   if (regPx > 0 && chg != null) prev = regPx - chg;
   else if (overPx > 0 && over && afNum(over.compareToPreviousClosePrice) != null) prev = overPx - afNum(over.compareToPreviousClosePrice);
   if (prev != null && !(prev > 0)) prev = null;
+  /* [v17.8.59] 신규 상장일 확대 제한폭 판별용 — 오늘의 시가·고가·저가 */
+  var qop = afNum(d.openPrice), qhi = afNum(d.highPrice), qlo = afNum(d.lowPrice);
   return { price: price, reg: regPx, over: overPx, prev: prev, regular: regular, overOpen: overOpen, open: (regular || overOpen),
+    op: (qop > 0 ? qop : null), hi: (qhi > 0 ? qhi : null), lo: (qlo > 0 ? qlo : null),
     status: ms, name: String(d.stockName || ""), tail: String(d.localTradedAt || "") };
 }
-/* ══ [v17.8.45] 상·하한가 띠 — 국내주식만 ════════════════════════════════════
-   상한가 = 기준가×1.3 을 호가단위로 내림, 하한가 = 기준가×0.7 을 올림.
-   여기서는 일부러 '가장 굵은' 호가단위(afTick)로 내린다 — 종목이 코스닥인지
-   서버는 모르기 때문이다. 코스닥 단위(100원)는 더 촘촘하므로, 이렇게 계산한
-   값은 실제 상한가보다 같거나 낮다. 즉 '잠금으로 보는 범위'가 실제보다 조금
-   넓을 뿐, 실제 상한가를 놓쳐 매수를 체결시키는 일은 생기지 않는다(한 틱 늦게
-   체결되는 쪽이 안전하다). */
-function afLimitBand(prev) {
+/* ══ [v17.8.59] 신규 상장일 확대 제한폭 ═════════════════════════════════════
+   신규상장종목의 상장일 기준가격은 공모가이고 그날의 가격제한폭은 기준가의
+   60%~400% 다(시행세칙 §31③). 상장일에는 네이버의 전일 대비 기준이 공모가라
+   현재가가 기준가의 +30%를 넘어도 정상이다 — 그런데 아래 afLimitBand 가 이를
+   '상한가'로 오인해 매수 주문을 체결하지 않고 줄 세웠다(2026-12-22 제보).
+   오늘 시세가 기준가 ±30% 밖이면서 60%~400% 안이면 확대 제한폭을 쓴다.
+   밖까지 벗어나면 액면병합 등 기준가 변경이므로 기존 ±30% 를 유지한다. */
+function afExpandedDay(q) {
+  if (!q || !(q.prev > 0)) return false;
+  var b = q.prev;
+  var vals = [q.price, q.reg, q.over, q.op, q.hi, q.lo].filter(function (v) { return v > 0; });
+  if (!vals.length) return false;
+  var out = false;
+  for (var i = 0; i < vals.length; i++) {
+    if (vals[i] > b * 1.3 * 1.0001 || vals[i] < b * 0.7 * 0.9999) out = true;
+    if (vals[i] < b * 0.6 * 0.999 || vals[i] > b * 4 * 1.001) return false;
+  }
+  return out;
+}
+function afLimitBand(prev, q) {
   if (!(prev > 0)) return null;
-  var up = prev * 1.3, dn = prev * 0.7;
+  var exp = afExpandedDay(q);
+  var up = prev * (exp ? 4 : 1.3), dn = prev * (exp ? 0.6 : 0.7);
   var u = Math.floor(up / afTick(up)) * afTick(up);
   var w = Math.ceil(dn / afTick(dn)) * afTick(dn);
   if (!(u > 0) || !(w > 0) || !(w < u)) return null;
-  return { up: u, down: w };
+  return { up: u, down: w, expanded: exp };
 }
 /* 주문 창구(ex)에 맞는 세션 가격을 고른다.
    ex 가 없던 예전 주문은 지금까지처럼 '열린 세션의 값'(NXT 우선)으로 본다. */
@@ -20338,6 +20458,38 @@ function afEvalUser(uid, usr, quotes, fx, now) {
   function logRec(bk, rec) { bk.tradeLog.push(rec); afFoldLog(bk); }
   function unlogRec(bk, rec) { bk.tradeLog.unshift(rec); afFoldLog(bk); }
 
+  /* ══ [v17.8.59] ⓪ 미국 예약주문(ATS · 장개시 · 장개시 30분 후 · 장마감 30분 전) 발주 ══
+     앱을 닫아도 10:00 정각(장개시 등)에 자동으로 발주되도록 서버가 예약을 미체결 주문으로 옮긴다.
+     주문 id 는 'r'+예약id+'#'+발주시각 — 앱과 서버가 동시에 옮겨도 같은 id 라 중복이 생기지 않는다. */
+  var usPhase0 = afUsPhaseAt(now);
+  var rsv = Array.isArray(usr.usReserves) ? usr.usReserves : [];
+  if (rsv.length) {
+    var rsvKeep = [];
+    for (var ri = 0; ri < rsv.length; ri++) {
+      var r = rsv[ri];
+      if (!r || !r.id || !r.code || !(Number(r.qty) > 0) || !(Number(r.price) > 0) || !(Number(r.fireAt) > 0)) continue;
+      if (Number(r.fireAt) > now) { rsvKeep.push(r); continue; }
+      var rid = "r" + r.id + "#" + r.fireAt;
+      var already = false;
+      for (var rj = 0; rj < orders.length; rj++) if (orders[rj] && orders[rj].id === rid) { already = true; break; }
+      if (!already) {
+        orders.push({ id: rid, code: String(r.code).toUpperCase(), name: r.name || r.code,
+          side: r.side === "sell" ? "sell" : "buy", qty: Number(r.qty), price: Number(r.price), us: 1,
+          pay: r.pay === "krw" ? "krw" : "usd", acct: r.acct || acctActive, createdAt: r.fireAt,
+          resv: r.when || "ats", exp: afUsExpireAt(r.fireAt) });
+        res.changed = true;
+        res.notes.push({ at: now, code: r.code, name: r.name || r.code, side: r.side === "sell" ? "sell" : "buy",
+          us: 1, qty: Number(r.qty), price: Number(r.price), why: "예약주문 자동 발주", kind: "reserve" });
+      }
+      if (r.mode === "period") {
+        var nx = afUsNextFireAt(r.when, now + 1000);
+        var us = String(r.until || "");
+        var lim = us.length >= 10 ? afKstMs(+us.slice(0, 4), +us.slice(5, 7), +us.slice(8, 10), 23, 59) : 0;
+        if (lim && nx && nx <= lim) { r.fireAt = nx; rsvKeep.push(r); } else res.changed = true;
+      } else res.changed = true;
+    }
+    usr.usReserves = rsvKeep;
+  }
   /* ── ① 미체결 지정가 ─────────────────────────────────────────────── */
   var orderSnap = orders.slice();               /* 이번 회차에 볼 주문 목록(체결되면 원본에서 빠진다) */
   for (var oi = 0; oi < orderSnap.length; oi++) {
@@ -20360,7 +20512,7 @@ function afEvalUser(uid, usr, quotes, fx, now) {
          상한가에서 팔 물량이 없으면 매수는 줄을 서고, 하한가에서 살 물량이
          없으면 매도가 줄을 선다. 화면(autoOrderTick)과 같은 규칙이다.
          잠금이 풀리는 분(가격이 띠 안으로 돌아온 때)에 그대로 체결된다. */
-      var band = afLimitBand((quotes[String(o.code)] || {}).prev);
+      var band = afLimitBand((quotes[String(o.code)] || {}).prev, quotes[String(o.code)]);
       if (band && ((side === "buy" && qpx >= band.up) || (side === "sell" && qpx <= band.down))) {
         o.lock = (side === "buy") ? "up" : "down";
         continue;
@@ -20422,8 +20574,17 @@ function afEvalUser(uid, usr, quotes, fx, now) {
 
     /* ── 해외 미체결 ── */
     var uc = String(o.code).toUpperCase();
+    /* [v17.8.59] 주문 유효시간 — 10:00 ~ 익일 09:50 사이에 넣은 주문은 다음날 09:50까지
+       자동 유지, 09:50에 미체결이면 일괄 취소된다. */
+    var uexp = Number(o.exp) || afUsExpireAt(Number(o.createdAt) || now);
+    if (now >= uexp) { cancelOrder(o, "주문 유효시간 만료 (09:50 미체결 일괄 취소)"); continue; }
     var uq = quotes[uc];
-    if (!uq || !uq.open || !(uq.price > 0)) continue;
+    /* [v17.8.59] 휴장·휴장 10분(19:50~20:00 ET)에는 실시간 체결을 멈춘다 */
+    if (!afUsLivePhase(usPhase0)) continue;
+    if (!uq || !(uq.price > 0)) continue;
+    /* 거래소가 열렸다는 표시(open)가 없으면 최근 체결 시각(localTradedAt)으로 판단한다 —
+       확장거래(프리·애프터·ATS·데이마켓)에서 open 표기가 오지 않는 경우 대비 */
+    if (!uq.open && !afQuoteFresh(uq, now)) continue;
     var ulim = afR2(o.price), uqty = afR2(o.qty);
     if (!(ulim > 0) || !(uqty >= 0.01)) { cancelOrder(o, "주문 정보 오류"); continue; }
     var uside = o.side === "sell" ? "sell" : "buy";
@@ -20661,6 +20822,12 @@ async function afRun(nowArg) {
       if (o.us) { usSet[String(o.code).toUpperCase()] = 1; if (o.side === "buy" && o.pay === "krw") needFx = true; }
       else krSet[String(o.code)] = 1;
     });
+    /* [v17.8.59] 미국 예약주문 종목도 시세를 받아 둔다 — 발주된 순간 바로 판정할 수 있게 */
+    (Array.isArray(x.u.usReserves) ? x.u.usReserves : []).forEach(function (rs) {
+      if (!rs || !rs.code) return;
+      usSet[String(rs.code).toUpperCase()] = 1;
+      if (rs.side === "buy" && rs.pay === "krw") needFx = true;
+    });
     var bks = x.u.acctBooks || {};
     Object.keys(bks).forEach(function (aid) {
       var b = bks[aid]; if (!b) return;
@@ -20797,4 +20964,5 @@ export {
    KV 쓰기 예산·캐시 정책은 화면에 드러나지 않는 규칙이다. 테스트가 '유휴 크론
    0쓰기', '예산 소진 시 캐시 0쓰기', '사용자 데이터는 예산과 무관'을 직접
    검사할 수 있도록 내부 심벌을 함께 내보낸다(런타임 동작에는 영향이 없다). */
-export const __kvtest = { setEnv, govKV, kvGovStat, KVGOV, KVW, swrRoute, SWR_CFG, kvEssential };
+export const __kvtest = { setEnv, govKV, kvGovStat, KVGOV, KVW, swrRoute, SWR_CFG, kvEssential,
+  afUsPhaseAt, afUsExpireAt, afUsNextFireAt, afUsFireAt, afExpandedDay, afLimitBand, afPickQuote };

@@ -2207,9 +2207,65 @@ const roundTick=(p,mkt)=>{const t=tickSize(p,mkt);return Math.round(p/t)*t;};
    예전에는 둘 다 Math.round 였다. 기준가 6,750원이면
      예전 상한가 8,780원 ← 제한폭(8,775원)을 넘는 값. 실제로는 존재할 수 없다.
      지금 상한가 8,770원 ← 정상.
-   ※ 신규상장 첫날·정리매매 종목은 제한폭 규칙이 달라 이 계산이 맞지 않는다. */
-function limitUp(prev,mkt){ if(!(prev>0))return null; const raw=prev*1.3,t=tickSize(raw,mkt); return Math.floor(raw/t)*t; }
-function limitDown(prev,mkt){ if(!(prev>0))return null; const raw=prev*0.7,t=tickSize(raw,mkt); return Math.ceil(raw/t)*t; }
+   ※ 신규상장 첫날은 제한폭이 기준가(공모가)의 60%~400% 로 넓다 — [v17.8.59] 아래 krExpandedLimit 참고. */
+function limitUp(prev,mkt,mul){ if(!(prev>0))return null; const raw=prev*(mul||1.3),t=tickSize(raw,mkt); return Math.floor(raw/t)*t; }
+function limitDown(prev,mkt,mul){ if(!(prev>0))return null; const raw=prev*(mul||0.7),t=tickSize(raw,mkt); return Math.ceil(raw/t)*t; }
+/* ══ [v17.8.59] 신규 상장일 확대 가격제한폭 — 2026-12-22 사용자 제보 ══════════
+   "신규 상장주는 150% 막 이렇게 뛰어버리면 당일 거래가 안 되던데. 계속 등락률
+    ±30% 이내에서 거래 하라고 뜨고."
+   [제도 — KRX 시행세칙 §30·§31③, 2023-06-26 시행]
+     신규상장종목의 상장일 기준가격은 공모가격이고, 그날의 가격제한폭은
+     기준가격의 60%~400% (하한 -40% · 상한 +300%) 다. 다음 거래일부터 다시 ±30%.
+   [왜 막혔나] 네이버 시세의 전일 종가(compareToPreviousClosePrice 기준)는 상장일
+     에도 공모가를 가리킨다. 그래서 '기준가 ±30%' 로 계산한 상한/하한이 공모가의
+     ±30%가 되어, +150%로 뛴 종목의 현재가가 제한폭 밖이 되고 주문이 거부됐다.
+     상·하한가 잠금(krBandOf)도 현재가 ≥ 1.3×공모가를 '상한가'로 오인해 매수를 줄 세웠다.
+   [어떻게 가려내나]
+     ① 오늘 시세(현재가·시가·고가·저가) 중 하나라도 기준가 ±30% 밖이면 ±30% 규칙이
+        적용되는 종목이 아니다 → 기준가는 공모가이고 제한폭은 60%~400%.
+        단 60% 미만·400% 초과 값이 있으면 액면병합 등 '기준가 변경'이므로 확대하지 않는다.
+     ② 아직 ±30% 안이어도 상장일임을 알면(오늘 새로 감지된 신규 상장 코드, 일봉이
+        오늘 봉 하나뿐) 같은 확대 제한폭을 적용한다.
+   [범위] 해외주식은 제한폭이 없으므로 해당 없음. */
+var _krExpCache={};
+function krListingDayHint(code){
+  try{
+    const c=_krExpCache[code];
+    if(c&&Date.now()-c.at<3000)return c.hint;
+    let hint=false;
+    const today=kstDay();
+    try{
+      const nl=JSON.parse(localStorage.getItem('newListings')||'[]');
+      if(Array.isArray(nl)&&nl.some(x=>x&&String(x.code)===String(code)&&x.at&&kstDay(x.at)===today))hint=true;
+    }catch(e){}
+    if(!hint){
+      try{
+        const bars=_sumDaily[code]||candleCache[code+':D'];
+        if(Array.isArray(bars)&&bars.length===1){
+          const d=String(bars[0]&&bars[0].d||'').replace(/-/g,'').slice(0,8);
+          if(d===today.replace(/-/g,''))hint=true;
+        }
+      }catch(e){}
+    }
+    _krExpCache[code]={at:Date.now(),hint};
+    return hint;
+  }catch(e){ return false; }
+}
+function krExpandedLimit(code){
+  try{
+    const st=byCode[code]||{};
+    if(st.us)return false;
+    const q=dispQuote(code)||{};
+    const base=+((q.prevClose)||st.prevClose)||0;
+    if(!(base>0))return false;
+    const vals=[q.price,st.price,st.open,st.high,st.low].filter(v=>+v>0);
+    if(vals.some(v=>v>base*1.3*1.0001||v<base*0.7*0.9999)){
+      if(vals.some(v=>v<base*0.6*0.999||v>base*4*1.001))return false;   /* 기준가 변경 등 — 확대 아님 */
+      return true;
+    }
+    return krListingDayHint(code);
+  }catch(e){ return false; }
+}
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}},del(k){try{localStorage.removeItem(k);}catch{}}};
 /* [보안] 레거시 해시 — 구버전 계정 호환에만 쓴다. 새 비밀번호에는 쓰지 않는다. */
 function legacyHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return 'h'+(h>>>0).toString(16);}
@@ -4219,6 +4275,7 @@ function acctInfo(){return ACCT_TYPES[acctType]||ACCT_TYPES.general;}
 function acctFeeKr(){return acctInfo().feeKr!=null?acctInfo().feeKr:1;}
 function acctFeeUs(){return acctInfo().feeUs!=null?acctInfo().feeUs:1;}
 let bookOrders=[];      // [v2.5] 예약 주문 {id,code,name,side,qty,price,createdAt}
+var usReserves=[];      // [v17.8.59] 미국 ATS·장개시 예약주문 {id,code,name,side,qty,price,when,mode,pay,acct,createdAt,fireAt,until}
 /* [v17.8.34] 이 기기에서 직접 체결한 주문 id — 서버가 뒤늦게 같은 체결을 알려도
    두 번 알리지 않기 위한 표시(장부는 병합에서 한 번만 남는다) */
 var _localFilled={};
@@ -4439,7 +4496,7 @@ function srvWhy(l){
    [고침] 서버가 내용이 바뀔 때마다 개정판 번호(rv)를 올리고, 기기는 '내가 마지막으로 맞춘
      서버 판'(base)을 기억한다. 올릴 때 base 가 옛것이면 서버가 거절하고 최신을 돌려주며,
      기기는 base·내 것·서버 것을 항목별로 병합한 뒤 다시 올린다. 서로 덮어쓰지 않는다. */
-var SYNC_SIG_KEYS=['watchlist','holdings','cash','usdCash','usdSettling','acctType','acctList','acctBooks','acctActive','sendLog','ipoPlans','tradeLog','tradeArchive','watchFolders','stockMemos','bookOrders','priceAlerts','priceTargets','watchSort','idxFilter','prefs','acctPass'];
+var SYNC_SIG_KEYS=['watchlist','holdings','cash','usdCash','usdSettling','acctType','acctList','acctBooks','acctActive','sendLog','ipoPlans','tradeLog','tradeArchive','watchFolders','stockMemos','bookOrders','usReserves','priceAlerts','priceTargets','watchSort','idxFilter','prefs','acctPass'];
 function sigOf(d){
   if(!d||typeof d!=='object')return '';
   const o={}; SYNC_SIG_KEYS.forEach(k=>{ if(d[k]!==undefined)o[k]=d[k]; });
@@ -4603,6 +4660,7 @@ function mergeUser(base,loc,srv){
     return Object.assign({},w,{codes});
   });
   out.bookOrders=_mergeList(base.bookOrders,loc.bookOrders,srv.bookOrders,o=>o.id,pick);
+  out.usReserves=_mergeList(base.usReserves,loc.usReserves,srv.usReserves,o=>o.id,pick);
   out.sendLog=_mergeList(base.sendLog,loc.sendLog,srv.sendLog,o=>JSON.stringify(o),pick);
   out.watchlist=_mergeList(base.watchlist,loc.watchlist,srv.watchlist,c=>c,(b,l)=>l);
   /* [v17.8.58] 계좌 장부는 항목별로 합친다(현금·보유는 거래가 많은 쪽, 내역은 합집합) */
@@ -4894,7 +4952,7 @@ function saveState(now){ if(!currentUser)return; try{acctSnap();}catch(e){}   //
   /* [v17.8.31] 예약주문·가격알림·목표가·정렬·검색기록까지 한 덩어리로 — 이전에는 이것들이 이 기기에만 남았다.
      변수가 아직 선언 전(TDZ)일 수 있어 하나씩 안전하게 읽는다. */
   const _g=(f,d)=>{ try{ const v=f(); return v===undefined?d:v; }catch(e){ return d; } };
-  const _next={watchlist,holdings,cash,usdCash,usdSettling,acctType,acctList,acctBooks,acctActive,sendLog,ipoPlans,tradeLog,tradeArchive,watchFolders,stockMemos,bookOrders,priceAlerts,
+  const _next={watchlist,holdings,cash,usdCash,usdSettling,acctType,acctList,acctBooks,acctActive,sendLog,ipoPlans,tradeLog,tradeArchive,watchFolders,stockMemos,bookOrders,usReserves,priceAlerts,
     priceTargets:_g(()=>priceTargets,{}),watchSort:_g(()=>watchSortMode,'chg'),idxFilter:_g(()=>idxFilter,'전체'),
     srchHist:_g(()=>srchHist,[]),viewHist:_g(()=>viewHist,[]),
     prefs:userPrefs,acctPass:acctPassHash,savedAt:Date.now()};
@@ -5061,6 +5119,7 @@ function applyUser(u){
   try{ _myRev=revGet(u); }catch(e){}    /* [v13.5] 이 탭이 읽은 판번호 */
   const d=store.get('user:'+u)||{};
   bookOrders=Array.isArray(d.bookOrders)?d.bookOrders:[];
+  usReserves=Array.isArray(d.usReserves)?d.usReserves:[];
   priceAlerts=(d.priceAlerts&&typeof d.priceAlerts==='object')?d.priceAlerts:{};
   currentUser=u;
   watchlist=d.watchlist||['005930','000660','035420'];
@@ -5167,6 +5226,11 @@ function serverFillNotice(u,d){
     if(f.oid&&_localFilled[f.oid])return;      /* 이 기기에서 이미 체결한 주문 — 두 번 알리지 않는다 */
     if(f.kind==='cancel'){
       try{ toast('warn','미체결 주문 취소',`${nmFor(f)} ${f.why||''} · 앱을 닫아 둔 사이 서버가 취소`.replace(/\s+\./g,' ')); }catch(e){}
+      return;
+    }
+    /* [v17.8.59] 미국 예약주문이 서버에서 자동 발주된 것을 알린다 */
+    if(f.kind==='reserve'){
+      try{ toast(f.side==='sell'?'sell':'buy','예약주문 자동 발주',`${nmFor(f)} ${f.side==='sell'?'매도':'매수'} ${f.us?fmtQty(f.qty):KRW(Math.round(+f.qty||0))}주 · ${f.us?'$'+(+f.price||0).toFixed(2):krwOf(f.price)} · ${f.why||'예약주문 자동 발주'}`); }catch(e){}
       return;
     }
     const px=f.us?('$'+(+f.price||0).toFixed(2)):krwOf(f.price);
@@ -8022,6 +8086,8 @@ function _askShow(cfg){
   const fm=$('askForm'); if(fm){ fm.hidden=cfg.mode!=='form'; if(cfg.mode==='form')_askFormBuild(fm,cfg.fields||[]); }
   $('askOk').textContent=cfg.okLabel||'확인';
   $('askOk').classList.toggle('danger',!!cfg.danger);
+  /* [v17.8.59] 취소 버튼 이름을 바꿀 수 있다 — 휴장 10분 예약주문 안내의 [아니요] */
+  const _ac=$('askCancel'); if(_ac)_ac.textContent=cfg.cancelLabel||'취소';
   $('askCancel').hidden=cfg.mode==='choice';
   /* 이미 열린 입력창이 있으면 먼저 취소로 닫아 Promise 가 매달리지 않게 한다 */
   if(_askRes){const r=_askRes;_askRes=null;try{r(null);}catch(e){}}
@@ -8124,7 +8190,7 @@ function askText(title,opt={}){return _askShow({mode:'text',title,...opt}).then(
 function askMemo(title,opt={}){return _askShow({mode:'area',title,...opt}).then(v=>v==null?null:String(v));}
 /* [v16.6] html 옵션이 _askShow 까지 가지 못하고 여기서 버려지고 있었다 —
    서식 있는 안내(예수금 정책 등)가 태그째 글자로 보이던 원인. 그대로 넘긴다. */
-function askConfirm(title,desc,opt={}){return _askShow({mode:'confirm',title,desc,html:!!opt.html,okLabel:opt.okLabel||'확인',danger:opt.danger}).then(v=>v===true);}
+function askConfirm(title,desc,opt={}){return _askShow({mode:'confirm',title,desc,html:!!opt.html,okLabel:opt.okLabel||'확인',cancelLabel:opt.cancelLabel||'취소',danger:opt.danger}).then(v=>v===true);}
 function askChoice(title,options,desc){return _askShow({mode:'choice',title,desc,options});}
 
 /* ══ [v15.4.8] 시세 위생(공용) — 원천이 모순 값을 줘도 화면 불변식은 지킨다 ═══
@@ -8926,13 +8992,16 @@ function renderMktPill(){
      국내가 열려 있으면 국내를 앞세우고, 국내가 닫혔는데 미국이 열렸으면 미국을 앞세운다. */
   let us=null; try{ us=usSession(); }catch(e){}
   const krOn=s.tone==='on';
-  const usOn=us&&(us.phase==='regular'||us.phase==='pre'||us.phase==='after');
-  const usShort=us?(us.phase==='closed'?('미국 증시 '+us.label)
-    :{regular:'미국 정규장',pre:'미국 프리마켓',after:'미국 애프터'}[us.phase]):'';
+  /* [v17.8.59] 23시간 50분 체계 — ATS·데이마켓도 거래 중인 세션이다 */
+  const usLivePh=['ats','day','pre','regular','after'];
+  const usOn=us&&usLivePh.includes(us.phase);
+  const usShort=us?(usLivePh.includes(us.phase)
+    ?{ats:'미국 ATS',day:'미국 데이마켓',pre:'미국 프리마켓',regular:'미국 정규장',after:'미국 애프터'}[us.phase]
+    :'미국 '+us.label):'';
   let label,dot,title;
   if(krOn){ label=s.label+(usOn?' · '+usShort:''); dot='on';
     title=(s.sub||'')+(us?` / ${usShort}${us.phase==='closed'?' · 다음 개장 '+us.next:''}`:''); }
-  else if(usOn){ label=usShort; dot=us.phase==='regular'?'on':'idle';
+  else if(usOn){ label=usShort; dot=(us.phase==='regular'||us.phase==='day'||us.phase==='ats')?'on':'idle';
     title=`국내 ${s.label} / 미국 ${us.label} · 정규장 ${us.kst.open}~${us.kst.close} KST`; }
   else { label=s.label+(us?(' · 미국 '+us.label):''); dot=s.tone==='off'?'off':'idle';
     title=(s.sub||'')+(us?` / 미국 다음 개장 ${us.next}`:''); }
@@ -10199,7 +10268,7 @@ function usMoodHtml(){
       const r=(q.price-q.prev)/q.prev*100;
       return `<span class="hm-i"><i>${nm}</i><b class="num ${r>=0?'up':'down'}">${pctS(r)}</b></span>`;};
     const rows=pick('SPY','S&P500')+pick('QQQ','나스닥100');
-    const dot=ses.phase==='regular'?'on':ses.phase==='closed'?'off':'ext';
+    const dot=(ses.phase==='regular'||ses.phase==='ats'||ses.phase==='day')?'on':(ses.phase==='closed'||ses.phase==='break')?'off':'ext';
     if(!rows){
       usEnsureQuotes(['SPY','QQQ'],true).then(()=>{if(currentView==='home')renderHeroMarket();});
       return `<div class="hm-us"><span class="hm-usl"><i class="hmu-dot ${dot}"></i>🇺🇸 ${ses.label}</span>
@@ -10281,7 +10350,7 @@ function renderHeroMarket(){
        바로 미국장이 열리는 때다. 두 시장을 나란히 둔다. */
     let U=null;
     try{ U=usSession(); }catch(e){}
-    const uTone=U?({regular:'live',pre:'wait',after:'wait',closed:'off'}[U.phase]||'off'):'off';
+    const uTone=U?({regular:'live',ats:'live',day:'live',pre:'wait',after:'wait',break:'wait',closed:'off'}[U.phase]||'off'):'off';
     const mins=(m)=>m==null?'':(m>=60?`${Math.floor(m/60)}시간 ${m%60}분`:`${m}분`);
     const ix=(x,nm)=>{
       if(!x||x.price==null)return `<div class="hs-ix"><span>${nm}</span><b>—</b></div>`;
@@ -10315,8 +10384,11 @@ function renderHeroMarket(){
           ix(ks,'코스피')+ix(kq,'코스닥'))}
         ${panel('🇺🇸','미국',uTone,U?U.label:'—',
           U?(U.phase==='regular'?`한국시간 ${U.kst.close} 마감`
-            :U.phase==='pre'?`한국시간 ${U.kst.open} 정규장`
             :U.phase==='after'?`한국시간 ${U.kst.aft} 종료`
+            :U.phase==='break'?`휴장 10분 · ${U.next} ATS 개장`
+            :U.phase==='pre'?`한국시간 ${U.kst.open} 정규장`
+            :U.phase==='day'?`한국시간 ${U.kst.pre} 프리마켓`
+            :U.phase==='ats'?`한국시간 ${U.kst.day.split(' ~ ')[1]} 데이마켓`
             :`${U.next} 개장`):'시장 정보를 받는 중',
           ix(nas,'나스닥')+ix(snp,'S&P 500'))}
       </div>
@@ -11556,6 +11628,8 @@ function autoOrderTick(){
   if(!acctOpened())return;
   if(!currentUser)return;
   let changed=false;
+  /* [v17.8.59] 미국 예약주문(ATS·장개시…) 발주 — 지정 시점이 되면 미체결 주문으로 옮긴다 */
+  try{ if(usReserveTick())changed=true; }catch(e){}
   /* ══ [v17.8.27] 미체결 주문 — 시세가 주문가에 닿는 순간 '현재가'로 체결한다 ═══════
      매수는 현재가 ≤ 주문가, 매도는 현재가 ≥ 주문가일 때. 체결가는 주문가가 아니라 닿은 순간의
      현재가다(매수는 주문가 이하, 매도는 주문가 이상이므로 항상 내 가격과 같거나 유리하다).
@@ -12123,7 +12197,11 @@ const KR_HOLIDAYS={
 const US_HOLIDAYS={
   '2026-01-01':'신정','2026-01-19':'마틴 루터 킹 데이','2026-02-16':'대통령의 날','2026-04-03':'성금요일',
   '2026-05-25':'메모리얼 데이','2026-06-19':'준틴스','2026-07-03':'독립기념일(대체)','2026-09-07':'노동절',
-  '2026-11-26':'추수감사절','2026-12-25':'성탄절'
+  '2026-11-26':'추수감사절','2026-12-25':'성탄절',
+  /* [v17.8.59] 2027 — 해외 휴장일 판정(usSession)은 이 표를 그대로 쓴다 */
+  '2027-01-01':'신정','2027-01-18':'마틴 루터 킹 데이','2027-02-15':'대통령의 날','2027-03-26':'성금요일',
+  '2027-05-31':'메모리얼 데이','2027-06-18':'준틴스(대체)','2027-07-05':'독립기념일(대체)','2027-09-06':'노동절',
+  '2027-11-25':'추수감사절','2027-12-24':'성탄절(대체)'
 };
 // 2026 일본 증시(도쿄증권거래소) 휴장일
 const JP_HOLIDAYS={
@@ -12983,7 +13061,8 @@ function srCandlePaint(code){
   try{
     if(typeof usMeta!=='undefined'&&usMeta[code]){
       const ph=(usSession()||{}).phase||'closed';
-      tone=(ph==='pre')?'pre':'on';
+      /* [v17.8.59] ATS·데이마켓은 정규장 전(前) 세션이다 — 정규장 OHL 이 아직 오늘 것이 아니므로 'pre' 봉으로 그린다 */
+      tone=(ph==='pre'||ph==='ats'||ph==='day')?'pre':'on';
     }else{
       const ms=marketSession(); tone=ms.tone;
       if(tone==='off'&&/장 시작 전/.test(ms.label||''))tone='pre';
@@ -13426,7 +13505,7 @@ function usPopLoad(cb){
      순위 재료(검색·게시글·위키 조회)는 거래소와 무관하게 24시간 움직인다.
      3분마다 다시 받으면 주말·야간에도 순서가 계속 뒤바뀌어, 시세가 변하는 것처럼
      보인다. 장이 열려 있을 때만 자주 갱신하고, 닫혀 있으면 6시간에 한 번만 본다. */
-  const _open=(function(){ try{ const u=usSession(); return u&&u.phase!=='closed'; }catch(e){ return true; } })();
+  const _open=usLiveNow();
   const _ttl=_open?180e3:6*3600e3;
   if(usPop&&usPop.length&&!_usPopStale&&Date.now()-usPopAt<_ttl)return;
   usPopBusy=true;
@@ -13470,7 +13549,7 @@ function usRankSection(){
      장이 닫히면 마지막 개장일 값이 그대로 남는다 — 그 사실을 화면에 밝힌다. */
   if(tab==='거래대금'){
     if(!usPop)usPopRestore();
-    const open=usSession().phase!=='closed';
+    const open=usLiveNow();
     if((!usPopAt||Date.now()-usPopAt>(open?180e3:6*3600e3))&&!usPopBusy&&!_usPopQueued){
       _usPopQueued=true;
       setTimeout(()=>{ _usPopQueued=false; usPopLoad(()=>redraw()); },0);
@@ -13539,7 +13618,7 @@ function usRankSection(){
     const kind=tab==='상승률'?'up':'down';
     if(!usRk[kind])usRkRestore(kind);
     const st=usRk[kind];
-    const open=usSession().phase!=='closed';
+    const open=usLiveNow();
     const ttl=open?180e3:6*3600e3;
     /* 실패가 확정된 탭은 자동 재시도하지 않는다 — '다시 시도' 버튼으로만 재개
        (국내 순위 로더와 같은 규칙 · 실패→다시 그림→즉시 재요청 고리 차단) */
@@ -15063,8 +15142,8 @@ function renderDetail(){
   const stats=[[volLab,volVal],['거래대금',s.value!=null?KRW(s.value/1e8)+'억':'—'],
     [oU>0?('시가'+tagU):'시가',KRW(oU||s.open)],[hU>0?('고가'+tagU):'고가',`<span class="up">${KRW(hU||s.high)}</span>`],[lU>0?('저가'+tagU):'저가',`<span class="down">${KRW(lU||s.low)}</span>`],
     ['전일종가',KRW(s.prevClose)],
-    ['상한가',s.prevClose?KRW(limitUp(s.prevClose,mktOf(selected))):'—'],
-    ['하한가',s.prevClose?KRW(limitDown(s.prevClose,mktOf(selected))):'—']];
+    ['상한가',s.prevClose?KRW(limitUp(s.prevClose,mktOf(selected),krExpandedLimit(selected)?4:1.3)):'—'],
+    ['하한가',s.prevClose?KRW(limitDown(s.prevClose,mktOf(selected),krExpandedLimit(selected)?0.6:0.7)):'—']];
   $('dStats').innerHTML=stats.map(([k,v])=>`<div class="st"><div class="k">${k}</div><div class="v num">${v}</div></div>`).join('');
   try{ renderLimitLockNote(); }catch(e){}          /* [v17.8.45] 상·하한가 잠금 안내 */
   safeRun('exRow',renderExchangeRow);
@@ -20992,9 +21071,11 @@ function krBandOf(code){
     const base=q.prevClose||st.prevClose||0;
     if(!(base>0))return null;
     const mk=mktOf(code);
-    const up=limitUp(base,mk), down=limitDown(base,mk);
+    /* [v17.8.59] 신규 상장일에는 기준가(공모가)의 60%~400% 가 당일 제한폭 */
+    const exp=krExpandedLimit(code);
+    const up=limitUp(base,mk,exp?4:1.3), down=limitDown(base,mk,exp?0.6:0.7);
     if(!(up>0)||!(down>0)||!(down<up))return null;
-    return {base,up,down};
+    return {base,up,down,expanded:exp};
   }catch(e){ return null; }
 }
 /* 호가창에서 '상한가에 팔려는 잔량'·'하한가에 사려는 잔량'을 센다.
@@ -21062,8 +21143,14 @@ function lockTagFor(side,price,code){
      where='order'  주문 화면 — 내 주문이 어떻게 되는지
      where='book'   호가창   — 한 줄짜리 배지 */
 function limitLockBoxHtml(lk,where){
-  if(!lk||!lk.at)return '';
   const W=n=>KRW(n)+'원';
+  /* [v17.8.59] 신규 상장일 확대 제한폭 — 잠금이 아니어도 오늘의 제한폭이 다르다는 사실을 밝힌다 */
+  if(lk&&lk.band&&lk.band.expanded&&!lk.at){
+    if(where==='book')return `<div class="llk-strip off exp"><b>↕ 확대</b><span>신규 상장일 · ${W(lk.down)} ~ ${W(lk.up)}</span></div>`;
+    return `<div class="llk llk-open exp"><i>↕</i><div><b>신규 상장일 확대 제한폭</b>
+      <span>오늘은 기준가(공모가)의 <b>60% ~ 400%</b> 안에서 주문할 수 있습니다 — 상한 ${W(lk.up)} · 하한 ${W(lk.down)} (±30% 적용 아님)</span></div></div>`;
+  }
+  if(!lk||!lk.at)return '';
   const tag=limitLockBadge(lk);
   if(where==='book'){
     return `<div class="llk-strip ${lk.locked?'on':'off'} ${lk.at}"><b>${lk.at==='up'?'▲ 상한가':'▼ 하한가'}</b>
@@ -21113,8 +21200,9 @@ function lockBadgeHtml(o){
   if(!t)return '';
   return `<span class="llk-badge ${t}">${t==='up'?'상한가 매수대기':'하한가 매도대기'}</span>`;
 }
-/* 가격제한폭(±30%) — 기준가는 '다음 체결의 전일 종가'. 장 시작 전·휴장에는 지금 표시 중인 종가가 기준이다. */
-function krPriceBand(code){
+/* 가격제한폭(±30%) — 기준가는 '다음 체결의 전일 종가'. 장 시작 전·휴장에는 지금 표시 중인 종가가 기준이다.
+   [v17.8.59] 신규 상장일에는 기준가(공모가)의 60%~400% 가 당일 제한폭이다. */
+function krPriceBandInfo(code){
   try{
     const q=dispQuote(code)||{}, st=byCode[code]||{};
     const cur=(q.price!=null)?q.price:st.price;
@@ -21123,8 +21211,14 @@ function krPriceBand(code){
     if(closedNow||preOpenKR(code)||resetDueKR(code))base=cur;
     else base=q.prevClose||st.prevClose||cur;
     if(!(base>0))return null;
-    return [base*0.7,base*1.3];
+    const exp=krExpandedLimit(code);
+    if(exp)return {lo:base*0.6,hi:base*4,base,expanded:true};
+    return {lo:base*0.7,hi:base*1.3,base,expanded:false};
   }catch(e){ return null; }
+}
+function krPriceBand(code){
+  const b=krPriceBandInfo(code);
+  return b?[b.lo,b.hi]:null;
 }
 /* ── 계좌 무결성 복구 ──
    불러온 계좌가 깨져 있으면(문자열·소수점·NaN·음수·잘못된 보유) 조용히 바로잡는다.
@@ -21585,7 +21679,7 @@ function renderOtList(){
       '애프터마켓 시간에 KRX 또는 SOR로 주문해 주세요.');
   }else if(otTabEx==='NXT'&&_k.nxt.limitOnly){
     note=alertCard('warn','⚠️',`NXT ${_k.nxt.phase} — 지정가 주문만 가능`,
-      '프리마켓·애프터마켓에서는 시장가 계열 주문을 받지 않습니다. 가격제한폭은 전일 종가 ±30%로 정규장과 같습니다.');
+      '프리마켓·애프터마켓에서는 시장가 계열 주문을 받지 않습니다. 가격제한폭은 전일 종가 ±30%로 정규장과 같습니다(신규 상장일은 공모가의 60~400%).');
   }else if(otTabEx==='KRX'&&_k.krx.phase&&_k.krx.phase!==KRS.REG){
     note=alertCard('warn','⚠️',`현재 KRX ${_k.krx.phase}`,
       '이 세션에서 실제로 접수 가능한 주문유형만 아래에 표시됩니다.');
@@ -21608,7 +21702,7 @@ $('qtyQuick').addEventListener('click',e=>{const b=e.target.closest('button');if
   if(ordSide==='buy')setQty(Math.floor(maxBuyQty(getOrderPrice())*r));else{setQty(Math.floor(sellAvail(selected)*r));}});
 
 /* 주문 → 계좌 비밀번호 → 체결 */
-let pendingOrder=null,pwBuf='';
+let pendingOrder=null,pwBuf='',pwAlt=null;
 function canTradeNow(code){                       // 실제 시장 시간 판단(설정 ON일 때 사용)
   const st=byCode[code];
   /* [v3.9 · 모순 해소] 주문유형 모달은 15:40~18:00 시간외 KRX 주문을 허용하는데
@@ -21725,9 +21819,11 @@ $('submitBtn').onclick=()=>{
   const isMkt=(ordType==='market');
   /* [v17.8.27] 가격제한폭 — 시세와 동떨어진 가격은 거래소가 접수하지 않는다 */
   if(!isMkt){
-    const band=krPriceBand(s.code);
-    if(band&&(price<Math.ceil(band[0])||price>Math.floor(band[1]))){
-      toast('warn','가격제한폭 밖의 주문가격',`기준가 ±30% (${KRW(Math.ceil(band[0]))}원 ~ ${KRW(Math.floor(band[1]))}원) 안에서 주문하세요`);
+    const bi=krPriceBandInfo(s.code);
+    if(bi&&(price<Math.ceil(bi.lo)||price>Math.floor(bi.hi))){
+      toast('warn','가격제한폭 밖의 주문가격',bi.expanded
+        ? `신규 상장일 확대 제한폭 (기준가 60%~400%) ${KRW(Math.ceil(bi.lo))}원 ~ ${KRW(Math.floor(bi.hi))}원 안에서 주문하세요`
+        : `기준가 ±30% (${KRW(Math.ceil(bi.lo))}원 ~ ${KRW(Math.floor(bi.hi))}원) 안에서 주문하세요`);
       return;}
   }
   /* 즉시 체결되면 체결가(현재가)로, 미체결로 접수되면 내 지정가로 예수금을 따진다 */
@@ -21752,21 +21848,30 @@ $('submitBtn').onclick=()=>{
   if(settings.orderPass){openPw();}                 // 비밀번호 확인 ON
   else{const o=pendingOrder;pendingOrder=null;executeOrder(o);}  // OFF: 즉시 주문
 };
-function openPw(){pwBuf='';$('pwMsg').textContent='';$('pwTitle').textContent=(pendingOrder.side==='buy'?'매수':'매도')+' · 계좌 비밀번호';renderPwDots();$('pwGate').hidden=false;}
-function closePw(){$('pwGate').hidden=true;pendingOrder=null;pwBuf='';}
+function openPw(alt){
+  /* [v17.8.59] 계좌 비밀번호 확인창을 국내·해외 공용으로 쓴다(사용자 요청: 해외주식도
+     국내주식과 똑같은 입력창 방식으로). alt={side,run} 이면 국내 pendingOrder 대신
+     그 함수를 확인 뒤에 실행한다 — 화면(보안 키패드·4자리 점·오류 안내)은 완전히 같다. */
+  pwBuf='';pwAlt=alt||null;$('pwMsg').textContent='';
+  const side=alt?alt.side:(pendingOrder&&pendingOrder.side);
+  $('pwTitle').textContent=(side==='buy'?'매수':'매도')+' · 계좌 비밀번호';
+  renderPwDots();$('pwGate').hidden=false;
+}
+function closePw(){$('pwGate').hidden=true;pendingOrder=null;pwAlt=null;pwBuf='';}
 function renderPwDots(){$('pwDots').querySelectorAll('span').forEach((d,i)=>d.classList.toggle('f',i<pwBuf.length));}
 $('keypad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
   if(k==='C')pwBuf='';else if(k==='X')pwBuf=pwBuf.slice(0,-1);else if(pwBuf.length<4)pwBuf+=b.textContent;
   renderPwDots();
   if(pwBuf.length===4){const typed=pwBuf;acctPwVerify(typed).then(ok=>{
-    if(ok){const o=pendingOrder;closePw();executeOrder(o);}
+    if(ok){const o=pendingOrder,alt=pwAlt;closePw();
+      if(alt){try{alt.run&&alt.run();}catch(e){}} else executeOrder(o);}
     else{
       /* [v17.2] 잠긴 계좌라면 '틀렸다'가 아니라 '정한 적이 없다'가 사실이다 — 그렇게 알린다 */
       $('pwMsg').innerHTML=acctPwUnset()
         ? '이 계좌에는 비밀번호가 설정돼 있지 않습니다 · <a href="#" id="pwFix">지금 정하기</a>'
         : '비밀번호가 올바르지 않습니다 · <a href="#" id="pwFix">비밀번호를 잊으셨나요?</a>';
-      const fx=$('pwFix'); if(fx)fx.onclick=(ev)=>{ev.preventDefault();const o=pendingOrder;closePw();
-        acctPwReset().then(done=>{ if(done&&o){pendingOrder=o;openPw();} });};
+      const fx=$('pwFix'); if(fx)fx.onclick=(ev)=>{ev.preventDefault();const o=pendingOrder,alt=pwAlt;closePw();
+        acctPwReset().then(done=>{ if(done){ if(alt)openPw(alt); else if(o){pendingOrder=o;openPw();} } });};
       pwBuf='';setTimeout(renderPwDots,400);
     }});}});
 $('pwCancel').onclick=closePw;
@@ -21977,7 +22082,7 @@ function openOrderModify(id){
       const rawPrice=Number($('orderEditPrice').value),rawQty=Number($('orderEditQty').value);
       const price=roundTick(Math.round(rawPrice),mktOf(live.code)),qty=Math.floor(rawQty);
       if(!(price>0)||!(qty>0)||!Number.isFinite(price)||!Number.isFinite(qty)){toast('warn','정정할 값을 확인하세요','가격과 수량을 1 이상 입력하세요');return;}
-      const band=krPriceBand(live.code);if(band&&(price<Math.ceil(band[0])||price>Math.floor(band[1]))){toast('warn','가격제한폭 밖의 주문가격',`허용 범위 ${KRW(Math.ceil(band[0]))}원 ~ ${KRW(Math.floor(band[1]))}원`);return;}
+      const bi=krPriceBandInfo(live.code);if(bi&&(price<Math.ceil(bi.lo)||price>Math.floor(bi.hi))){toast('warn','가격제한폭 밖의 주문가격',bi.expanded?`신규 상장일 확대 제한폭 ${KRW(Math.ceil(bi.lo))}원 ~ ${KRW(Math.floor(bi.hi))}원`:`허용 범위 ${KRW(Math.ceil(bi.lo))}원 ~ ${KRW(Math.floor(bi.hi))}원`);return;}
       if(live.side==='buy'){
         const need=orderCost('buy',price,qty).cost,available=availCash(live.id);
         if(need>available){toast('warn','예수금 부족',`정정 후 필요 ${KRW(need)}원 · 주문 가능 ${KRW(available)}원`);return;}
@@ -23900,56 +24005,103 @@ function usTaxEstimate(){
 var USDKR=(v)=>{const fx=usFx();return (v==null||!fx)?'':'≈ '+KRW(Math.round(v*fx))+'원';};
 
 /* ── 3. 미국 장 세션 — 서머타임(3월 둘째 일요일 ~ 11월 첫 일요일) 자동 반영 ── */
-function usSession(now){
-  const t=(now||new Date()).getTime();
+/* ── 3. 미국 장 세션 — 2026-12-07 확대된 '하루 23시간 50분' 거래 사이클 ────────
+   [v17.8.59] 미래에셋증권 공지 '미국주식 거래시간이 확대됩니다'(2026.12.04 게시, 12.07 시행)
+   비서머타임 기준 (서머타임 적용 시 -1시간):
+     ATS(대체거래소: Blue Ocean·Moon·Bruce)  10:00 ~ 11:00
+     데이마켓(정규)                           11:00 ~ 18:00   (45분 연장)
+     프리마켓                                 18:00 ~ 23:30
+     정규장                                   23:30 ~ 익일 06:00
+     애프터마켓                               06:00 ~ 09:50   (20분 연장)
+     휴장 10분 · ATS 예약주문                 09:50 ~ 10:00
+   실시간 시세 24시간 확인 가능 · 10:00~익일 09:50 사이의 주문은 다음날 09:50까지
+   자동 유지(미체결 시 일괄 취소) · ATS·데이마켓의 미체결 주문은 프리마켓·정규장·
+   애프터마켓까지 자동 연결된다.
+   [ET 시계로 보면] 거래일(ET 날짜 기준)은 전날 20:00 ET 에 시작한다:
+     20:00~21:00 ATS · 21:00~04:00 데이마켓 · 04:00~09:30 프리 · 09:30~16:00 정규 ·
+     16:00~19:50 애프터 · 19:50~20:00 휴장(예약주문). 금요일 19:50 ET(한국 토요일 09:50)에
+     끝나고 일요일 20:00 ET(한국 월요일 10:00)에 다시 시작한다.
+   [세션 날짜] 한국의 한 거래 사이클(예: 화요일 10:00 ~ 수요일 09:50 KST)은
+   ET 월요일 20:00 ~ 화요일 19:50 에 해당한다. 사이클의 '세션 날짜'는 KST 날짜와
+   ET 날짜가 같으므로(화요일 사이클 = ET 화요일 거래일) 휴장일 판정도 그 날짜로 한다. */
+function usDstAt(t){
   const y=new Date(t).getUTCFullYear();
   const nthSun=(m,n)=>{const d=new Date(Date.UTC(y,m,1));const first=1+((7-d.getUTCDay())%7);return first+7*(n-1);};
-  const dstStart=Date.UTC(y,2,nthSun(2,2),7);    // 3월 둘째 일 02:00 EST = 07:00 UTC
-  const dstEnd  =Date.UTC(y,10,nthSun(10,1),6);  // 11월 첫 일 02:00 EDT = 06:00 UTC
-  const dst=t>=dstStart&&t<dstEnd;
+  return t>=Date.UTC(y,2,nthSun(2,2),7)&&t<Date.UTC(y,10,nthSun(10,1),6);
+}
+function usSessionDayTrading(y,m,d){
+  const wd=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+  if(wd===0||wd===6)return false;
+  const iso=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  return !(typeof US_HOLIDAYS!=='undefined'&&US_HOLIDAYS[iso]);
+}
+function usSession(now){
+  const t=(now==null?Date.now():+now);
+  const dst=usDstAt(t);
   const off=dst?4:5;                              // ET = UTC - off
   const et=new Date(t-off*3600e3);
   const wd=et.getUTCDay(), mins=et.getUTCHours()*60+et.getUTCMinutes();
-  /* ══ [v4.88] 미국 공휴일에도 '정규장'으로 나오던 문제 ═══════════════════════
-     앱에 미국 휴장일 표(US_HOLIDAYS)가 이미 있는데 이 함수가 보지 않았다.
-     추수감사절·독립기념일에도 배지가 '정규'로 떴다. 요일만 보지 말고 날짜도 본다. */
-  const etIso=`${et.getUTCFullYear()}-${String(et.getUTCMonth()+1).padStart(2,'0')}-${String(et.getUTCDate()).padStart(2,'0')}`;
-  const hol=(typeof US_HOLIDAYS!=='undefined'&&US_HOLIDAYS[etIso])?US_HOLIDAYS[etIso]:'';
-  let phase='closed';
-  if(!hol&&wd>=1&&wd<=5){
-    if(mins>=240&&mins<570)phase='pre';           // 04:00~09:30 ET
-    else if(mins>=570&&mins<960)phase='regular';  // 09:30~16:00 ET
-    else if(mins>=960&&mins<1170)phase='after';   // 16:00~19:30 ET — 미래에셋 공지(2026.10.21) 기준: 애프터 05:00~08:30(서머) / 06:00~09:30(표준) KST
+  const y=et.getUTCFullYear();
+  const isoOf=(d)=>`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;
+  const holOf=(d)=>(typeof US_HOLIDAYS!=='undefined'&&US_HOLIDAYS[isoOf(d)])||'';
+  const tradeDay=(d)=>{const w=d.getUTCDay();return w>=1&&w<=5&&!holOf(d);};
+  const etIso=isoOf(et);
+  const hol=holOf(et);
+  /* ══ [v4.88] 미국 공휴일에도 '정규장'으로 나오던 문제 — ET 날짜의 휴장일을 본다.
+     20:00 ET 이후는 다음 ET 날짜가 새 거래일의 세션 날짜다. */
+  let phase='closed', sessionDate=et;
+  if(mins>=1200){
+    const nd=new Date(et.getTime()+86400e3);
+    if(tradeDay(nd)){
+      sessionDate=nd;
+      phase=(mins<1260)?'ats':'day';              // 20:00~21:00 ATS · 21:00~24:00 데이마켓
+    }
+  }else if(tradeDay(et)){
+    sessionDate=et;
+    if(mins<240)phase='day';                      // 00:00~04:00 데이마켓
+    else if(mins<570)phase='pre';                 // 04:00~09:30 프리마켓
+    else if(mins<960)phase='regular';             // 09:30~16:00 정규장
+    else if(mins<1190)phase='after';              // 16:00~19:50 애프터마켓
+    else phase='break';                           // 19:50~20:00 휴장 10분 · ATS 예약주문
   }
-  /* ══ [v17.8.23] 거래시간표 — 미래에셋증권 '서머타임 해제에 따른 해외주식 거래시간 변경 안내'(2026.10.21) ══
-     북미는 2026-11-02(월·한국시간)부터, 유럽은 2026-10-26(월)부터 표준시.
-                       서머타임(변경 전)      표준시(변경 후)
-       미국 정규장     22:30 ~ 익일 05:00     23:30 ~ 익일 06:00
-       미국 프리마켓   17:00 ~ 22:30          18:00 ~ 23:30
-       미국 애프터     05:00 ~ 08:30          06:00 ~ 09:30
-       미국 데이마켓   09:00 ~ 16:15          10:00 ~ 17:15
-       유럽(독일·영국) 16:00 ~ 익일 00:30     17:00 ~ 익일 01:30
-       소수점 거래     (표준시) 18:00 ~ 익일 05:40 — 서머타임은 프리마켓 시작~정규장 마감 20분 전(17:00 ~ 익일 04:40)
-     유럽 서머타임은 3월 마지막 일요일 ~ 10월 마지막 일요일(01:00 UTC)이다. */
+  /* 유럽 서머타임은 3월 마지막 일요일 ~ 10월 마지막 일요일(01:00 UTC)이다. */
   const lastSun=(m)=>{const d=new Date(Date.UTC(y,m+1,0));return d.getUTCDate()-d.getUTCDay();};
   const euStart=Date.UTC(y,2,lastSun(2),1), euEnd=Date.UTC(y,9,lastSun(9),1);
   const euDst=t>=euStart&&t<euEnd;
-  const kst={pre:dst?'17:00':'18:00',open:dst?'22:30':'23:30',close:dst?'05:00':'06:00',aft:dst?'08:30':'09:30',
-    day:dst?'09:00 ~ 16:15':'10:00 ~ 17:15',
+  const kst={ats:dst?'09:00 ~ 10:00':'10:00 ~ 11:00',
+    day:dst?'10:00 ~ 17:00':'11:00 ~ 18:00',
+    brk:dst?'08:50 ~ 09:00':'09:50 ~ 10:00',
+    pre:dst?'17:00':'18:00', open:dst?'22:30':'23:30', close:dst?'05:00':'06:00', aft:dst?'08:50':'09:50',
     frac:dst?'17:00 ~ 익일 04:40':'18:00 ~ 익일 05:40',
     eu:euDst?'16:00 ~ 익일 00:30':'17:00 ~ 익일 01:30', euDst};
-  /* ══ [v6.4] '휴장'과 '장 종료'는 다른 말이다 ═══════════════════════════════
-     평일 밤에 애프터까지 끝난 것을 '휴장'이라고 하면, 오늘 아예 장이 안 열린
-     것처럼 읽힌다. 주말·공휴일만 휴장이고, 평일 장 밖은 '장 종료'다. */
-  const closedLabel=(hol||wd===0||wd===6)?'휴장':'장 종료';
-  const label={pre:'프리마켓',regular:'정규장',after:'애프터마켓',closed:closedLabel}[phase];
-  /* 다음 정규장 개장(KST 표기) */
-  let dAdd=0, base=new Date(et);
-  if(!(wd>=1&&wd<=5)||mins>=960){ dAdd=1; let w=(wd+1)%7; while(w===0||w===6){dAdd++;w=(w+1)%7;} }
-  const nx=(dAdd===0?'오늘':dAdd===1?'내일':['일','월','화','수','목','금','토'][(wd+dAdd)%7]+'요일')+' '+kst.open;
+  /* [v6.4] '휴장'과 '장 종료'는 다른 말이다 — 23시간 50분 체계에서는 닫힌 시간이
+     곧 주말·미국 휴장일뿐이므로 닫힌 상태는 '휴장'이다. */
+  const closedLabel='휴장';
+  const label={ats:'ATS (대체거래소)',day:'데이마켓',pre:'프리마켓',regular:'정규장',after:'애프터마켓',
+    break:'휴장 10분 · ATS 예약주문',closed:closedLabel}[phase];
+  /* 다음 거래 사이클의 시작(ATS 10:00 / 서머 09:00 KST) — 한국시간 표기 */
+  let nx='';
+  try{
+    const kb=new Date(t+9*3600e3);
+    for(let i=0;i<12;i++){
+      const d=new Date(Date.UTC(kb.getUTCFullYear(),kb.getUTCMonth(),kb.getUTCDate()+i));
+      const Y=d.getUTCFullYear(),M=d.getUTCMonth()+1,D=d.getUTCDate();
+      if(!usSessionDayTrading(Y,M,D))continue;
+      const probe=Date.UTC(Y,M-1,D,12,0)-9*3600e3;          // 그 KST 날짜 정오
+      const h=usDstAt(probe)?9:10;
+      const start=Date.UTC(Y,M-1,D,h-9,0);
+      if(start>t){
+        const a=kstDay(t), b=kstDay(start);
+        const when=(a===b)?'오늘':(kstDay(t+86400e3)===b?'내일':`${M}월 ${D}일`);
+        nx=`${when} ${String(h).padStart(2,'0')}:00`;
+        break;
+      }
+    }
+  }catch(e){}
   /* 서머타임 해제일(한국 기준 = 미국 일요일의 다음 날 월요일) — 안내문용 */
-  const dstOff=`${y}년 11월 ${nthSun(10,1)+1}일(월)`;
-  return {phase,label,dst,kst,next:nx,mins,wd,hol,dstOff};   // [v4.49] 마켓 클록 트랙용 ET 분·요일
+  const nthSunY=(m,n)=>{const d=new Date(Date.UTC(y,m,1));const first=1+((7-d.getUTCDay())%7);return first+7*(n-1);};
+  const dstOff=`${y}년 11월 ${nthSunY(10,1)+1}일(월)`;
+  return {phase,label,dst,kst,next:nx,mins,wd,hol,dstOff,sessionIso:isoOf(sessionDate)};
 }
 
 /* ══ [v17.8.22] 해외 주식도 프리마켓 4시간 전에 초기화한다 ═══════════════════════
@@ -23960,11 +24112,16 @@ function usSession(now){
    모든 해외 화면이 usQ[t].prev 로 등락을 계산하므로 이 한 곳만 바꾸면 전부 맞는다. */
 function usResetDueNow(){
   try{
-    const s=usSession();
-    if(s.hol||s.wd<1||s.wd>5)return false;
-    return s.mins>=240-PRE_RESET_LEAD_MIN&&s.mins<240;   // 00:00 ~ 04:00 ET
+    /* [v17.8.59] 23시간 50분 체계에서는
+       새 거래 사이클 직전 '휴장 10분'(19:50~20:00 ET)이 유일한 빈 틈이다.
+       이때 다음 거래일의 변동은 아직 없으므로 전일 종가 = 현재가로 보아 0.00% 로 둔다. */
+    return usSession().phase==='break';
   }catch(e){ return false; }
 }
+/* [v17.8.59] 지금 미국 시장이 실제로 거래 중인 세션인가 (휴장·휴장 10분은 아님) */
+function usLivePhase(ph){ return ph==='ats'||ph==='day'||ph==='pre'||ph==='regular'||ph==='after'; }
+function usLiveNow(now){ try{ return usLivePhase(usSession(now).phase); }catch(e){ return false; } }
+function usExtLabel(ext){ return ({PRE:'프리마켓',AFTER:'애프터마켓',ats:'ATS',day:'데이마켓',pre:'프리마켓',after:'애프터마켓'}[ext])||'확장거래'; }
 function usReflat(t,due){
   const q=usQ[t]; if(!q)return;
   if(q.prevRaw==null&&q.prev!=null&&!q.preflat)q.prevRaw=q.prev;
@@ -23979,7 +24136,7 @@ function usReflatAll(){
   Object.keys(usQ).forEach(t=>usReflat(t,due));
 }
 /* ── 4. 시세 수집 ── */
-var usQ={}, _usLoadBusy=false, _usPollT=null, _usPollSet=[];
+var usQ={}, _usLoadBusy=false, _usPollT=null, _usPollSet=[], _usPollGen=0;
 /* [v4.48] ① 부분 성공 병합: 어떤 원천은 52주·시가총액을 안 준다. 새 응답의 null 이
    이미 알던 값을 지우지 않도록 필드 단위로 합친다.
    ② 실패 카운터: 0건 응답이 이어지면 화면이 '불러오는 중…' 을 다시 그리고, 그 갱신이
@@ -24008,9 +24165,13 @@ function usApplyQuote(reu,q){
     if(nn.price!=null)Q.regClose=nn.price;                   // 응답의 price = 마지막 정규장 종가/현재가
     if(nn.price!=null&&nn.ovPx==null)Q.ovPx=null;            // 응답에 확장거래 값이 아예 없으면 이전 값 폐기
     const ph=usSession().phase;
-    const ext=(Q.ovPx>0)&&(Q.ovOpen!==0)&&(Q.ovSess==='PRE'||Q.ovSess==='AFTER')&&ph!=='regular';
+    /* [v17.8.59] 23시간 50분 체계 — 정규장이 아니면 ATS·데이마켓·프리·애프터 어느 세션이든
+       확장거래 시세(ovPx)를 현재가로 쓴다(실시간 시세 24시간).
+       확장거래가 열려 있지 않으면(ovOpen=0) 마지막 정규장 종가를 그대로 보여 준다. */
+    const extSess=(ph==='ats'||ph==='day'||ph==='pre'||ph==='after');
+    const ext=extSess&&(Q.ovPx>0)&&(Q.ovOpen!==0);
     if(ext){
-      Q.ext=Q.ovSess;
+      Q.ext=(Q.ovSess==='PRE'||Q.ovSess==='AFTER')?Q.ovSess:ph;
       if(Q.regClose==null)Q.regClose=Q.price;
       Q.price=Q.ovPx; Q.prev=Q.regClose; Q.prevRaw=Q.regClose;
     }else{
@@ -24055,7 +24216,7 @@ async function usEnsureQuotes(tickers,withFx,wantCap){
        배치별로 따로 계산돼 오히려 안전하다. 콜드 로딩이 2~4초로 줄어든다. */
   const missed=[];
   const batches=[];
-  for(let i=0;i<need.length;i+=18)batches.push(need.slice(i,i+18));
+  for(let i=0;i<need.length;i+=40)batches.push(need.slice(i,i+40));
   await Promise.all(batches.map(async(batch,bi)=>{
     try{
       /* [v10.5] no-store 를 걷어 브라우저 캐시를 살린다 — 같은 종목을 다시
@@ -24074,7 +24235,7 @@ async function usEnsureQuotes(tickers,withFx,wantCap){
   if(missed.length&&!_usRetry){
     _usRetry=true;
     const rb=[];
-    for(let i=0;i<missed.length;i+=18)rb.push(missed.slice(i,i+18));
+    for(let i=0;i<missed.length;i+=40)rb.push(missed.slice(i,i+40));
     await Promise.all(rb.map(async(batch)=>{
       try{
         const r=await fetch('/api/usquote?codes='+encodeURIComponent(batch.map(t=>usMeta[t].reu).join(',')),{cache:'default'});
@@ -24088,12 +24249,36 @@ async function usEnsureQuotes(tickers,withFx,wantCap){
   return gained;
 }
 var _usRetry=false;
+/* ══ [v17.8.59] 해외 시세 폴링 주기 — 국내와 같은 동적 스케줄 ═══════════════
+   [사용자 제보 2026-12-22] "해외 주식이 국내 주식보다 주가 폴링이 훨씬 느리고
+   안 되는 느낌인데 제대로 고쳐봐"
+   [원인] 국내는 3~5초(장중)인데 해외는 정규장 20초·그 외 세션 60초로 고정돼
+   있었다. 게다가 서버 캐시도 15초 + SWR 8/40초로 길어, 프리·애프터·데이마켓
+   에서는 화면이 1분 넘게 멈춘 것처럼 보였다.
+   [고침] 국내(LiveFeed)와 같은 규칙: 거래 중인 세션이면 speedCfg().q[예산단계]
+   (3초~) 에 사용자 배율을 곱하고, 휴장·휴장 10분에만 1분으로 내린다.
+   폴링은 고정 setInterval 대신 매 틱 끝에 다음 간격을 다시 계산하는
+   setTimeout 재귀라, 세션이 바뀌면(프리→정규→애프터 등) 바로 빨라진다. */
+function usQuoteIv(){
+  try{
+    const ph=usSession().phase;
+    if(!usLivePhase(ph))return 60000;           // 휴장·휴장 10분 — 1분 확인
+    let base=(typeof speedCfg==='function')?speedCfg().q[budgetTier()]:3000;
+    if(!(base>0))base=3000;
+    try{ base=Math.round(base*(typeof pollFactor==='function'?pollFactor():1)); }catch(e){}
+    return Math.max(4000,base);
+  }catch(e){ return 60000; }
+}
 function usPollStart(list){
   _usPollSet=[...new Set(list)];
-  if(_usPollT)clearInterval(_usPollT);
-  const iv=usSession().phase==='regular'?20000:60000;
-  _usPollT=setInterval(()=>{ if(currentView!=='us'&&currentView!=='ustrade'&&!(currentView==='search'&&searchMkt==='us')){clearInterval(_usPollT);_usPollT=null;return;}
-    usEnsureQuotes(_usPollSet.concat(holdings.filter(h=>h.us).map(h=>h.code)),true).then(()=>{
+  const my=++_usPollGen;
+  if(_usPollT){clearTimeout(_usPollT);_usPollT=null;}
+  const loop=async()=>{
+    if(my!==_usPollGen)return;
+    if(currentView!=='us'&&currentView!=='ustrade'&&!(currentView==='search'&&searchMkt==='us')){_usPollT=null;return;}
+    try{
+      await usEnsureQuotes(_usPollSet.concat(holdings.filter(h=>h.us).map(h=>h.code)),true);
+      if(my!==_usPollGen)return;
       if(currentView==='us')renderUsLive();
       if(currentView==='ustrade')renderUsTradeLive();
       /* [v4.85] 검색 화면도 숫자만 갈아 끼운다 — 통째로 다시 그리면 로고가 깜빡인다.
@@ -24103,7 +24288,11 @@ function usPollStart(list){
         if(searchRankTab==='조회수')usPaintRows(box);
         else { box.classList.remove('two-col'); box.innerHTML=rankSection(); bindStockClicks(box); paintRankBox(box); }
       }
-    }); },iv);
+    }catch(e){}
+    if(my!==_usPollGen)return;
+    _usPollT=setTimeout(loop, usQuoteIv());
+  };
+  _usPollT=setTimeout(loop, usQuoteIv());
 }
 
 /* ── 5. 공용 조각 ── */
@@ -24675,14 +24864,16 @@ function usBandMini(){ return ''; }
    국내와 색 규칙을 맞춘다 — 본장이 가장 진하고, 시간외는 옅게, 닫힌 장은 회색. */
 function usBadgeInfo(){
   const s=usSession();
+  /* [v17.8.59] 23시간 50분 체계 — ATS·데이마켓 배지 추가 */
+  if(s.phase==='ats')return ['ATS','usats'];
+  if(s.phase==='day')return ['데이','usday'];
   if(s.phase==='pre')return ['프리','uspre'];
   if(s.phase==='regular')return ['정규','usreg'];
   if(s.phase==='after')return ['애프터','usaft'];
-  /* 주말은 '휴장'. 평일은 프리마켓 전(새벽)이면 '장 전', 애프터 뒤면 '장 종료'로
-     나눠 적는다 — 국내가 '장 전 / 장 종료'를 구분하는 것과 같은 결이다. */
+  if(s.phase==='break')return ['휴장','hol'];
   if(s.hol)return ['휴장','hol'];                 // 미국 공휴일
   if(s.wd===0||s.wd===6)return ['휴장','hol'];
-  return (s.mins<240)?['장 전','prem']:['장 종료','post'];
+  return ['휴장','hol'];
 }
 function usBadgeHtml(){ const b=usBadgeInfo(); return `<span class="px-src ${b[1]}">${b[0]}</span>`; }
 /* ══ [v4.88] 장이 바뀌면 배지도 그 자리에서 바뀌어야 한다 ═══════════════════
@@ -24807,28 +24998,39 @@ function usChipList(){ return US_THEMES.concat(US_ETF_GROUPS); }
 function renderUsHero(){
   const box=$('usHero'); if(!box)return;
   const ses=usSession(), fx=usFx();
-  const T0=240, TW=930;                                   // 04:00 ET 시작 ~ 19:30 ET 끝 · 15시간 30분 폭
-  const seg=[['pre',240,570,'프리'],['regular',570,960,'정규장'],['after',960,1170,'애프터']];
+  /* [v17.8.59] 23시간 50분 거래 사이클(ET 20:00 → 다음날 19:50)을 한 줄 트랙으로 편다.
+     0분 = 20:00 ET(한국 10:00 · 서머 09:00) ATS 시작, 1440분 = 다시 20:00 ET.
+       ATS 0~60 · 데이마켓 60~480 · 프리 480~810 · 정규장 810~1200 · 애프터 1200~1430 · 휴장 10분 1430~1440 */
+  const TW=1440;
+  const seg=[['ats',0,60,'ATS'],['day',60,480,'데이'],['pre',480,810,'프리'],['regular',810,1200,'정규장'],['after',1200,1430,'애프터'],['break',1430,1440,'']];
   const live=ses.phase!=='closed';
-  const pos=Math.max(0,Math.min(100,(ses.mins-T0)/TW*100));
+  const posMin=((ses.mins-1200)%TW+TW)%TW;
+  const pos=Math.max(0,Math.min(100,posMin/TW*100));
+  const pct=(m)=>(m/TW*100);
+  const kstStart={O:null};
+  const atsTxt=ses.kst.ats.split(' ~ ')[0], preTxt=ses.kst.pre, openTxt=ses.kst.open, closeTxt=ses.kst.close, aftTxt=ses.kst.aft;
   const track=`<div class="uz-track ${live?'':'off'}">
     ${seg.map(([k,a,b,l])=>`<span class="uz-seg ${k} ${ses.phase===k?'now':''}"
-        style="left:${(a-T0)/TW*100}%;width:${(b-a)/TW*100}%"><i>${l}</i></span>`).join('')}
+        style="left:${pct(a)}%;width:${pct(b-a)}%"><i>${l}</i></span>`).join('')}
     ${live?`<span class="uz-mark" style="left:${pos}%"><i></i></span>`:''}</div>
     <div class="uz-tick">
-      <span style="left:0%">${ses.kst.pre}</span>
-      <span style="left:${(570-T0)/TW*100}%">${ses.kst.open}</span>
-      <span style="left:${(960-T0)/TW*100}%">${ses.kst.close}</span>
-      <span style="left:100%;transform:translateX(-100%)">${ses.kst.aft}</span></div>`;
+      <span style="left:0%">${atsTxt}</span>
+      <span style="left:${pct(480)}%">${preTxt}</span>
+      <span style="left:${pct(810)}%">${openTxt}</span>
+      <span style="left:${pct(1200)}%">${closeTxt}</span>
+      <span style="left:100%;transform:translateX(-100%)">${aftTxt}</span></div>`;
   const sub=ses.phase==='closed'?`다음 개장 ${ses.next}`
-    :ses.phase==='pre'?`정규장까지 프리마켓 시세로 표시됩니다`
-    :ses.phase==='after'?`애프터마켓 체결가로 표시됩니다`
-    :`실시간 체결 중`;
-  /* [v17.8.54] 해외 시세 헤더의 LIVE 칩 — 실제 폴링 주기(정규장 20초·확장 1분)를
-     그대로 적는다. 값이 안 바뀌는 시간대에도 '지금도 받고 있다'가 보이게. */
-  const usLive=ses.phase!=='closed';
-  const usIvMs=ses.phase==='regular'?20000:60000;
-  const chip=`<span class="lv-chip ondark ${usLive?'on':'wait'}" title="해외 시세 폴링 주기"><span class="lvp"><i></i><b></b></span>${usLive?'LIVE':'대기'} <em>${usLive?tkIvTxt(usIvMs):'휴장'}</em></span>`;
+    :ses.phase==='break'?'휴장 10분 · ATS 예약주문 접수 중'
+    :ses.phase==='ats'?'ATS 체결가로 표시됩니다'
+    :ses.phase==='day'?'데이마켓 체결가로 표시됩니다'
+    :ses.phase==='pre'?'프리마켓 체결가로 표시됩니다'
+    :ses.phase==='after'?'애프터마켓 체결가로 표시됩니다'
+    :'실시간 체결 중';
+  /* [v17.8.59] 해외 시세 LIVE 칩 — 실제 폴링 주기(usQuoteIv)를 그대로 적는다.
+     국내와 같은 동적 스케줄(거래 중 4초~ · 예산 단계별 · 휴장 1분)이다. */
+  const usLive=usLivePhase(ses.phase);
+  const usIvMs=usQuoteIv();
+  const chip=`<span class="lv-chip ondark ${usLive?'on':'wait'}" title="해외 시세 폴링 주기"><span class="lvp"><i></i><b></b></span>${usLive?'LIVE':'대기'} <em>${usLive?tkIvTxt(usIvMs):(ses.phase==='break'?'휴장 10분':'휴장')}</em></span>`;
   box.innerHTML=`<div class="uz-hero-top">
       <div class="uz-hero-t"><span class="uz-dot ${ses.phase}"></span>
         <b>미국 증시 ${ses.label}</b>${chip}<small>${sub}</small></div>
@@ -24838,6 +25040,7 @@ function renderUsHero(){
     <div class="uz-hero-foot" id="usHeroFoot"></div>`;
   renderUsBreadthChip();
 }
+
 /* 시장 폭 — 우리가 이미 받은 시세만으로 계산한다(추가 호출 없음) */
 function usBreadth(){
   let up=0,down=0,flat=0,none=0;
@@ -24977,7 +25180,7 @@ function renderUsRankBody(){
     const kind=usRankTab;
     if(!usRk[kind])usRkRestore(kind);
     const st=usRk[kind];
-    const open=usSession().phase!=='closed';
+    const open=usLiveNow();
     const ttl=open?180e3:6*3600e3;
     if((!st||!st.at||Date.now()-st.at>ttl)&&!usRkBusy[kind]&&usRkFail[kind]===0){
       usRankLoad(kind,()=>{ if(currentView==='us')renderUsRankBody(); });
@@ -25034,7 +25237,7 @@ function renderUsRankBody(){
     if(!usPop)usPopRestore();
     /* [v4.67] 여기서도 콜백 안에서 곧바로 다시 그리면 재귀가 된다 — 타이머로 미룬다 */
     /* [v4.79] 장이 닫혀 있으면 자주 새로 받지 않는다 — 순위가 흔들리는 것을 막는다 */
-    if((_usPopStale||!usPopAt||Date.now()-usPopAt>(usSession().phase==='closed'?30*60e3:180e3))
+    if((_usPopStale||!usPopAt||Date.now()-usPopAt>(usLiveNow()?180e3:30*60e3))
        &&!usPopBusy&&!_usPopQueued){
       _usPopQueued=true;
       setTimeout(()=>{ _usPopQueued=false;
@@ -25183,7 +25386,7 @@ function renderUsRules(){
        ['🧾','수수료 0.25% + SEC Fee',`매수·매도 각 0.25%, 매도 시 미국 증권거래위원회 수수료 ${(US_SEC_FEE*100).toFixed(4)}%가 추가 차감됩니다. 거래세는 없습니다.`],
        ['📅','매도 대금 즉시 사용','매도 대금(달러)은 <b>즉시 재매수</b>에 쓸 수 있고, 모의투자에서는 <b>바로 원화로 환전</b>할 수도 있습니다. (실제 시장은 미국 T+1 결제 후 가능)'],
        ['🔢','소수점 매매','0.01주 단위로 살 수 있어 고가 주식도 소액으로 연습할 수 있습니다. 호가는 $0.01, 상·하한가 제도는 없습니다.'],
-       ['🕒','장 시간 (한국 시각)',`프리마켓 ${ses.kst.pre}~${ses.kst.open} · 정규장 ${ses.kst.open}~${ses.kst.close} · 애프터마켓 ${ses.kst.close}~${ses.kst.aft}<br>데이마켓 ${ses.kst.day} · 소수점 거래 ${ses.kst.frac}<br>유럽(독일·영국) ${ses.kst.eu} (${ses.kst.euDst?'서머타임':'표준시'})<br>${ses.dst?'미국 서머타임은 '+ses.dstOff+'부터 해제되어 모든 시각이 한 시간씩 늦춰집니다. ':''}서머타임은 자동 반영되며, 미국 휴장일은 반영되지 않을 수 있습니다.`],
+       ['🕒','장 시간 (한국 시각)',`하루 <b>23시간 50분</b> 거래 — ATS ${ses.kst.ats} · 데이마켓 ${ses.kst.day} · 프리마켓 ${ses.kst.pre}~${ses.kst.open} · 정규장 ${ses.kst.open}~${ses.kst.close} · 애프터마켓 ${ses.kst.close}~${ses.kst.aft} · 휴장 10분(ATS 예약주문) ${ses.kst.brk}<br>10:00~익일 09:50 주문은 다음날 09:50까지 유지(미체결 일괄 취소) · 실시간 시세 24시간 확인 가능<br>소수점 거래 ${ses.kst.frac} · 유럽(독일·영국) ${ses.kst.eu} (${ses.kst.euDst?'서머타임':'표준시'})<br>${ses.dst?'미국 서머타임 적용 중 — 모든 시각이 1시간씩 당겨집니다. ':'표준시 적용 중 — 서머타임에는 모든 시각이 1시간 당겨집니다. '}휴장일에는 주문이 체결되지 않습니다.`],
        ['📊','환차익 · 환차손','주가가 올라도 환율이 내리면 원화 수익이 줄 수 있습니다. 주문 화면에서 주가손익과 환손익을 나눠 보여 드립니다.'],
        ['🧾','세금 (참고)','연 실현손익 250만원까지 비과세, 초과분 22% 양도소득세 — 내 자산 탭의 세금 도우미가 자동 계산합니다.']
       ].map(([ic,t,d])=>`<div class="uz-g"><span class="uz-gi">${ic}</span>
@@ -28506,7 +28709,7 @@ function _renderUsHeadInner(){
       <div class="us-head-nm"><b>${htmlEsc(m.kr)}<span class="us-ex">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span>${m.etf?'<span class="us-ex">ETF</span>':''}
 </b>
         <span>${usSel} · ${htmlEsc(m.en||'')}</span></div></div>
-    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${q.ext==='PRE'?'pre':'aft'}">${q.ext==='PRE'?'프리마켓':'애프터마켓'} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}${tkCls(_dTk)}">$${USD2(q.price)}</div>
+    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${(q.ext==='AFTER'||q.ext==='after')?'aft':'pre'}">${usExtLabel(q.ext)} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}${tkCls(_dTk)}">$${USD2(q.price)}</div>
       <div class="k num">${USDKR(q.price)}</div>
       <div class="d num ${dirOf(d||0)}${tkCls(_dTk)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div>
       ${q.ext&&q.regClose!=null?`<div class="us-ext-note num">정규장 종가 $${USD2(q.regClose)} 대비</div>`:''}</div></div>
@@ -28522,8 +28725,8 @@ function _renderUsHeadInner(){
     <button class="d-tool" id="usHoldBtn" title="손절가·익절가 설정">🎯<span>손절·익절</span></button>
     <button class="d-tool" id="usMemoBtn" title="이 종목에 메모를 남깁니다">📝<span>메모</span></button>
   </div>
-  <div class="us-sess-line ${ses.phase==='regular'?'on':ses.phase==='closed'?'':'ext'}"><i class="us-sess-dot"></i>
-    ${ses.label}${ses.phase==='closed'?' · 다음 개장 '+ses.next+' (한국시간)':' · 정규장 '+ses.kst.open+'~'+ses.kst.close+' KST'+(ses.dst?' · 서머타임':'')}
+  <div class="us-sess-line ${(ses.phase==='regular'||ses.phase==='ats'||ses.phase==='day')?'on':ses.phase==='closed'?'':'ext'}"><i class="us-sess-dot"></i>
+    ${ses.label}${ses.phase==='closed'?' · 다음 개장 '+ses.next+' (한국시간)':(ses.phase==='break'?' · '+ses.kst.brk+' KST · ATS 예약주문':' · 정규장 '+ses.kst.open+'~'+ses.kst.close+' KST'+(ses.dst?' · 서머타임':''))}
     ${q.at?` · <span class="num">${new Date(q.at).toTimeString().slice(0,5)} 수신</span>`:''}</div>`;
 }
 /* [v4.37] renderUsStats / renderUsSise 는 종목요약·시세 탭으로 대체되어 제거했습니다 */
@@ -28570,6 +28773,199 @@ function usGateOn(){
   try{ if(userPrefs&&userPrefs.realGate===false)return false; }catch(e){}
   try{ return !!settings.realHours; }catch(e){ return false; }
 }
+/* ══ [v17.8.59] 미국 주식 23시간 50분 거래 사이클 — 주문 유효시간·ATS 예약주문 ══
+   미래에셋증권 공지 '미국주식 거래시간이 확대됩니다'(2026.12.04, 12.07 시행) 기준:
+     · 10:00 ~ 익일 09:50 사이에 넣은 주문은 다음날 오전 09:50까지 자동 유지
+       (미체결 시 09:50 일괄 취소). 서머타임이면 경계가 08:50 이다.
+     · 휴장 10분(09:50~10:00)에는 실시간 체결이 멈추지만, ATS 예약주문을 등록하면
+       10:00 정각에 자동으로 주문이 접수된다.
+     · 예약주문 주문유형: ATS(10:00 바로 발주) · 장개시(정규장 23:30 발주) ·
+       장개시 30분 후 · 장마감 30분 전.
+     · ATS·데이마켓의 미체결 주문은 프리마켓·정규장·애프터마켓까지 자동 연결된다.
+   [같은 규칙이 _worker.js(afUs*) 에도 있다 — 한쪽만 고치면 어긋난다] */
+function kstMs(y,m,d,H,M){ return Date.UTC(y,m-1,d,(H||0)-9,(M||0)); }
+function usKstBoundary(y,m,d){
+  const dst=usDstAt(kstMs(y,m,d,12,0));
+  return dst?kstMs(y,m,d,8,50):kstMs(y,m,d,9,50);
+}
+/* 주문을 now 에 넣었을 때 자동 유지가 끝나는 시각(다음 09:50 경계) */
+function usOrderExpireAt(now){
+  const t=(now==null?Date.now():+now);
+  const kb=new Date(t+9*3600e3);
+  const Y0=kb.getUTCFullYear(),M0=kb.getUTCMonth()+1,D0=kb.getUTCDate();
+  for(let i=0;i<15;i++){
+    const d=new Date(Date.UTC(Y0,M0-1,D0+i));
+    const y=d.getUTCFullYear(),m=d.getUTCMonth()+1,dd=d.getUTCDate();
+    const b=usKstBoundary(y,m,dd);
+    if(!(b>t))continue;
+    /* 이 09:50 경계가 끝내는 사이클의 세션 날짜 = 경계 전날(KST) */
+    const pd=new Date(Date.UTC(y,m-1,dd-1));
+    if(!usSessionDayTrading(pd.getUTCFullYear(),pd.getUTCMonth()+1,pd.getUTCDate()))continue;
+    return b;
+  }
+  return t+24*3600e3;
+}
+var US_RESV_WHENS=[['ats','ATS','10:00에 바로 주문 발주'],['open','장개시','정규장(23:30)에 주문 발주'],
+  ['open30','장개시 30분 후','정규장 개장 30분 뒤 주문 발주'],['close30','장마감 30분 전','정규장 마감 30분 전 주문 발주']];
+function usResvWhenLabel(w){ return ({ats:'ATS',open:'장개시',open30:'장개시 30분 후',close30:'장마감 30분 전'}[w])||w||''; }
+function usResvFireAt(y,m,d,when){
+  const dst=usDstAt(kstMs(y,m,d,12,0));
+  if(when==='ats')return kstMs(y,m,d,dst?9:10,0);
+  const open=kstMs(y,m,d,dst?22:23,30);
+  if(when==='open')return open;
+  if(when==='open30')return open+30*60e3;
+  if(when==='close30')return open+6*3600e3;
+  return 0;
+}
+function usNextFireAt(when, from){
+  const t=(from==null?Date.now():+from);
+  const kb=new Date(t+9*3600e3);
+  for(let i=0;i<30;i++){
+    const d=new Date(Date.UTC(kb.getUTCFullYear(),kb.getUTCMonth(),kb.getUTCDate()+i));
+    const Y=d.getUTCFullYear(),M=d.getUTCMonth()+1,D=d.getUTCDate();
+    if(!usSessionDayTrading(Y,M,D))continue;
+    const f=usResvFireAt(Y,M,D,when);
+    if(f>t+1000)return f;
+  }
+  return 0;
+}
+function usWhenTxt(ms){
+  try{
+    const d=new Date(ms+9*3600e3);
+    const a=kstDay(ms),b=kstDay();
+    const hm=`${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
+    if(a===b)return '오늘 '+hm;
+    if(a===kstDay(Date.now()+86400e3))return '내일 '+hm;
+    return `${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 ${hm}`;
+  }catch(e){ return ''; }
+}
+function usReserveList(){ return (Array.isArray(usReserves)?usReserves:[]).filter(r=>r&&r.id&&r.code).sort((a,b)=>(+a.fireAt||0)-(+b.fireAt||0)); }
+/* ══ [v17.8.59] 예약주문 자동 발주 — 10:00 정각(ATS)·정규장 개장 등 지정 시점이 되면
+   미체결 지정가 주문(bookOrders)으로 옮긴다. 이후 체결·연결은 기존 미체결 엔진
+   (usBookTick·서버 1분 크론)이 그대로 맡는다 — 프리·정규·애프터까지 이어진다. */
+function usReserveTick(nowArg){
+  if(!acctOpened()||!currentUser)return false;
+  if(!Array.isArray(usReserves)||!usReserves.length)return false;
+  const now=(nowArg==null?Date.now():+nowArg); let changed=false;
+  for(const r of usReserves.slice()){
+    if(!r||!r.id||!r.code||!(+r.qty>0)||!(+r.price>0)||!(+r.fireAt>0))continue;
+    if(+r.fireAt>now)continue;
+    const code=String(r.code).toUpperCase();
+    const oid='r'+r.id+'#'+r.fireAt;
+    if(!bookOrders.some(o=>o&&o.id===oid)){
+      const exp=usOrderExpireAt(r.fireAt);
+      bookOrders.push({id:oid,code,name:r.name||code,side:r.side==='sell'?'sell':'buy',qty:+r.qty,price:+r.price,us:1,
+        pay:(r.pay==='krw'?'krw':'usd'),acct:r.acct||acctActive,createdAt:+r.fireAt,resv:r.when||'ats',exp});
+      try{ toast('on','예약주문 자동 발주',`${r.name||code} ${r.side==='sell'?'매도':'매수'} ${fmtQty(r.qty)}주 · $${USD2(+r.price)} · ${usResvWhenLabel(r.when)} 시점 자동 발주`); }catch(e){}
+    }
+    if(r.mode==='period'){
+      const nx=usNextFireAt(r.when, now+1000);
+      const us=String(r.until||'');
+      const lim=us.length>=10?kstMs(+us.slice(0,4),+us.slice(5,7),+us.slice(8,10),23,59):0;
+      if(lim&&nx&&nx<=lim)r.fireAt=nx; else usReserves=usReserves.filter(x=>x!==r);
+    }else{
+      usReserves=usReserves.filter(x=>x!==r);
+    }
+    changed=true;
+  }
+  if(changed){ try{ saveState(true); }catch(e){} try{ if(currentView==='ustrade')renderUsOrder(); }catch(e){} }
+  return changed;
+}
+function usResvCancel(id){
+  const n=(usReserves||[]).length;
+  usReserves=usReserves.filter(r=>r&&r.id!==id);
+  if(usReserves.length!==n){ saveState(true); toast('warn','예약주문 취소','등록해 둔 예약주문을 취소했습니다'); try{if(currentView==='ustrade')renderUsOrder();}catch(e){} }
+}
+function usResvHTML(){
+  const list=usReserveList().filter(r=>String(r.code).toUpperCase()===String(usSel).toUpperCase());
+  if(!list.length)return '';
+  return `<div class="pend-box us-resv-box"><div class="pb-t">예약주문 ${list.length}건 <small>지정한 시점에 자동 발주 · 미체결 시 정규장·애프터마켓까지 자동 연결</small></div>`
+    +list.map(r=>`<div class="pb-r"><span class="pb-k ${r.side}">${r.side==='sell'?'매도':'매수'}</span><span class="num">$${USD2(+r.price)} · ${fmtQty(r.qty)}주</span><span class="pb-ex">${usResvWhenLabel(r.when)}${r.mode==='period'?' · 기간':''} · ${usWhenTxt(r.fireAt)}</span><button class="pb-x" data-usrv-cancel="${htmlEsc(r.id)}" aria-label="예약주문 취소">취소</button></div>`).join('')+'</div>';
+}
+function usBreakBannerHtml(){
+  try{
+    const s=usSession();
+    if(s.phase!=='break')return '';
+    return `<div class="us-break"><i>⏸</i><div><b>휴장 10분 · ATS 예약주문 시간</b><span>${s.kst.brk} KST — 실시간 체결은 잠시 멈춥니다. [매수]/[매도] 주문을 누르면 <b>예약주문</b>으로 등록할 수 있고, 10:00 정각에 자동으로 주문이 접수됩니다.</span></div></div>`;
+  }catch(e){ return ''; }
+}
+/* ══ [v17.8.59] 휴장 10분 ATS 예약주문 모달 — 공지 화면 그대로 ═════════════════
+   '예약 매수주문' · [1회 예약주문 | 기간 예약주문] · 주문유형(ATS · 장개시 ·
+   장개시 30분 후 · 장마감 30분 전) · 계좌번호 · 종목번호 · 가격구분(보통지정가) ·
+   주문수량 · 단가 · [취소] / [확인] */
+function openUsReserveModal(side, opt){
+  opt=opt||{};
+  const m=usMeta[usSel]; if(!m){ toast('warn','종목을 찾지 못했습니다','해외 종목 화면에서 다시 시도해 주세요'); return; }
+  const q=usQ[usSel]||{};
+  const px0=+(opt.price!=null?opt.price:(usOrdPx!=null?usOrdPx:(q.price||0)))||0;
+  const qty0=+(opt.qty!=null?opt.qty:(usOrdQty>0?usOrdQty:1))||1;
+  let ov=$('usResvOv');
+  if(!ov){
+    ov=document.createElement('div'); ov.id='usResvOv'; ov.className='overlay us-resv-ov';
+    document.body.appendChild(ov);
+    ov.addEventListener('click',e=>{ if(e.target===ov)ov.hidden=true; });
+  } else { document.body.appendChild(ov); }
+  const acctNo=(acctCur()||{}).no||'';
+  const exNm={O:'나스닥',N:'뉴욕',A:'아멕스'}[m.sfx]||'미국';
+  const until0=kstDay(Date.now()+7*86400e3);
+  const whenRows=US_RESV_WHENS.map(([k,lab,desc])=>`<label class="usr-when"><input type="radio" name="usResvWhen" value="${k}"${k==='ats'?' checked':''}><b>${lab}</b><small>${desc}</small></label>`).join('');
+  ov.innerHTML=`<div class="modal us-resv-modal" role="dialog" aria-modal="true" aria-labelledby="usResvTitle">
+    <div class="us-resv-head"><h3 id="usResvTitle">예약 ${side==='sell'?'매도':'매수'}주문</h3><button type="button" class="us-resv-x" id="usResvX" aria-label="닫기">×</button></div>
+    <div class="us-resv-tabs"><button type="button" data-usresv-mode="once" class="on">1회 예약주문</button><button type="button" data-usresv-mode="period">기간 예약주문</button></div>
+    <div class="us-resv-whys">${whenRows}</div>
+    <div class="us-resv-rows">
+      <div class="us-resv-row"><span>계좌번호</span><b>${htmlEsc(acctNo||'—')}</b></div>
+      <div class="us-resv-row"><span>종목번호</span><b>${exNm} ${htmlEsc(usSel)}<small>${htmlEsc(m.kr||'')} · ${htmlEsc(m.en||'')}</small></b></div>
+      <div class="us-resv-row"><span>가격구분</span><b>보통지정가</b></div>
+      <div class="us-resv-row"><span>주문수량</span><span class="usr-in"><input id="usResvQty" inputmode="decimal" value="${qty0}"><em>주</em></span></div>
+      <div class="us-resv-row"><span>단가</span><span class="usr-in"><input id="usResvPx" inputmode="decimal" value="${px0?px0.toFixed(2):''}"><em>USD</em></span></div>
+      <div class="us-resv-row" id="usResvUntilRow" hidden><span>기간</span><span class="usr-in"><input id="usResvUntil" type="date" value="${until0}"><em>까지 매 거래일</em></span></div>
+    </div>
+    <div class="us-resv-note" id="usResvNote"></div>
+    <div class="us-resv-btns"><button type="button" class="us-resv-cancel" id="usResvCancel">취소</button><button type="button" class="us-resv-ok" id="usResvOk">확인</button></div>
+  </div>`;
+  let mode=opt.mode==='period'?'period':'once';
+  const paint=()=>{
+    const w=ov.querySelector('input[name="usResvWhen"]:checked');
+    const when=w?w.value:'ats';
+    const f=usNextFireAt(when,Date.now());
+    ov.querySelector('#usResvNote').innerHTML=`<b>${usResvWhenLabel(when)}</b> · ${usWhenTxt(f)} 발주 예정 · 미체결 물량은 정규장·애프터마켓까지 자동 연결됩니다.<br>10:00 ~ 익일 09:50 주문은 다음날 오전 09:50(서머타임 08:50)까지 유지, 미체결 시 일괄 취소.`;
+    ov.querySelectorAll('[data-usresv-mode]').forEach(b=>b.classList.toggle('on',b.dataset.usresvMode===mode));
+    const ur=ov.querySelector('#usResvUntilRow'); if(ur)ur.hidden=(mode!=='period');
+  };
+  ov.querySelectorAll('[data-usresv-mode]').forEach(b=>b.onclick=()=>{ mode=b.dataset.usresvMode; paint(); });
+  ov.querySelectorAll('input[name="usResvWhen"]').forEach(r=>r.onchange=paint);
+  ov.querySelector('#usResvX').onclick=()=>{ ov.hidden=true; };
+  ov.querySelector('#usResvCancel').onclick=()=>{ ov.hidden=true; };
+  ov.querySelector('#usResvOk').onclick=()=>{
+    const qty=Math.round((parseFloat(ov.querySelector('#usResvQty').value)||0)*100)/100;
+    const px=Math.round((parseFloat(ov.querySelector('#usResvPx').value)||0)*100)/100;
+    if(!(px>0)||!(qty>=0.01)){ toast('warn','예약주문 입력 확인','수량(0.01주 이상)과 단가를 확인하세요'); return; }
+    const w=ov.querySelector('input[name="usResvWhen"]:checked'); const when=w?w.value:'ats';
+    const until=ov.querySelector('#usResvUntil').value||'';
+    const fireAt=usNextFireAt(when,Date.now());
+    if(!(fireAt>0)){ toast('warn','발주 시각을 계산하지 못했습니다','잠시 후 다시 시도해 주세요'); return; }
+    if(mode==='period'&&(!until||kstMs(+until.slice(0,4),+until.slice(5,7),+until.slice(8,10),23,59)<fireAt)){
+      toast('warn','기간을 확인하세요','첫 발주 시각보다 뒤의 날짜를 골라 주세요'); return; }
+    const mm=usMeta[usSel]||{};
+    const pay=side==='buy'?(usPay==='auto'?usAutoPay(px,qty):usPay):'usd';
+    const r={id:'rs'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),code:usSel,name:mm.kr||usSel,
+      side,qty,price:px,when,mode,pay,acct:acctActive,createdAt:Date.now(),fireAt};
+    if(mode==='period')r.until=until;
+    if(!Array.isArray(usReserves))usReserves=[];
+    usReserves.push(r); saveState(true);
+    ov.hidden=true;
+    toast('on','예약주문 등록',`${mm.kr||usSel} ${side==='buy'?'매수':'매도'} ${fmtQty(qty)}주 · $${USD2(px)} · ${usResvWhenLabel(when)} ${usWhenTxt(fireAt)} 자동 발주`);
+    try{ if(currentView==='ustrade')renderUsOrder(); }catch(e){}
+  };
+  paint();
+  ov.hidden=false;
+}
+/* 휴장 10분 — [매수]/[매도] 클릭 시 안내: "장 운영시간이 아닙니다. 예약 주문으로 등록하시겠습니까?" */
+function usResvAsk(side, opt){
+  return askConfirm('장 운영시간이 아닙니다.','예약 주문으로 등록하시겠습니까?',{okLabel:'네, 등록합니다.',cancelLabel:'아니요'})
+    .then(ok=>{ if(ok)openUsReserveModal(side,opt); return ok; });
+}
 function usRouteOrder(side,o){
   const m=usMeta[usSel]; if(!m)return false;
   const px=Math.round((+o.price||0)*100)/100, qty=Math.round((+o.qty||0)*100)/100;
@@ -28582,7 +28978,12 @@ function usRouteOrder(side,o){
   if(!acctRequire('해외 주문'))return false;
   {const a=ACCT_TYPES[acctType]; if(a&&a.usOk===0){toast('warn','이 계좌로는 해외 주식을 살 수 없습니다',`${a.n}는 해외 주식 직접매매를 지원하지 않습니다.`);return false;}}
   if(!usFx()){toast('warn','주문 불가','환율을 아직 받지 못했습니다. 잠시 후 다시 시도하세요');return false;}
-  try{ if(usGateOn()&&usSession().phase==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+usSession().next+' (한국시간)');return false;} }catch(e){}
+  try{
+    const _ph=usSession().phase;
+    /* [v17.8.59] 휴장 10분(09:50~10:00)에는 실시간 체결을 멈춘다 — 예약주문만 접수 */
+    if(_ph==='break'){toast('warn','휴장 10분 · ATS 예약주문 시간','지금은 실시간 체결이 잠시 멈춥니다. 예약 주문을 등록하면 10:00 정각에 자동으로 발주됩니다.');return false;}
+    if(usGateOn()&&_ph==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+usSession().next+' (한국시간)');return false;}
+  }catch(e){}
   let pay='usd';
   if(side==='buy'){
     pay=usPay==='auto'?usAutoPay(px,qty):usPay;
@@ -28595,17 +28996,23 @@ function usRouteOrder(side,o){
     toast('warn','매도 가능 수량 부족',`매도 가능 ${fmtQty(usSellAvail(usSel))}주`);return false;
   }
   if(bookOrders.length>=tierLimit('book')){ tierBlockLimit('book',bookOrders.length+1,'미체결 주문은'); return false; }
-  bookOrders.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),code:usSel,name:m.kr,side,qty,price:px,us:1,pay,acct:acctActive,createdAt:Date.now()});
+  /* [v17.8.59] 주문 유효시간 — 10:00 ~ 익일 09:50 사이 주문은 다음날 09:50까지 자동 유지 */
+  bookOrders.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),code:usSel,name:m.kr,side,qty,price:px,us:1,pay,acct:acctActive,createdAt:Date.now(),exp:usOrderExpireAt(Date.now())});
   saveState(true);
-  toast('on','미체결 주문 접수',`${m.kr} ${side==='buy'?'매수':'매도'} ${fmtQty(qty)}주 · $${USD2(px)} · 현재가 $${USD2(cur)} → $${USD2(px)}에 닿으면 체결`);
-  try{ $('usPassWrap').hidden=true; $('usPassIn').value=''; }catch(e){}
+  toast('on','미체결 주문 접수',`${m.kr} ${side==='buy'?'매수':'매도'} ${fmtQty(qty)}주 · $${USD2(px)} · 현재가 $${USD2(cur)} → $${USD2(px)}에 닿으면 체결 · 익일 오전 09:50까지 자동 유지`);
   renderUsOrder(); try{renderPortfolioNumbers();}catch(e){}
   return true;
 }
 function usBookTick(o){
+  /* [v17.8.59] 주문 유효시간 — 09:50(서머 08:50)이 지나면 미체결 주문을 일괄 취소.
+     exp 가 없는 예전 주문은 주문 시각으로 유효 경계를 계산한다. */
+  try{ const _exp=(+o.exp)||usOrderExpireAt(+o.createdAt||Date.now());
+    if(Date.now()>=_exp){ bookOrders=bookOrders.filter(x=>x.id!==o.id);
+      toast('warn','미체결 주문 취소',`${o.name||o.code} · 주문 유효시간(오전 09:50)이 지나 일괄 취소했습니다.`); return true; } }catch(e){}
   const cur=+(usQ[o.code]||{}).price; if(!(cur>0))return false;
   const hit=o.side==='buy'?cur<=o.price:cur>=o.price; if(!hit)return false;
-  try{ if(usGateOn()&&usSession().phase==='closed')return false; }catch(e){}
+  /* [v17.8.59] 휴장·휴장 10분에는 체결하지 않는다 — 주문은 그대로 유지되어 다음 세션으로 연결된다 */
+  try{ const ph=usSession().phase; if(ph==='break')return false; if(usGateOn()&&ph==='closed')return false; }catch(e){}
   const keepSel=usSel, keepPay=usPay; let ok=false;
   try{ usSel=o.code; usPay=o.pay||'usd'; ok=usExecuteOrder(o.side,{price:+cur.toFixed(2),qty:o.qty,bookId:o.id}); }
   finally{ usSel=keepSel; usPay=keepPay; }
@@ -28678,12 +29085,12 @@ function usOrderHeadHtml() {
   const rate = diff != null ? diff / prev * 100 : null;
   const cls = diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : '';
   const ses = usSession();
-  const phaseCls = ses.phase === 'regular' ? 'on' : ses.phase === 'closed' ? 'off' : 'pre';
+  const phaseCls = (ses.phase === 'regular' || ses.phase === 'ats' || ses.phase === 'day') ? 'on' : ses.phase === 'closed' ? 'off' : 'pre';
   return `<div class="us-term-head">
     <div class="us-term-id">
       <span class="order-section-kicker">US EQUITY · PAPER TRADING</span>
       <div class="us-term-name"><b>${htmlEsc(m.kr || usSel)}</b><span>${htmlEsc(usSel)} · ${htmlEsc(m.en || 'US')}</span></div>
-      <div class="us-term-session"><i class="us-ses-dot ${phaseCls}"></i>${ses.label}${ses.dst ? '' : ' · 표준시'} · 정규장 ${ses.dst ? '22:30~05:00' : '23:30~06:00'} KST</div>
+      <div class="us-term-session"><i class="us-ses-dot ${phaseCls}"></i>${ses.label}${ses.phase === 'closed' ? ' · 다음 개장 ' + ses.next : (ses.phase === 'break' ? ' · ' + ses.kst.brk + ' KST · ATS 예약주문' : (ses.dst ? ' · 서머타임 · 정규장 22:30~05:00' : ' · 표준시 · 정규장 23:30~06:00') + ' KST')}</div>
     </div>
     <div class="us-term-quote">
       <strong class="num ${cls}">${has ? '$' + USD2(px) : '—'}</strong>
@@ -28711,6 +29118,7 @@ function usTradeFormHtml(q, fx, px, pay, maxQ, held, heldBox) {
       ${ordAcctHTML('usOrdAcctSel')}
       <div class="us-ord-t"><button class="buy ${usSide === 'buy' ? 'on' : ''}" data-usside="buy">매수</button>
         <button class="sell ${usSide === 'sell' ? 'on' : ''}" data-usside="sell">매도</button></div>
+      ${usBreakBannerHtml()}
       ${heldBox}
       <div class="order-form-grid">
         <div class="order-form-main">
@@ -28735,14 +29143,15 @@ function usTradeFormHtml(q, fx, px, pay, maxQ, held, heldBox) {
           <div class="order-summary-line"><span>주문 가능 수량</span><b class="num">${fmtQty(maxQ)}주</b></div>
           <div id="usSum"></div>
           <button class="submit ${usSide}" id="usSubmit">${fx ? (usSide === 'buy' ? '매수 주문' : '매도 주문') : '환율 확인 중 · 눌러서 다시 시도'}</button>
-          <div class="us-pass us-fld" id="usPassWrap" hidden><label><span>계좌 비밀번호</span></label>
-            <div class="us-inrow"><input id="usPassIn" type="password" inputmode="numeric" maxlength="4" placeholder="4자리" style="text-align:center"></div></div>
+          <button type="button" class="us-resv-open" id="usResvOpen">◷ ATS·장개시 예약주문</button>
           <div class="ord-note">※ 지정가는 <b>현재가에 닿아야 체결</b>됩니다 — 닿기 전까지는 미체결로 대기해요.<br>
+          ※ 주문은 <b>익일 오전 09:50</b>까지 자동 유지됩니다(미체결 시 일괄 취소 · 서머타임 08:50).<br>
           ※ 수수료 ${(US_FEE * 100).toFixed(2)}%${usSide === 'sell' ? ' + SEC Fee ' + (US_SEC_FEE * 100).toFixed(4) + '%' : ''} · 거래세 없음 · 소수점(0.01주) 매매<br>
           ※ 모의 체결 · 실제 주문 아님</div>
         </aside>
       </div>
       ${usPendHTML()}
+      ${usResvHTML()}
     </div>
   </div>`;
 }
@@ -28770,20 +29179,53 @@ function usHistoryHtml() {
 function usGuideHtml() {
   const s = usSession();
   const row = (k, v, on) => `<div class="us-guide-r${on ? ' on' : ''}"><span>${k}</span><b>${v}</b></div>`;
+  const dot = (s.phase === 'regular' || s.phase === 'ats' || s.phase === 'day') ? 'on' : (s.phase === 'closed' ? 'off' : 'pre');
+  /* [v17.8.59] 23시간 50분 체계 — 서머타임이면 전부 1시간 당겨진다 */
+  const dst = s.dst;
+  const atsStart = dst ? '09:00' : '10:00';
+  const openT = dst ? '22:30' : '23:30';
+  const open30 = dst ? '23:00' : '00:00';
+  const close30 = dst ? '04:30' : '05:30';
   return `<div class="us-guide">
-    <div class="us-guide-now"><i class="us-ses-dot ${s.phase === 'regular' ? 'on' : s.phase === 'closed' ? 'off' : 'pre'}"></i>
-      지금은 <b>${s.label}</b> · 다음 정규장 <b>${s.next}</b> (한국시간)</div>
+    <div class="us-guide-now"><i class="us-ses-dot ${dot}"></i>
+      지금은 <b>${s.label}</b>${s.phase === 'closed' ? ' · 다음 개장 <b>' + s.next + '</b> (한국시간)' : ' · 하루 23시간 50분 거래' + (s.phase === 'break' ? '' : ' · 휴장 10분 ' + s.kst.brk)}</div>
     <div class="us-guide-grid">
+      ${row('ATS (대체거래소)', s.kst.ats, s.phase === 'ats')}
+      ${row('데이마켓 (정규)', s.kst.day + ' <small>(45분 연장)</small>', s.phase === 'day')}
       ${row('프리마켓', s.kst.pre + ' ~ ' + s.kst.open, s.phase === 'pre')}
       ${row('정규장', s.kst.open + ' ~ ' + s.kst.close, s.phase === 'regular')}
-      ${row('애프터마켓', s.kst.close + ' ~ ' + s.kst.aft, s.phase === 'after')}
-      ${row('데이마켓', s.kst.day, false)}
+      ${row('애프터마켓', s.kst.close + ' ~ ' + s.kst.aft + ' <small>(20분 연장)</small>', s.phase === 'after')}
+      ${row('휴장 10분 · ATS 예약주문', s.kst.brk, s.phase === 'break')}
       ${row('소수점 거래', s.kst.frac, false)}
       ${row('유럽(독일·영국)', s.kst.eu, false)}
     </div>
-    <div class="us-guide-note">${s.dst ? '미국 서머타임 적용 중(3월 둘째 일 ~ 11월 첫 일)' : '미국 표준시 적용 중'} · ${s.dst ? '11월 둘째 일' : '3월 둘째 일'}에 1시간 바뀝니다.<br>
-      모든 시각은 한국시간(KST)이며, 프리·애프터마켓 주문은 지정가만 접수됩니다. 휴장일에는 주문이 체결되지 않습니다.<br>
-      ※ 미국 시간외 거래는 유동성이 낮아 체결가가 크게 벌어질 수 있습니다. 모의투자이므로 실제 손실은 없습니다.</div>
+    <div class="us-guide-cards">
+      <div class="usg-card orange"><b>⏱ 주문 유효시간</b>
+        <p>오전 10:00 ~ 익일 09:50 사이에 언제 주문하든 <b>다음날 오전 09:50까지 주문이 자동유지</b>됩니다. (미체결 시 오전 09:50 일괄 취소)</p>
+        <p>데이마켓 종료 후에도 주문이 자동으로 연결되어 <b>다시 주문할 필요가 없습니다.</b></p></div>
+      <div class="usg-card blue"><b>⏸ 휴장 10분 · 예약주문</b>
+        <p>휴장 시 실시간 체결은 잠시 멈추지만, <b>ATS 예약주문을 등록해 두면 오전 10:00 정각에 자동으로 주문이 접수</b>됩니다.</p>
+        <p>09:50 ~ 10:00 에 [매수]/[매도]를 누르면 예약주문으로 등록할 수 있어요.</p></div>
+    </div>
+    <div class="usg-sec-t">ATS 예약주문 방법</div>
+    <ol class="usg-steps">
+      <li><b>① 애프터마켓 종료 후 10분에 [매수]/[매도] 클릭</b><span>팝업 “장 운영시간이 아닙니다. 예약 주문으로 등록하시겠습니까?” → [아니요] [네, 등록합니다.]</span></li>
+      <li><b>② '네, 등록합니다' 선택</b><span>예약 매수주문 화면으로 이동해요.</span></li>
+      <li><b>③ 종목, 수량 및 단가 입력</b><span>계좌번호 · 종목번호 · 가격구분(보통지정가) · 주문수량 · 단가</span></li>
+      <li><b>④ 원하는 주문유형 선택 후 [확인]</b><span>ATS · 장개시 · 장개시 30분 후 · 장마감 30분 전</span></li>
+    </ol>
+    <div class="usg-sec-t">주문유형별 발주 시점</div>
+    <div class="usg-tbl">
+      <div><span>ATS</span><b>${atsStart}에 바로 주문 발주</b></div>
+      <div><span>장개시</span><b>정규장(${openT})에 주문 발주</b></div>
+      <div><span>장개시 30분 후</span><b>${open30}에 주문 발주</b></div>
+      <div><span>장마감 30분 전</span><b>${close30}에 주문 발주</b></div>
+    </div>
+    <div class="us-guide-note">10시부터 바로 거래하고 싶다면 ATS, 정규장 시초가에 거래하고 싶다면 장개시를 선택하세요! (ATS 선택 시 미체결 물량은 정규장·애프터마켓까지 자동 연결됩니다.)<br>
+      · 뉴욕, 나스닥, 아멕스 등 미국 정규거래소 거래시간 확대 · 장 마감 후 휴장시간 10분 동안 예약주문 접수 가능 · 실시간 시세 24시간 확인 가능<br>
+      · ATS 거래시간에는 현지 ATS인 Blueocean, Moon, Bruce로 주문전송<br>
+      · ${dst ? '미국 서머타임 적용 중(3월 둘째 일 ~ 11월 첫 일) — 모든 시각이 1시간씩 당겨집니다.' : '미국 표준시 적용 중 — 서머타임에는 모든 시각이 1시간 당겨집니다.'}<br>
+      · 모든 시각은 한국시간(KST)이며 휴장일에는 주문이 체결되지 않습니다. 모의투자이므로 실제 손실은 없습니다.</div>
   </div>`;
 }
 function setUsOrderTab(tab) {
@@ -28887,23 +29329,25 @@ function wireUsOrder(){
     const pay=usSide==='buy'?(usPay==='auto'?usAutoPay(px,1):usPay):'usd';
     const base=usSide==='buy'?usMaxQty(px,pay):(held?held.qty:0);
     usOrdQty=Math.max(0,Math.floor(base*p)/100); qIn.value=usOrdQty; updateUsSum();});
+  /* [v17.8.59] ATS·장개시 예약주문 — 휴장 10분이 아니어도 언제든 등록할 수 있다 */
+  if($('usResvOpen'))$('usResvOpen').onclick=()=>openUsReserveModal(usSide);
+  document.querySelectorAll('[data-usrv-cancel]').forEach(b=>b.onclick=()=>{ usResvCancel(b.dataset.usrvCancel); });
   const submit=$('usSubmit');
   if(submit)submit.onclick=()=>{
     if(!usFx()){ toast('warn','환율을 받는 중입니다','잠시 후 다시 눌러 주세요');
       usEnsureQuotes([usSel],true).then(()=>renderUsOrder()); return; }
-    const wrap=$('usPassWrap');
-    if(wrap&&wrap.hidden){wrap.hidden=false;const pi=$('usPassIn');if(pi)pi.focus();return;}
-    /* ══ [v17.2] 여기는 hash(=legacyHash)만 보고 있었다 ═══════════════════════
-       계좌 비밀번호는 개설 때 SHA-256(pwHash)으로 저장된다. 구형 해시로만
-       비교했으니 이 화면의 확인은 구조적으로 통과할 수 없었다.
-       국내 주문과 같은 창구를 쓴다. */
-    const pw=$('usPassIn')?$('usPassIn').value:'';
-    acctPwVerify(pw).then(ok=>{
-      if(!ok){ toast('warn','비밀번호 오류',acctPwUnset()
-        ?'이 계좌에는 비밀번호가 설정돼 있지 않습니다. 내 계좌에서 먼저 정해 주세요.'
-        :'계좌 비밀번호 4자리를 확인하세요'); return; }
-      usRouteOrder(usSide,{price:parseFloat(pxIn.value)||0,qty:Math.round((parseFloat(qIn.value)||0)*100)/100});
-    });
+    const px=parseFloat(pxIn.value)||0, qty=Math.round((parseFloat(qIn.value)||0)*100)/100;
+    /* ══ [v17.8.59] 휴장 10분(09:50~10:00) — [매수]/[매도] 클릭 시 예약주문 안내 ══════
+       "장 운영시간이 아닙니다. 예약 주문으로 등록하시겠습니까?" [아니요] / [네, 등록합니다.]
+       → '네' 를 고르면 예약 매수/매도주문 모달(1회·기간, 주문유형 ATS·장개시·…)로 이동한다. */
+    try{
+      if(usSession().phase==='break'){ usResvAsk(usSide,{price:px,qty:qty}); return; }
+    }catch(e){}
+    /* [v17.8.59] 국내주식과 같은 계좌 비밀번호 입력창(보안 키패드 모달·4자리 점)을 쓴다.
+       설정의 '주문 비밀번호 확인'(settings.orderPass)도 국내와 같은 규칙을 따른다. */
+    const run=()=>{ usRouteOrder(usSide,{price:px,qty:qty}); };
+    if(settings.orderPass)openPw({side:usSide,run});
+    else run();
   };
 }
 function usExecuteOrder(side,o){
@@ -28924,6 +29368,7 @@ function usExecuteOrder(side,o){
   try{ if(usGateOn()){
     const ses=usSession();
     if(ses.phase==='closed'){toast('warn','미국 증시 휴장','다음 개장 '+ses.next+' (한국시간) · 설정에서 장 시간 제한을 끄면 언제든 모의 주문할 수 있어요');return false;}
+    if(ses.phase==='break'){toast('warn','휴장 10분 · ATS 예약주문 시간','지금은 실시간 체결이 잠시 멈춥니다. 예약 주문으로 등록하면 10:00에 자동 발주됩니다');return false;}
   }}catch(e){}
   if(side==='buy'){
     const pay=usPay==='auto'?usAutoPay(px,qty):usPay;
@@ -28969,7 +29414,6 @@ function usExecuteOrder(side,o){
   try{sanitizeAccount(true);}catch(e){}
   saveState(true);
   try{renderPortfolioNumbers();}catch(e){}
-  try{ $('usPassWrap').hidden=true; $('usPassIn').value=''; }catch(e){}   /* [v17.8.27] 다른 화면에서 미체결이 체결될 때는 이 칸이 없다 */
   try{ if($('usOrder'))renderUsOrder(); }catch(e){} renderUsMineSafe();
   return true;
 }
@@ -29040,7 +29484,14 @@ try{
     idxOpen:(k)=>idxOpen(k),
     /* [v17.8.56] 뒤로 가기·해외 장시간 회귀 검증 통로 — 화면 상태를 읽기만 한다 */
     nav:()=>({view:currentView,stack:_navStack.slice(),hist:history.length}),
-    usSessionInfo:()=>{ try{ const s=usSession(); return {phase:s.phase,label:s.label,next:s.next}; }catch(e){ return {err:String(e)}; } },
+    usSessionInfo:(at)=>{ try{ const s=usSession(at!=null?new Date(at):undefined); return {phase:s.phase,label:s.label,next:s.next,dst:s.dst,kst:s.kst,mins:s.mins,wd:s.wd,hol:s.hol}; }catch(e){ return {err:String(e)}; } },
+    /* [v17.8.59] 미국 예약주문·주문 유효시간 검증 통로 (화면 상태를 읽기·실제 경로 호출만) */
+    usResvDiag:(at)=>{ try{ const t=at!=null?new Date(at).getTime():Date.now(); return { now:t, list:usReserveList(), expireAt:usOrderExpireAt(t),
+      next:{ats:usNextFireAt('ats',t),open:usNextFireAt('open',t),open30:usNextFireAt('open30',t),close30:usNextFireAt('close30',t)} }; }catch(e){ return {err:String(e)}; } },
+    usResvOpen:(side)=>openUsReserveModal(side||'buy'),
+    usResvAsk:(side)=>usResvAsk(side||'buy'),
+    usResvTick:(now)=>{ try{ return usReserveTick(now); }catch(e){ return String(e); } },
+    usQuoteIv:()=>{ try{ return usQuoteIv(); }catch(e){ return String(e); } },
     usQTest:(code,o)=>{ try{ const c=String(code);
       usQ[c]=Object.assign(usQ[c]||{},{prev:151.72},o||{});
       return {price:usQ[c].price,prev:usQ[c].prev}; }catch(e){ return {err:String(e)}; } },
@@ -29058,7 +29509,8 @@ try{
     }catch(e){ return {ok:false,reason:String(e)}; } },
     state:()=>({view:currentView,selected,usSel,
       codes:Object.keys(byCode).length,us:Object.keys(usMeta).length,
-      indices:(market.indices||[]).length,watch:watchlist.length,holdings:holdings.length}),
+      indices:(market.indices||[]).length,watch:watchlist.length,holdings:holdings.length,
+      reserves:(typeof usReserves!=='undefined'&&Array.isArray(usReserves))?usReserves.length:0}),
     errs:()=>{ try{ return _errLog.slice(-60); }catch(e){ return []; } },
     /* [v11.1] 등급 화면을 눈으로 확인하기 위한 통로 — 서버 등급을 바꾸지 않는다.
        화면 표시만 바뀌며, 새로고침하면 서버가 준 값으로 돌아온다. */

@@ -10323,3 +10323,95 @@ td.tk-up,td.tk-dn,th.tk-up,th.tk-dn{transform-origin:50% 50%;border-radius:0}
   display:inline-block;width:max-content;max-width:100%;
   padding:0 .18em;margin:0 -.18em;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.59] 미국 주식 23시간 50분 거래 사이클 · ATS 예약주문 · 신규 상장 확대 제한폭
+   ──────────────────────────────────────────────────────────────────────────────
+   · 세션 배지(ATS·데이·휴장 10분)와 마켓 클록 트랙의 새 구간
+   · 휴장 10분 안내 · 예약주문 모달(1회/기간 · 주문유형 4종 · 계좌·종목·가격구분·수량·단가)
+   · 신규 상장일 확대 제한폭 안내(주황/청록 대신 중립 청록) */
+.px-src.usats{background:#e07b1a;color:#fff}
+.px-src.usday{background:#0d9488;color:#fff}
+[data-theme="dark"] .px-src.usats{background:#f59e0b;color:#3b2200}
+[data-theme="dark"] .px-src.usday{background:#14b8a6;color:#003a35}
+.uz-dot.ats{background:#fb923c}
+.uz-dot.day{background:#2dd4bf}
+.uz-dot.break{background:#94a3b8}
+.uz-seg.ats,.uz-seg.day{background:rgba(251,146,60,.16)}
+.uz-seg.break{background:rgba(148,163,184,.28)}
+.uz-seg.now.ats,.uz-seg.now.day{background:rgba(251,146,60,.36)}
+.uz-seg.now.break{background:rgba(148,163,184,.5)}
+.uz-seg.ats i,.uz-seg.day i{color:rgba(255,255,255,.72)}
+
+/* 신규 상장일 확대 제한폭 안내(±30% 대신 60%~400%) */
+.llk.llk-open.exp{border-color:color-mix(in srgb,#0d9488 35%,transparent);background:color-mix(in srgb,#0d9488 8%,transparent)}
+.llk.llk-open.exp b{color:#0b7a70}
+.llk-strip.exp{border-color:color-mix(in srgb,#0d9488 35%,transparent);background:color-mix(in srgb,#0d9488 8%,transparent)}
+.llk-strip.exp b{color:#0b7a70}
+[data-theme="dark"] .llk.llk-open.exp b,[data-theme="dark"] .llk-strip.exp b{color:#5eead4}
+
+/* 휴장 10분(09:50~10:00) 안내 · ATS 예약주문 */
+.us-break{display:flex;gap:10px;align-items:flex-start;margin:10px 0 2px;padding:11px 13px;border-radius:12px;
+  border:1.5px solid #bcd8ff;background:linear-gradient(135deg,#eaf3ff,#f2f8ff);color:#1b4c9c;font-size:12.4px;font-weight:700;line-height:1.5}
+.us-break i{font-style:normal;font-size:18px;line-height:1.1;flex:none}
+.us-break b{display:block;font-size:13px;font-weight:900;margin-bottom:2px}
+.us-break span{display:block;font-weight:600}
+[data-theme="dark"] .us-break{border-color:rgba(96,165,250,.45);background:rgba(30,64,175,.22);color:#cfe0ff}
+
+.us-resv-open{display:block;width:100%;margin-top:8px;padding:11px 12px;border-radius:11px;cursor:pointer;
+  border:1px dashed color-mix(in srgb,#e07b1a 45%,transparent);background:color-mix(in srgb,#e07b1a 8%,transparent);
+  color:#b45309;font-size:12.8px;font-weight:900;letter-spacing:-.2px}
+.us-resv-open:active{transform:scale(.985)}
+[data-theme="dark"] .us-resv-open{color:#fdba74}
+.us-resv-box{margin-top:10px}
+
+.us-resv-ov{z-index:10060;padding:16px}
+.us-resv-modal{width:min(100%,420px);max-height:92vh;overflow:auto;padding:0;border-radius:18px;background:var(--panel,#fff);
+  border:1px solid var(--border,#e4e8ef);box-shadow:0 22px 70px rgba(0,0,0,.3);color:var(--text)}
+.us-resv-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 8px}
+.us-resv-head h3{margin:0;font-size:16.5px;font-weight:900;letter-spacing:-.3px}
+.us-resv-x{border:0;background:transparent;color:var(--sub,#667085);font-size:24px;line-height:1;cursor:pointer;padding:2px 6px}
+.us-resv-tabs{display:grid;grid-template-columns:1fr 1fr;margin:2px 18px 10px;background:var(--card2,#f2f4f8);border-radius:10px;padding:3px}
+.us-resv-tabs button{border:0;background:transparent;padding:9px 4px;border-radius:8px;font-size:12.6px;font-weight:800;color:var(--sub,#667085);cursor:pointer}
+.us-resv-tabs button.on{background:var(--panel,#fff);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.us-resv-whys{display:flex;flex-wrap:wrap;gap:6px;margin:0 18px 10px}
+.usr-when{display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--border,#e4e8ef);border-radius:999px;font-size:12px;font-weight:700;cursor:pointer}
+.usr-when input{margin:0;accent-color:#f97316}
+.usr-when b{font-weight:900}
+.usr-when small{display:none;color:var(--sub-2,#98a2b3);font-weight:600}
+.usr-when:has(input:checked){border-color:#f97316;background:color-mix(in srgb,#f97316 10%,transparent)}
+.us-resv-rows{margin:0 18px;border-top:1px solid var(--border-soft,#eef1f5)}
+.us-resv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--border-soft,#eef1f5);font-size:12.8px}
+.us-resv-row>span:first-child{color:var(--sub,#667085);font-weight:800;flex:none}
+.us-resv-row>b{font-weight:800;text-align:right}
+.us-resv-row>b small{display:block;color:var(--sub-2,#98a2b3);font-weight:600;font-size:11px;margin-top:2px}
+.usr-in{display:flex;align-items:center;gap:6px}
+.usr-in input{width:118px;height:36px;padding:0 9px;border:1px solid var(--border,#e4e8ef);border-radius:8px;background:var(--panel,#fff);color:var(--text);font-size:14px;font-weight:800;text-align:right}
+.usr-in em{font-style:normal;font-size:11.5px;color:var(--sub-2,#98a2b3);font-weight:700}
+.us-resv-note{margin:11px 18px 0;padding:10px 12px;border-radius:10px;background:var(--card2,#f5f7fa);font-size:11.6px;line-height:1.55;color:var(--sub,#667085);font-weight:600}
+.us-resv-note b{color:#b45309}
+.us-resv-btns{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;padding:14px 18px 18px}
+.us-resv-btns button{border:0;border-radius:11px;padding:14px 10px;font-size:14px;font-weight:900;cursor:pointer}
+.us-resv-cancel{background:var(--card2,#eef1f5);color:var(--sub,#475467)}
+.us-resv-ok{background:#f97316;color:#fff;box-shadow:0 6px 18px rgba(249,115,22,.32)}
+.us-resv-btns button:active{transform:scale(.98)}
+
+/* 해외 거래 화면 05 장 시간 탭 — 주문 유효시간·예약주문 안내 카드·단계·표 */
+.us-guide-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px;margin:12px 0 6px}
+.usg-card{border-radius:12px;padding:0;overflow:hidden;border:1px solid var(--border-soft,#e4e8ef)}
+.usg-card b{display:block;padding:9px 12px;font-size:12.4px;font-weight:900;color:#fff}
+.usg-card p{margin:0;padding:8px 12px 0;font-size:11.8px;line-height:1.55;font-weight:600;color:var(--text)}
+.usg-card p:last-child{padding-bottom:11px}
+.usg-card.orange{border-color:rgba(249,115,22,.35);background:color-mix(in srgb,#f97316 6%,transparent)}
+.usg-card.orange b{background:#f97316}
+.usg-card.blue{border-color:rgba(30,64,175,.3);background:color-mix(in srgb,#1e40af 5%,transparent)}
+.usg-card.blue b{background:#1e3a8a}
+.usg-sec-t{margin:16px 0 7px;font-size:12.5px;font-weight:900;letter-spacing:-.2px}
+.usg-steps{margin:0;padding:0 0 0 4px;list-style:none;display:flex;flex-direction:column;gap:7px}
+.usg-steps li{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:11px;background:var(--card2,#f5f7fa);font-size:12px;counter-increment:usg}
+.usg-steps li b{font-weight:900}
+.usg-steps li span{color:var(--sub,#667085);font-weight:600;font-size:11.5px;line-height:1.5}
+.usg-tbl{display:flex;flex-direction:column;border-top:1px solid var(--border-soft,#e4e8ef)}
+.usg-tbl>div{display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--border-soft,#e4e8ef);font-size:12.4px}
+.usg-tbl span{font-weight:900;color:var(--sub,#475467)}
+.usg-tbl b{font-weight:800}
