@@ -15763,7 +15763,7 @@ init_store();
 // data/version-info.js
 var BUNDLED_VERSION = {
   version: "17.8.59",
-  releasedAt: "2026-12-08 17:30",
+  releasedAt: "2026-12-22 02:05",
   notes: [
     "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
     "한 기기의 옛 장부가 다른 기기의 최신 예수금·보유·거래내역을 덮어쓰던 문제",
@@ -19993,7 +19993,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-08 17:30"; BUNDLED_VERSION.notes = ["상승률·하락률 순위가 등락률 순으로 정렬되지 않던 문제 수정", "원인은 숫자가 아닌 등락률 값이 섞여 정렬이 무시되던 것 — 응답·화면 양쪽에서 재정렬", "기기에 저장된 옛 순위를 그대로 보여 주며 가격만 바뀌던 문제 수정 — 새 목록이 오면 화면도 갱신", "거래대금 탭을 거래대금 내림차순으로 표시", "종목 검색 — 키워드가 포함되기만 하면(중간·뒷부분) 전 종목·ETF에서 찾도록 개선", "검색 순위를 완전일치 → 앞부분 → 포함 → 코드 → 초성 순으로 정리", "검색 결과에 일치 부분 강조 표시·입력 디바운스", "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 항목별로 합쳐 예수금·보유·거래내역 유실 방지", "거래·주문·환전·이체·계좌개설 즉시 서버 저장·keepalive 전송·KV 쓰기 절감"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-08 17:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-22 02:05"; BUNDLED_VERSION.notes = ["신규 상장일 확대 가격제한폭(공모가 60~400%) 적용 — +150% 급등 종목의 주문 차단 해소", "상장일 상한가 오인 잠금 수정 — 주문 검증·상하한가 띠·서버 자동체결 공통", "미국주식 하루 23시간 50분 거래 사이클 적용 — ATS·데이마켓·프리·정규·애프터마켓", "미국 장 시간표·마켓 클록·세션 배지·거래 안내를 23시간 50분 체계로 개편", "휴장 10분(09:50~10:00) ATS 예약주문 안내와 예약주문 모달(1회·기간·주문유형 4종)", "미국 주문 유효시간 적용 — 익일 09:50 자동 유지·미체결 일괄 취소(서머타임 08:50)", "미국 미체결 주문의 프리·정규·애프터마켓 자동 연결(휴장 10분 제외, 클라·서버 크론)", "해외주식 계좌 비밀번호 입력창을 국내와 같은 보안 키패드 모달 방식으로 통일", "해외주식 시세 폴링 개선 — 정규장 20초·확장 60초에서 국내와 같은 4초~ 동적 주기로", "해외 시세 서버 캐시를 2/4초로 단축하고 배치를 40종으로 확대 — 갱신 지연 해소", "미국 2027년 휴장일 추가 — 23시간 50분 세션 판정용"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-22 02:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
