@@ -6091,6 +6091,8 @@ var accounts_default = async (req2) => {
          앞의 경우는 복구(ensure)로 되살릴 수 있으므로 화면에서 다르게 안내한다.
          계정이 없을 땐 실패 횟수도 세지 않는다(잠금으로 복구를 막지 않기 위해). */
       if (!acc) return json({ ok: false, err: "nouser", dbLoaded });
+      /* [v17.8.60] 관리자 정지 — 정지된 계정은 로그인·동기화를 받지 않는다 */
+      if (acc.suspended) return json({ ok: false, err: "suspended", reason: acc.suspendReason || "", since: acc.suspendedAt || 0 });
       const v = await verify(acc, pass, legacy);
       if (!v.ok) {
         noteFail(db, id);
@@ -6122,6 +6124,7 @@ var accounts_default = async (req2) => {
        pull 은 인증만 확인하고 아무것도 쓰지 않는다 — 자주 불러도 쓰기 한도를 쓰지 않는다. */
     if (action === "pull") {
       if (!acc) return json({ ok: false, err: "nouser" });
+      if (acc.suspended) return json({ ok: false, err: "suspended", reason: acc.suspendReason || "" });
       const v = await verify(acc, pass, legacy);
       if (!v.ok) return json({ ok: false, err: "invalid" });
       {
@@ -6140,6 +6143,8 @@ var accounts_default = async (req2) => {
         await saveAcc(id);       /* [v9.75] 잠금 카운트는 계정 키에 남는다 */
         return json({ ok: false, err: "invalid" });
       }
+      /* [v17.8.60] 관리자 정지 — 정지된 계정의 동기화는 받지 않는다 */
+      if (acc.suspended) return json({ ok: false, err: "suspended", reason: acc.suspendReason || "" });
       if (v.upgraded || v.rehash) { await setPassword(acc, pass); await saveAcc(id); }   /* [v9.75] */
       /* ══ [v17.8.58] 동기화마다 계정 키를 다시 쓰지 않는다 ═════════════════════════
          [낭비] 예전에는 실패 이력이 없어도 매번 saveAcc(id) 를 불렀다 — sync 한 번에
@@ -6171,9 +6176,18 @@ var accounts_default = async (req2) => {
           }catch(e){ return false; }
         };
         const _curRv = +((_cur || {}).rv) || 0;
+        /* ══ [v17.8.60] 관리자 초기화 세대(resetEpoch) 방어 ═══════════════════════
+           관리자가 회원 데이터를 초기화·수정하면 usr.resetEpoch 를 올려 둔다.
+           옛 localStorage 를 든 기기가 그대로 올려도(Epoch 가 낮음) 여기서 거절하고
+           초기화된 서버 사본을 돌려준다 — 기기는 병합 없이 그것으로 덮어쓴다. */
+        const _curEpoch = +((_cur || {}).resetEpoch) || 0;
+        const _incEpoch = +((_inc || {}).resetEpoch) || 0;
+        if (_cur && _curEpoch > 0 && _incEpoch < _curEpoch) {
+          return json({ ok: true, stored: "reset", guarded: true, rv: _curRv, resetEpoch: _curEpoch, user: _cur, ...tierPayload(acc) });
+        }
         if (_inc && !_has(_inc) && _has(_cur) && !body.wipe) {
           /* 지키고, 화면에 알린다 — 최신 서버 사본을 함께 돌려줘 화면이 되받게 한다 */
-          return json({ ok: true, stored: "kept", guarded: true, rv: _curRv, user: _cur, ...tierPayload(acc) });
+          return json({ ok: true, stored: "kept", guarded: true, rv: _curRv, resetEpoch: _curEpoch, user: _cur, ...tierPayload(acc) });
         }
         /* ══ [v17.8.31 · 치명] 낡은 화면이 최신 서버 내용을 덮지 못하게 한다 ═══════════
            기기는 '내가 마지막으로 맞춘 서버 개정판(baseRv)'을 함께 보낸다. 그 뒤 다른 기기가 이미
@@ -7928,7 +7942,9 @@ function usrSigOf(val) {
   return JSON.stringify(val);
 }
 /* [v17.8.31] 기기 간 동기화 지문 — app.js 의 sigOf 와 키 목록·순서가 같아야 한다 */
-const USR_SYNC_KEYS = ["watchlist","holdings","cash","usdCash","usdSettling","acctType","acctList","acctBooks","acctActive","sendLog","ipoPlans","tradeLog","tradeArchive","watchFolders","stockMemos","bookOrders","priceAlerts","priceTargets","watchSort","idxFilter","prefs","acctPass"];
+/* [v17.8.60] usReserves(미국 예약주문)·resetEpoch(관리자 초기화 세대)를 app.js 의
+   SYNC_SIG_KEYS 와 같은 순서로 맞춘다 — 지문(sig) 비교가 같은 값을 보게 한다. */
+const USR_SYNC_KEYS = ["watchlist","holdings","cash","usdCash","usdSettling","acctType","acctList","acctBooks","acctActive","sendLog","ipoPlans","tradeLog","tradeArchive","watchFolders","stockMemos","bookOrders","usReserves","priceAlerts","priceTargets","watchSort","idxFilter","prefs","acctPass","resetEpoch"];
 function usrSyncSig(d) {
   if (!d || typeof d !== "object") return "";
   const o = {};
@@ -13404,6 +13420,462 @@ var coupon_default = async (req2) => {
     }
     return J({ ok:true, id:ev.id, joined:ev.joined, benefit });
   }
+  /* ══ [v17.8.60] 회원 데이터 관리 — 계좌 데이터 초기화·예수금/보유/주문/보안 ══
+     전부 NXT_ADMIN_TOKEN 뒤에 둔다. 사용자 데이터는 live-accounts:usr:<id>(실제)와
+     app:usr:<id>(거울) 두 자리를 함께 보고 쓰기도 둘 다 맞춘다. 같은 워커 인스턴스의
+     메모리 사본(_usrCache/_usrSig)과 미체결 색인(afIndexSync)도 함께 갱신한다.
+     되돌리기 어려운 작업은 감사 로그(adm:audit 한 키, 최근 60건)에 남긴다. */
+  const MDEF_CASH = 10000000;                 /* 기본 시작 자금 1,000만원 */
+  /* 계정 레코드 읽기·쓰기 — coupon 라우트의 store 는 app 접두사라 계정의 두 자리
+     (live-accounts:acc:<id> · app:acc:<id>)를 직접 맞춘다. accLoad/accSave 는
+     live-accounts 자리를 기본으로 하므로 여기서는 두 자리를 모두 쓰는 도우미를 쓴다. */
+  const madmAccRead = async (id) => {
+    const hit = await accRawRead(KV, id);
+    if (!hit) return null;
+    let a = null; try { a = JSON.parse(hit.raw); } catch (e) { a = null; }
+    if (a) { try { _accCache[String(id).trim().toLowerCase()] = { v: a, at: Date.now() }; } catch (e) {} }
+    return a;
+  };
+  const madmAccWrite = async (id, acc) => {
+    let body2 = ""; try { body2 = JSON.stringify(acc); } catch (e) { return false; }
+    let ok = false;
+    for (const k of ACC_KEYS(id)) { try { await KV.put(k, body2); ok = true; } catch (e) {} }
+    const kk = String(id).trim().toLowerCase();
+    try { _accCache[kk] = { v: acc, at: Date.now() }; _accSig[kk] = body2; } catch (e) {}
+    return ok;
+  };
+  const madmToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const madmAuditPush = async (entry) => {
+    try {
+      let list = [];
+      try { list = (await KV.get("adm:audit", "json")) || []; } catch (e) { list = []; }
+      if (!Array.isArray(list)) list = [];
+      list.unshift(Object.assign({ at: Date.now() }, entry));
+      await KV.put("adm:audit", JSON.stringify(list.slice(0, 60)));
+    } catch (e) {}
+  };
+  const madmUsrRead = async (id) => {
+    const hit = await usrRawRead(KV, id);
+    if (!hit) return { hit: null, u: null };
+    let u = null; try { u = JSON.parse(hit.raw); } catch (e) { u = null; }
+    return { hit, u };
+  };
+  const madmUsrWrite = async (id, u) => {
+    const body2 = JSON.stringify(u);
+    let ok = false;
+    for (const k of USR_KEYS(id)) { try { await KV.put(k, body2); ok = true; } catch (e) {} }
+    try { delete _usrCache[id]; delete _usrSig[id]; } catch (e) {}
+    return ok;
+  };
+  const madmBump = (u) => {
+    /* 초기화 세대(resetEpoch)와 개정판(rv)을 함께 올린다 — 기기들이 옛 사본을 버리고
+       서버의 이 상태를 통째로 받아들이게 하는 기준 */
+    u.resetEpoch = Math.max(Date.now(), (+(u.resetEpoch) || 0) + 1);
+    u.rv = (+(u.rv) || 0) + 1;
+    u.savedAt = Date.now();
+  };
+  const madmMirror = (u) => {
+    /* 활성 계좌 장부를 화면이 읽는 최상위 값으로 맞춘다(앱의 applyUser 와 같은 규칙) */
+    try {
+      const bk = u.acctBooks && u.acctActive ? u.acctBooks[u.acctActive] : null;
+      if (!bk) return;
+      u.cash = Math.floor(+bk.cash || 0); u.usdCash = +bk.usdCash || 0;
+      u.usdSettling = Array.isArray(bk.usdSettling) ? bk.usdSettling : [];
+      u.holdings = Array.isArray(bk.holdings) ? bk.holdings : [];
+      u.tradeLog = Array.isArray(bk.tradeLog) ? bk.tradeLog : [];
+      u.tradeArchive = (bk.tradeArchive && typeof bk.tradeArchive === "object") ? bk.tradeArchive : {};
+      u.ipoPlans = Array.isArray(bk.ipoPlans) ? bk.ipoPlans : [];
+    } catch (e) {}
+  };
+  const MADM_SCOPES = {
+    all: "전체 초기화(예수금 기본값·보유·미체결·거래내역·관심·기록)",
+    holdings: "보유종목 전체", holdings_kr: "국내 보유종목", holdings_us: "해외 보유종목",
+    orders: "미체결 주문 전체", orders_kr: "국내 미체결 주문", orders_us: "해외 미체결·예약주문",
+    trades: "거래·체결 내역(실현손익·통계 포함)",
+    watch: "관심종목·폴더·가격알림·목표가",
+    history: "최근 조회·검색 기록",
+    cash: "예수금 KRW·USD 기본값", cash_krw: "원화 예수금 기본값(1,000만원)", cash_usd: "달러 예수금 0",
+    fx: "외화(환전) 잔고·달러 예수금",
+    transfers: "이체 내역", memos: "종목 메모", ipo: "공모주 관심"
+  };
+  /* 선택한 항목만 되돌린다 — 건드리지 않은 것은 그대로 둔다(단위 검증으로 확인) */
+  const madmApplyScopes = (u, scopes) => {
+    const S = new Set((Array.isArray(scopes) ? scopes : [scopes]).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean));
+    const applied = [];
+    if (!S.size) return applied;
+    const has = (k) => S.has(k) || S.has("all");
+    const books = (u.acctBooks && typeof u.acctBooks === "object") ? u.acctBooks : {};
+    const bks = Object.keys(books).filter((k) => books[k] && typeof books[k] === "object");
+    const today = madmToday();
+    const doBooks = (fn) => { bks.forEach((k) => { try { fn(books[k], k); } catch (e) {} }); };
+    if (S.has("all")) {
+      doBooks((bk) => {
+        bk.cash = MDEF_CASH; bk.usdCash = 0; bk.usdSettling = []; bk.holdings = [];
+        bk.tradeLog = []; bk.tradeArchive = {}; bk.ipoPlans = []; bk.fx = {}; bk.intDay = today;
+      });
+      u.cash = MDEF_CASH; u.usdCash = 0; u.usdSettling = []; u.holdings = [];
+      u.tradeLog = []; u.tradeArchive = {}; u.ipoPlans = [];
+      u.sendLog = []; u.bookOrders = []; u.usReserves = [];
+      u.watchlist = []; u.watchFolders = [];
+      u.stockMemos = {}; u.priceAlerts = {}; u.priceTargets = {};
+      u.srchHist = []; u.viewHist = []; u.srvFills = []; u.srvNotes = [];
+      applied.push("all");
+      return applied;
+    }
+    if (S.has("holdings")) { doBooks((bk) => { bk.holdings = []; }); applied.push("holdings"); }
+    else {
+      if (S.has("holdings_kr")) { doBooks((bk) => { if (Array.isArray(bk.holdings)) bk.holdings = bk.holdings.filter((h) => !!(h && h.us)); }); applied.push("holdings_kr"); }
+      if (S.has("holdings_us")) { doBooks((bk) => { if (Array.isArray(bk.holdings)) bk.holdings = bk.holdings.filter((h) => !(h && h.us)); }); applied.push("holdings_us"); }
+    }
+    if (S.has("orders")) { u.bookOrders = []; u.usReserves = []; applied.push("orders"); }
+    else {
+      if (S.has("orders_kr")) { u.bookOrders = (Array.isArray(u.bookOrders) ? u.bookOrders : []).filter((o) => !!(o && o.us)); applied.push("orders_kr"); }
+      if (S.has("orders_us")) {
+        u.bookOrders = (Array.isArray(u.bookOrders) ? u.bookOrders : []).filter((o) => !(o && o.us));
+        u.usReserves = []; applied.push("orders_us");
+      }
+    }
+    if (S.has("trades")) {
+      doBooks((bk) => { bk.tradeLog = []; bk.tradeArchive = {}; });
+      u.tradeLog = []; u.tradeArchive = {}; u.srvFills = []; u.srvNotes = [];
+      applied.push("trades");
+    }
+    if (S.has("watch")) { u.watchlist = []; u.watchFolders = []; u.priceAlerts = {}; u.priceTargets = {}; applied.push("watch"); }
+    if (S.has("history")) { u.srchHist = []; u.viewHist = []; applied.push("history"); }
+    if (S.has("cash")) {
+      doBooks((bk) => { bk.cash = MDEF_CASH; bk.usdCash = 0; });
+      u.cash = MDEF_CASH; u.usdCash = 0; applied.push("cash");
+    } else {
+      if (S.has("cash_krw")) { doBooks((bk) => { bk.cash = MDEF_CASH; }); applied.push("cash_krw"); }
+      if (S.has("cash_usd")) { doBooks((bk) => { bk.usdCash = 0; bk.usdSettling = []; }); applied.push("cash_usd"); }
+    }
+    if (S.has("fx")) { doBooks((bk) => { bk.fx = {}; bk.usdCash = 0; bk.usdSettling = []; }); u.usdCash = 0; applied.push("fx"); }
+    if (S.has("transfers")) { u.sendLog = []; applied.push("transfers"); }
+    if (S.has("memos")) { u.stockMemos = {}; applied.push("memos"); }
+    if (S.has("ipo")) { doBooks((bk) => { bk.ipoPlans = []; }); u.ipoPlans = []; applied.push("ipo"); }
+    return applied;
+  };
+  const madmSummary = (u) => {
+    try {
+      const books = (u && u.acctBooks) || {};
+      const acctList = Array.isArray(u.acctList) ? u.acctList : [];
+      let hold = 0, trades = 0;
+      acctList.forEach((a) => { const bk = books[a.id] || {}; hold += (bk.holdings || []).length; trades += (bk.tradeLog || []).length; });
+      const ord = (Array.isArray(u.bookOrders) ? u.bookOrders.length : 0) + (Array.isArray(u.usReserves) ? u.usReserves.length : 0);
+      return { cash: Math.floor(+u.cash || 0), usdCash: +u.usdCash || 0, holdings: hold, trades: trades, orders: ord,
+        watch: Array.isArray(u.watchlist) ? u.watchlist.length : 0 };
+    } catch (e) { return {}; }
+  };
+  if (act === "mdata") {   /* 회원 데이터 상세 — 회원 데이터 관리 화면의 한 벌 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    if (!id) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const r0 = await madmUsrRead(id); const u = r0.u;
+    let audit = [];
+    try { const all = (await KV.get("adm:audit", "json")) || []; audit = (Array.isArray(all) ? all : []).filter((x) => x && x.id === id).slice(0, 12); } catch (e) {}
+    const lock = { tries: Array.isArray(acc._tries) ? acc._tries.length : 0, stries: Array.isArray(acc._stries) ? acc._stries.length : 0 };
+    const base = { ok: true, id: id, name: acc.name || "", email: acc.email || "", tier: acc.tier || "free", until: acc.tierUntil || null,
+      createdAt: acc.createdAt || acc.created || null, lastLogin: acc.lastLogin || null,
+      suspended: { on: !!acc.suspended, reason: acc.suspendReason || "", at: acc.suspendedAt || 0 },
+      lock: lock, hasData: !!u, audit: audit, scopes: MADM_SCOPES, defaults: { cash: MDEF_CASH } };
+    if (!u) return J(Object.assign(base, { accts: [], holdings: [], orders: [] }));
+    const books = (u.acctBooks && typeof u.acctBooks === "object") ? u.acctBooks : {};
+    const acctList = Array.isArray(u.acctList) ? u.acctList : [];
+    const accts = acctList.map((a) => {
+      const bk = books[a.id] || {};
+      return { id: a.id, type: a.type || null, no: a.no || null, name: a.name || null, active: a.id === u.acctActive,
+        pwSet: !!a.pw, cashSet: a.cashSet ? 1 : 0, cash: Math.floor(+bk.cash || 0), usdCash: +bk.usdCash || 0,
+        holdings: (bk.holdings || []).length, trades: (bk.tradeLog || []).length,
+        orders: (Array.isArray(u.bookOrders) ? u.bookOrders : []).filter((o) => o && o.acct === a.id).length,
+        fx: Object.keys(bk.fx || {}).filter((c) => +bk.fx[c] > 0).length };
+    });
+    const holdings = [];
+    acctList.forEach((a) => {
+      ((books[a.id] || {}).holdings || []).forEach((h) => {
+        if (!h || !h.code) return;
+        holdings.push({ acct: a.id, code: h.code, name: h.name || "", qty: +h.qty || 0, avg: +h.avg || 0, us: !!h.us });
+      });
+    });
+    const orders = [];
+    (Array.isArray(u.bookOrders) ? u.bookOrders : []).forEach((o) => {
+      if (!o || !o.id) return;
+      orders.push({ id: o.id, kind: "order", code: o.code || "", name: o.name || "", side: o.side || "buy", qty: +o.qty || 0,
+        price: +o.price || 0, us: !!o.us, acct: o.acct || "", createdAt: o.createdAt || 0 });
+    });
+    (Array.isArray(u.usReserves) ? u.usReserves : []).forEach((r) => {
+      if (!r || !r.id) return;
+      orders.push({ id: r.id, kind: "reserve", code: r.code || "", name: r.name || "", side: r.side || "buy", qty: +r.qty || 0,
+        price: +r.price || 0, us: true, acct: r.acct || u.acctActive || "", createdAt: r.createdAt || 0, fireAt: r.fireAt || 0, when: r.when || "" });
+    });
+    let trades = 0; acctList.forEach((a) => { trades += (((books[a.id] || {}).tradeLog) || []).length; });
+    return J(Object.assign(base, {
+      rv: +u.rv || 0, resetEpoch: +u.resetEpoch || 0, savedAt: u.savedAt || null,
+      cash: Math.floor(+u.cash || 0), usdCash: +u.usdCash || 0,
+      acctActive: u.acctActive || null, acctPassSet: !!u.acctPass,
+      accts: accts, holdings: holdings, orders: orders,
+      watchlist: (u.watchlist || []).length, watchFolders: (u.watchFolders || []).length, tradeLog: trades,
+      sendLog: (u.sendLog || []).length, memos: Object.keys(u.stockMemos || {}).length,
+      alerts: Object.keys(u.priceAlerts || {}).length, targets: Object.keys(u.priceTargets || {}).length,
+      hist: (u.srchHist || []).length + (u.viewHist || []).length
+    }));
+  }
+  if (act === "mreset") {   /* 선택 초기화 — scopes 배열(또는 scope 하나) */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    const scopes = Array.isArray(body.scopes) ? body.scopes : [body.scope];
+    if (!id) return J({ ok: false, err: "form" });
+    const valid = scopes.map((s) => String(s || "").trim().toLowerCase()).filter((s) => s && MADM_SCOPES[s]);
+    if (!valid.length) return J({ ok: false, err: "scope", msg: "초기화할 항목을 하나 이상 골라 주세요" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const r0 = await madmUsrRead(id); const u = r0.u;
+    if (!u) return J({ ok: false, err: "nodata", msg: "이 회원의 클라우드 데이터가 없습니다" });
+    const prev = JSON.parse(JSON.stringify(u));
+    const applied = madmApplyScopes(u, valid);
+    madmMirror(u); madmBump(u);
+    const okW = await madmUsrWrite(id, u);
+    if (!okW) return J({ ok: false, err: "savefail", msg: "저장에 실패했습니다" });
+    try { await afIndexSync(id, u, prev); } catch (e) {}
+    const memo = String(body.memo || "").slice(0, 120);
+    await madmAuditPush({ act: "mreset", id: id, name: acc.name || "", scopes: applied, memo: memo, resetEpoch: u.resetEpoch });
+    return J({ ok: true, id: id, applied: applied, resetEpoch: u.resetEpoch, rv: u.rv, summary: madmSummary(u) });
+  }
+  if (act === "mholding") {  /* 보유 종목 수량·평단 수정 / 개별 삭제 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    const acctId = String(body.acctId || "").trim();
+    const code = String(body.code || "").trim();
+    const isUs = !!body.us;
+    const op = String(body.op || "set").toLowerCase();
+    if (!id || !acctId || !code) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const r0 = await madmUsrRead(id); const u = r0.u;
+    if (!u || !u.acctBooks || !u.acctBooks[acctId]) return J({ ok: false, err: "noacct", msg: "해당 계좌를 찾을 수 없습니다" });
+    const bk = u.acctBooks[acctId];
+    if (!Array.isArray(bk.holdings)) bk.holdings = [];
+    const at = bk.holdings.findIndex((h) => h && String(h.code) === code && !!h.us === isUs);
+    if (at < 0) return J({ ok: false, err: "nohold", msg: "해당 보유 종목이 없습니다" });
+    const prev = JSON.parse(JSON.stringify(u));
+    let before = null, after = null;
+    if (op === "del") {
+      before = { qty: +bk.holdings[at].qty || 0, avg: +bk.holdings[at].avg || 0 };
+      bk.holdings.splice(at, 1);
+    } else {
+      const qty = isUs ? Math.round((+body.qty || 0) * 10000) / 10000 : Math.floor(+body.qty || 0);
+      const avg = Math.round((+body.avg || 0) * 10000) / 10000;
+      if (!(qty > 0)) return J({ ok: false, err: "form", msg: "수량은 0보다 커야 합니다(삭제는 삭제 버튼으로)" });
+      if (!(avg >= 0)) return J({ ok: false, err: "form", msg: "평단은 0 이상이어야 합니다" });
+      const h = bk.holdings[at];
+      before = { qty: +h.qty || 0, avg: +h.avg || 0 };
+      h.qty = qty; h.avg = avg;
+      after = { qty: h.qty, avg: h.avg };
+    }
+    madmMirror(u); madmBump(u);
+    const okW = await madmUsrWrite(id, u);
+    if (!okW) return J({ ok: false, err: "savefail" });
+    try { await afIndexSync(id, u, prev); } catch (e) {}
+    await madmAuditPush({ act: "mholding", id: id, name: acc.name || "", acctId: acctId, code: code, us: isUs ? 1 : 0,
+      op: op, before: before, after: after, memo: String(body.memo || "").slice(0, 120) });
+    return J({ ok: true, id: id, acctId: acctId, code: code, op: op, before: before, after: after, resetEpoch: u.resetEpoch, summary: madmSummary(u) });
+  }
+  if (act === "morder") {  /* 미체결 주문·예약주문 취소 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    const op = String(body.op || "cancel").toLowerCase();
+    const rid = String(body.oid || "").trim();
+    const mkt = String(body.market || "").toLowerCase();   /* kr | us | '' */
+    if (!id) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const r0 = await madmUsrRead(id); const u = r0.u;
+    if (!u) return J({ ok: false, err: "nodata", msg: "이 회원의 클라우드 데이터가 없습니다" });
+    const prev = JSON.parse(JSON.stringify(u));
+    const before = { orders: (u.bookOrders || []).length, reserves: (u.usReserves || []).length };
+    const removed = [];
+    const addNote = (o, why) => {
+      u.srvNotes = (Array.isArray(u.srvNotes) ? u.srvNotes : []);
+      u.srvNotes.push({ kind: "cancel", code: o.code || "", name: o.name || "", side: o.side || "buy", qty: +o.qty || 0,
+        price: +o.price || 0, us: o.us ? 1 : 0, oid: o.id, why: why, at: Date.now() });
+      u.srvNotes = u.srvNotes.slice(-20);
+    };
+    if (op === "cancelall") {
+      const keepO = [], keepR = [];
+      (Array.isArray(u.bookOrders) ? u.bookOrders : []).forEach((o) => {
+        if (!o) return;
+        const hit = !mkt || (mkt === "us" ? !!o.us : !o.us);
+        if (hit) { removed.push({ id: o.id, code: o.code, side: o.side, qty: o.qty, price: o.price, us: !!o.us }); addNote(o, "관리자 일괄 취소"); }
+        else keepO.push(o);
+      });
+      (Array.isArray(u.usReserves) ? u.usReserves : []).forEach((r) => {
+        if (!r) return;
+        const hit = !mkt || mkt === "us";
+        if (hit) { removed.push({ id: r.id, code: r.code, side: r.side, qty: r.qty, price: r.price, us: true, reserve: 1 }); addNote(r, "관리자 일괄 취소(예약)"); }
+        else keepR.push(r);
+      });
+      u.bookOrders = keepO; u.usReserves = keepR;
+    } else {
+      if (!rid) return J({ ok: false, err: "form", msg: "취소할 주문을 골라 주세요" });
+      const bo = Array.isArray(u.bookOrders) ? u.bookOrders : [];
+      const bi = bo.findIndex((o) => o && String(o.id) === rid);
+      if (bi >= 0) { const o = bo[bi]; removed.push({ id: o.id, code: o.code, side: o.side, qty: o.qty, price: o.price, us: !!o.us }); addNote(o, "관리자 취소"); bo.splice(bi, 1); u.bookOrders = bo; }
+      const rs = Array.isArray(u.usReserves) ? u.usReserves : [];
+      const ri = rs.findIndex((r) => r && String(r.id) === rid);
+      if (ri >= 0) { const r = rs[ri]; removed.push({ id: r.id, code: r.code, side: r.side, qty: r.qty, price: r.price, us: true, reserve: 1 }); addNote(r, "관리자 취소(예약)"); rs.splice(ri, 1); u.usReserves = rs; }
+      if (!removed.length) return J({ ok: false, err: "noorder", msg: "해당 미체결 주문이 없습니다(이미 체결·취소됐을 수 있습니다)" });
+    }
+    if (!removed.length) return J({ ok: false, err: "noorder", msg: "취소할 미체결 주문이 없습니다" });
+    madmMirror(u); madmBump(u);
+    const okW = await madmUsrWrite(id, u);
+    if (!okW) return J({ ok: false, err: "savefail" });
+    try { await afIndexSync(id, u, prev); } catch (e) {}
+    await madmAuditPush({ act: "morder", id: id, name: acc.name || "", op: op, market: mkt || "all", removed: removed.length, before: before,
+      memo: String(body.memo || "").slice(0, 120) });
+    return J({ ok: true, id: id, removed: removed, before: before, summary: madmSummary(u), resetEpoch: u.resetEpoch });
+  }
+  if (act === "macct") {   /* 계좌 보안·상태 — PIN 초기화 · 로그인 잠금 해제 · 정지/해제 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    const op = String(body.op || "").toLowerCase();
+    if (!id || !op) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const memo = String(body.memo || "").slice(0, 160);
+    if (op === "unlock") {
+      const n0 = (Array.isArray(acc._tries) ? acc._tries.length : 0) + (Array.isArray(acc._stries) ? acc._stries.length : 0);
+      try { delete acc._tries; delete acc._stries; } catch (e) {}
+      await madmAccWrite(id, acc);
+      await madmAuditPush({ act: "macct", id: id, name: acc.name || "", op: op, before: n0, memo: memo });
+      return J({ ok: true, id: id, op: op, cleared: n0 });
+    }
+    if (op === "suspend" || op === "unsuspend") {
+      if (op === "suspend") {
+        if (!memo) return J({ ok: false, err: "form", msg: "정지 사유를 적어 주세요" });
+        acc.suspended = 1; acc.suspendReason = memo; acc.suspendedAt = Date.now();
+      } else {
+        delete acc.suspended; delete acc.suspendReason; delete acc.suspendedAt;
+      }
+      await madmAccWrite(id, acc);
+      await madmAuditPush({ act: "macct", id: id, name: acc.name || "", op: op, memo: memo });
+      return J({ ok: true, id: id, op: op, suspended: !!acc.suspended });
+    }
+    if (op === "resetpin") {
+      const r0 = await madmUsrRead(id); const u = r0.u;
+      if (!u) return J({ ok: false, err: "nodata", msg: "이 회원의 클라우드 데이터가 없습니다" });
+      /* '0000' 해시 = '비밀번호를 정한 적 없음' 상태 — 사용자는 로그인 비밀번호로 새 4자리를 정할 수 있다 */
+      const h0 = "s" + (await sha256("livejt|0000"));
+      const prev = JSON.parse(JSON.stringify(u));
+      (Array.isArray(u.acctList) ? u.acctList : []).forEach((a) => { if (a) a.pw = h0; });
+      u.acctPass = h0;
+      madmBump(u);
+      const okW = await madmUsrWrite(id, u);
+      if (!okW) return J({ ok: false, err: "savefail" });
+      acc.acctPass = h0;
+      await madmAccWrite(id, acc);
+      try { await afIndexSync(id, u, prev); } catch (e) {}
+      await madmAuditPush({ act: "macct", id: id, name: acc.name || "", op: op, memo: memo });
+      return J({ ok: true, id: id, op: op, reset: 1, resetEpoch: u.resetEpoch });
+    }
+    return J({ ok: false, err: "op" });
+  }
+  if (act === "mnick") {   /* 닉네임(계정 이름) 변경 — 중복 체크 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    const nick = String(body.nick || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 20);
+    if (!id || !nick) return J({ ok: false, err: "form", msg: "새 닉네임을 적어 주세요(1~20자)" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const old = String(acc.name || "");
+    const low = nick.toLowerCase();
+    if (old === nick) return J({ ok: false, err: "same", msg: "지금 닉네임과 같습니다" });
+    if (low === id) return J({ ok: false, err: "dup", msg: "아이디와 같은 닉네임은 쓸 수 없습니다" });
+    let owner = null; try { owner = await KV.get("adm:nick:" + low); } catch (e) { owner = null; }
+    if (owner && String(owner) !== id) return J({ ok: false, err: "dup", msg: "이미 다른 회원이 쓰는 닉네임입니다" });
+    if (old) { try { if ((await KV.get("adm:nick:" + old.toLowerCase())) === id) await KV.delete("adm:nick:" + old.toLowerCase()); } catch (e) {} }
+    acc.name = nick;
+    await madmAccWrite(id, acc);
+    try { await KV.put("adm:nick:" + low, id); } catch (e) {}
+    await madmAuditPush({ act: "mnick", id: id, name: nick, before: old, after: nick });
+    return J({ ok: true, id: id, before: old, after: nick });
+  }
+  if (act === "mexport") {  /* 회원 데이터 JSON 내보내기(백업) */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    if (!id) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    const r0 = await madmUsrRead(id); const u = r0.u;
+    if (!u) return J({ ok: false, err: "nodata", msg: "내보낼 클라우드 데이터가 없습니다" });
+    const account = { name: acc.name || "", email: acc.email || "", tier: acc.tier || "free", tierUntil: acc.tierUntil || null,
+      acctPass: acc.acctPass || "", suspended: !!acc.suspended, suspendReason: acc.suspendReason || "" };
+    await madmAuditPush({ act: "mexport", id: id, name: acc.name || "" });
+    return J({ ok: true, id: id, backup: { v: 1, app: "live-stock", kind: "member-backup", exportedAt: Date.now(), id: id, account: account, user: u } });
+  }
+  if (act === "mimport") {  /* 회원 데이터 JSON 가져오기 — 검증 후 덮어쓰기 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    const id = String(body.id || "").trim().toLowerCase();
+    if (!id) return J({ ok: false, err: "form" });
+    const acc = await madmAccRead(id);
+    if (!acc) return J({ ok: false, err: "notfound", msg: "없는 아이디입니다" });
+    let data = body.data != null ? body.data : body.backup;
+    if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { return J({ ok: false, err: "json", msg: "JSON 형식이 아닙니다" }); } }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return J({ ok: false, err: "form", msg: "백업 객체가 아닙니다" });
+    const inc = (data.user && typeof data.user === "object" && !Array.isArray(data.user)) ? data.user : data;
+    const hasAny = ["acctList", "acctBooks", "holdings", "cash", "watchlist", "tradeLog", "watchFolders"].some((k) => inc[k] !== undefined);
+    if (!hasAny) return J({ ok: false, err: "form", msg: "이 JSON 에는 회원 데이터(계좌·보유·예수금 등)가 없습니다" });
+    let raw = ""; try { raw = JSON.stringify(inc); } catch (e) { return J({ ok: false, err: "form", msg: "직렬화할 수 없는 데이터입니다" }); }
+    if (raw.length > 900000) return J({ ok: false, err: "big", msg: "데이터가 너무 큽니다(900KB 이하만 복원할 수 있습니다)" });
+    const r0 = await madmUsrRead(id); const cur = r0.u;
+    const prev = cur ? JSON.parse(JSON.stringify(cur)) : null;
+    const next = Object.assign({}, inc);
+    /* 서버가 관리하는 값은 가져온 파일 것으로 덮지 않는다 */
+    delete next.rv; delete next.resetEpoch; delete next.savedAt;
+    if (prev) { next.resetEpoch = +prev.resetEpoch || 0; next.rv = +prev.rv || 0; }
+    if (!Array.isArray(next.acctList)) next.acctList = [];
+    if (!next.acctBooks || typeof next.acctBooks !== "object") next.acctBooks = {};
+    next.savedAt = Date.now();
+    madmBump(next);
+    const okW = await madmUsrWrite(id, next);
+    if (!okW) return J({ ok: false, err: "savefail" });
+    try { await afIndexSync(id, next, prev); } catch (e) {}
+    await madmAuditPush({ act: "mimport", id: id, name: acc.name || "", from: (data && data.id) || null, bytes: raw.length,
+      memo: String(body.memo || "").slice(0, 120), resetEpoch: next.resetEpoch });
+    return J({ ok: true, id: id, resetEpoch: next.resetEpoch, rv: next.rv, summary: madmSummary(next) });
+  }
+  if (act === "mbulk") {  /* 여러 회원 일괄 초기화 — 확인 문구 일치 필수 */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    if (String(body.confirm || "").trim() !== "초기화") return J({ ok: false, err: "confirm", msg: "확인 문구로 '초기화'를 정확히 입력해야 실행됩니다" });
+    const ids = (Array.isArray(body.ids) ? body.ids : []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+    const uniq = Array.from(new Set(ids)).slice(0, 50);
+    const scopes = Array.isArray(body.scopes) ? body.scopes : [body.scope];
+    const valid = scopes.map((s) => String(s || "").trim().toLowerCase()).filter((s) => s && MADM_SCOPES[s]);
+    if (!uniq.length) return J({ ok: false, err: "form", msg: "초기화할 회원을 골라 주세요" });
+    if (!valid.length) return J({ ok: false, err: "scope", msg: "초기화할 항목을 하나 이상 골라 주세요" });
+    const memo = String(body.memo || "").slice(0, 120);
+    const result = [];
+    for (const uid of uniq) {
+      try {
+        const r0 = await madmUsrRead(uid); const u = r0.u;
+        if (!u) { result.push({ id: uid, ok: false, err: "nodata" }); continue; }
+        const prev = JSON.parse(JSON.stringify(u));
+        madmApplyScopes(u, valid); madmMirror(u); madmBump(u);
+        const w = await madmUsrWrite(uid, u);
+        if (!w) { result.push({ id: uid, ok: false, err: "savefail" }); continue; }
+        try { await afIndexSync(uid, u, prev); } catch (e) {}
+        result.push({ id: uid, ok: true, resetEpoch: u.resetEpoch });
+      } catch (e) { result.push({ id: uid, ok: false, err: "err" }); }
+    }
+    const done = result.filter((r) => r.ok).length;
+    await madmAuditPush({ act: "mbulk", id: "*", scopes: valid, n: done, total: uniq.length, ids: uniq.slice(0, 20), memo: memo });
+    return J({ ok: true, done: done, total: uniq.length, result: result });
+  }
+  if (act === "maudit") {  /* 최근 관리자 작업(감사 로그) */
+    if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
+    let list = []; try { list = (await KV.get("adm:audit", "json")) || []; } catch (e) {}
+    return J({ ok: true, items: Array.isArray(list) ? list.slice(0, 60) : [] });
+  }
   /* ══ [v15.1] 관리자 도구 대확장 — 전부 NXT_ADMIN_TOKEN 뒤에 둔다 ═══════════ */
   if (act === "revoke") {                              /* 쿠폰 회수 */
     if (!admOk(body.token)) return J({ ok: false, err: "forbidden" }, 403);
@@ -13513,7 +13985,8 @@ var coupon_default = async (req2) => {
     for (const k of res2.keys) {
       const id = k.name.slice(8);
       let acc = null; try { acc = await KV.get(k.name, "json"); } catch (e) {}
-      rows.push({ id, tier: (acc && acc.tier) || "free", until: (acc && acc.tierUntil) || null });
+      rows.push({ id, tier: (acc && acc.tier) || "free", until: (acc && acc.tierUntil) || null,
+        name: (acc && acc.name) || "", suspended: !!(acc && acc.suspended) });
       if (rows.length >= 40) break;
     }
     return J({ ok: true, rows, cursor: res2.list_complete ? null : res2.cursor });
@@ -15762,8 +16235,8 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.59",
-  releasedAt: "2026-12-22 02:05",
+  version: "17.8.60",
+  releasedAt: "2026-12-26 23:55",
   notes: [
     "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
     "한 기기의 옛 장부가 다른 기기의 최신 예수금·보유·거래내역을 덮어쓰던 문제",
@@ -19202,6 +19675,8 @@ async function oauth_google_default(req2, ctx){
     let acc=null;
     try{ acc=await accLoad(st.acc,uid,db); }catch(e){}
     acc=acc||db.accounts[uid]||{name:gname,email,created:Date.now()};
+    /* [v17.8.60] 관리자 정지 계정은 구글 로그인도 막는다 */
+    if(acc.suspended) return back("suspended");
     acc.name=acc.name||gname;
     acc.email=acc.email||email;
     acc.googleSub=gsub;
@@ -19640,7 +20115,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.59";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.60";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -19993,7 +20468,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-22 02:05"; BUNDLED_VERSION.notes = ["신규 상장일 확대 가격제한폭(공모가 60~400%) 적용 — +150% 급등 종목의 주문 차단 해소", "상장일 상한가 오인 잠금 수정 — 주문 검증·상하한가 띠·서버 자동체결 공통", "미국주식 하루 23시간 50분 거래 사이클 적용 — ATS·데이마켓·프리·정규·애프터마켓", "미국 장 시간표·마켓 클록·세션 배지·거래 안내를 23시간 50분 체계로 개편", "휴장 10분(09:50~10:00) ATS 예약주문 안내와 예약주문 모달(1회·기간·주문유형 4종)", "미국 주문 유효시간 적용 — 익일 09:50 자동 유지·미체결 일괄 취소(서머타임 08:50)", "미국 미체결 주문의 프리·정규·애프터마켓 자동 연결(휴장 10분 제외, 클라·서버 크론)", "해외주식 계좌 비밀번호 입력창을 국내와 같은 보안 키패드 모달 방식으로 통일", "해외주식 시세 폴링 개선 — 정규장 20초·확장 60초에서 국내와 같은 4초~ 동적 주기로", "해외 시세 서버 캐시를 2/4초로 단축하고 배치를 40종으로 확대 — 갱신 지연 해소", "미국 2027년 휴장일 추가 — 23시간 50분 세션 판정용"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-22 02:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-26 23:55"; BUNDLED_VERSION.notes = ["관리자 회원 데이터 관리 — 계좌 초기화·예수금·보유·주문·보안 도구 추가", "계좌 데이터 전체 초기화 — 기본 시작 자금 1,000만원 복귀, 계정·비밀번호는 유지", "선택 초기화 — 국내·해외 보유종목, 미체결·예약 주문, 거래내역, 관심종목, 최근조회, 예수금, 외화 잔고", "예수금 KRW·USD 지정·증감 조정과 사유 메모", "보유 종목 수량·평단 수정과 개별 삭제", "미체결 주문 조회와 개별·일괄 취소", "계좌 4자리 PIN 초기화, 로그인 잠금 해제, 계정 정지·해제, 닉네임 변경(중복 확인)", "회원 데이터 JSON 내보내기·가져오기", "회원 검색·다중 선택 일괄 초기화와 확인 문구 2차 확인", "초기화 세대(resetEpoch) — 옛 기기 데이터가 서버를 되살리지 못하도록 동기화 차단", "관리자 작업 감사 로그(최근 60건)"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-26 23:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

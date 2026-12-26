@@ -2662,6 +2662,9 @@ async function ensureNxt(code){
 
 /* ===== 계정/세션 상태 ===== */
 let currentUser=null, watchlist=[], holdings=[], cash=0, ipoPlans=[], tradeLog=[], tradeArchive={}, acctPassHash=legacyHash('0000');
+/* [v17.8.60] 관리자 초기화 세대 — 서버 usr.resetEpoch 의 사본. 서버가 더 높은 값을
+   보내면 reconcileUser 가 이 기기의 옛 데이터를 버리고 서버 상태로 덮어쓴다. */
+var resetEpoch=0;
 var usdCash=0, usdSettling=[];   // [v4.29] 달러 예수금 · 정산 예약(모의투자는 즉시 정산)
 var acctType='general';          // [v4.32] 활성 계좌의 종류(호환 유지)
 /* ══ [v4.40] 다계좌 시스템 ═══════════════════════════════════════════════════
@@ -4467,6 +4470,7 @@ function srvWhy(l){
   switch(l.err){
     case 'invalid':return '이 기기의 로그인 정보가 서버와 달라요 — 로그아웃 후 다시 로그인해 주세요';
     case 'toomany':return '로그인 확인이 너무 잦아 잠시 막혔어요(15분 뒤 자동 해제)';
+    case 'suspended':return '이용이 정지된 계정이에요';
     case 'nouser':return '서버에 이 아이디가 없어요';
     case 'store':return '서버 저장소 오류'+(d?' · '+d.slice(0,60):'');
     case 'nostore':return '서버 저장소에 연결하지 못했어요';
@@ -4496,7 +4500,7 @@ function srvWhy(l){
    [고침] 서버가 내용이 바뀔 때마다 개정판 번호(rv)를 올리고, 기기는 '내가 마지막으로 맞춘
      서버 판'(base)을 기억한다. 올릴 때 base 가 옛것이면 서버가 거절하고 최신을 돌려주며,
      기기는 base·내 것·서버 것을 항목별로 병합한 뒤 다시 올린다. 서로 덮어쓰지 않는다. */
-var SYNC_SIG_KEYS=['watchlist','holdings','cash','usdCash','usdSettling','acctType','acctList','acctBooks','acctActive','sendLog','ipoPlans','tradeLog','tradeArchive','watchFolders','stockMemos','bookOrders','usReserves','priceAlerts','priceTargets','watchSort','idxFilter','prefs','acctPass'];
+var SYNC_SIG_KEYS=['watchlist','holdings','cash','usdCash','usdSettling','acctType','acctList','acctBooks','acctActive','sendLog','ipoPlans','tradeLog','tradeArchive','watchFolders','stockMemos','bookOrders','usReserves','priceAlerts','priceTargets','watchSort','idxFilter','prefs','acctPass','resetEpoch'];
 function sigOf(d){
   if(!d||typeof d!=='object')return '';
   const o={}; SYNC_SIG_KEYS.forEach(k=>{ if(d[k]!==undefined)o[k]=d[k]; });
@@ -4512,7 +4516,7 @@ function umetaSet(u,m){
 function umetaFor(u,srv,rv){
   /* base 에는 동기화 대상 키만 담는다(검색기록 등 큰 것은 제외) */
   const b={}; if(srv&&typeof srv==='object')SYNC_SIG_KEYS.forEach(k=>{ if(srv[k]!==undefined)b[k]=srv[k]; });
-  return {rv:(+rv||0),sig:sigOf(srv),base:b};
+  return {rv:(+rv||0),sig:sigOf(srv),base:b,resetEpoch:+((srv&&srv.resetEpoch)||0)};
 }
 function userIsDirty(u){
   const m=umetaGet(u); const loc=store.get('user:'+u);
@@ -4686,6 +4690,9 @@ function mergeUser(base,loc,srv){
     out.tradeArchive=(bk.tradeArchive&&typeof bk.tradeArchive==='object')?bk.tradeArchive:{};
     out.ipoPlans=Array.isArray(bk.ipoPlans)?bk.ipoPlans:[];
   }
+  /* [v17.8.60] 관리자 초기화 세대(resetEpoch)는 양쪽 중 높은 것을 둔다(실제로는
+     reconcileUser 가 더 높은 쪽을 만나면 병합하지 않고 통째로 받아쓴다) */
+  out.resetEpoch=Math.max(+loc.resetEpoch||0,+srv.resetEpoch||0);
   out.savedAt=Date.now();
   return out;
 }
@@ -4723,6 +4730,18 @@ function adoptUser(uid,user,srv,rv,quiet){
 function reconcileUser(uid,srv,rv,quiet){
   const loc=store.get('user:'+uid)||null;
   const meta=umetaGet(uid);
+  /* ══ [v17.8.60] 관리자 초기화(resetEpoch) — 서버가 더 높은 초기화 세대를 말하면
+     이 기기의 옛 데이터를 버리고 서버의 초기화된 상태로 통째로 덮어쓴다.
+     병합(mergeUser)을 거치지 않으므로, 폰·태블릿의 옛 localStorage 가 방금
+     초기화된 계좌를 다음 동기화에서 되살리는 일이 없다. */
+  const _srvEp=+((srv&&srv.resetEpoch)||0);
+  const _myEp=Math.max(+((loc&&loc.resetEpoch)||0),+(meta.resetEpoch||0));
+  if(_srvEp>0&&_srvEp>_myEp){
+    adoptUser(uid,srv,srv,rv,quiet);
+    if(!quiet){ try{ toast('warn','관리자가 계좌 데이터를 초기화했어요',''); }catch(e){} }
+    try{ console.info('[LIVE] 관리자 초기화 세대를 받아들였습니다:',uid,_myEp,'→',_srvEp); }catch(e){}
+    return 'reset';
+  }
   /* 서버가 내가 이미 본 판보다 '뒤'를 말하면 KV 전파 지연으로 옛 사본을 읽은 것이다 — 무시한다 */
   if(meta.rv!==undefined&&(+rv||0)<(+meta.rv||0))return 'same';
   const srvHas=!!(srv&&typeof srv==='object'&&(hasRealData(srv)||(Array.isArray(srv.watchlist)&&srv.watchlist.length)||(srv.prefs&&Object.keys(srv.prefs).length)));
@@ -4825,7 +4844,7 @@ async function syncPush(uid,acc,opts){
       umetaSet(uid,umetaFor(uid,loc,j.rv));
       continue;
     }
-    if(j.stored==='stale'||j.guarded){
+    if(j.stored==='stale'||j.stored==='reset'||j.guarded){
       const srv=(j.user&&typeof j.user==='object')?j.user:null;
       if(!srv)return j;
       reconcileUser(uid,srv,j.rv,false);
@@ -4846,7 +4865,7 @@ function syncOnce(acc,opts){
     if(j&&j.ok&&(j.stored==='usr'||j.stored==='kept')){ _syncFail=0; return; }
     /* ══ [v17.8.18] 비밀번호·잠금 오류는 다시 두드려도 낫지 않는다 ═══════════════
        이 경우만은 15분 쉬고, 원인을 정확히 알려 준다. */
-    if(j&&(j.err==='invalid'||j.err==='toomany')){ syncPause(acc,_cur,j); return; }
+    if(j&&(j.err==='invalid'||j.err==='toomany'||j.err==='suspended')){ syncPause(acc,_cur,j); return; }
     syncRetry(acc,_cur);
   })
   .catch(()=>{ syncRetry(acc,_cur); })
@@ -4933,7 +4952,7 @@ async function liveSyncPull(reason){
     if(!srv)return false;
     const r=reconcileUser(uid,srv,j.rv,false);
     if(r==='merged'){ try{ cloudSync(); }catch(e){} }
-    return r==='adopted'||r==='merged';
+    return r==='adopted'||r==='merged'||r==='reset';
   }catch(e){ return false; }
   finally{ _lsBusy=false; }
 }
@@ -4955,7 +4974,7 @@ function saveState(now){ if(!currentUser)return; try{acctSnap();}catch(e){}   //
   const _next={watchlist,holdings,cash,usdCash,usdSettling,acctType,acctList,acctBooks,acctActive,sendLog,ipoPlans,tradeLog,tradeArchive,watchFolders,stockMemos,bookOrders,usReserves,priceAlerts,
     priceTargets:_g(()=>priceTargets,{}),watchSort:_g(()=>watchSortMode,'chg'),idxFilter:_g(()=>idxFilter,'전체'),
     srchHist:_g(()=>srchHist,[]),viewHist:_g(()=>viewHist,[]),
-    prefs:userPrefs,acctPass:acctPassHash,savedAt:Date.now()};
+    prefs:userPrefs,acctPass:acctPassHash,resetEpoch,savedAt:Date.now()};
   /* ══ [v17.8.31] 저장 시각은 '내용이 실제로 바뀐 때'만 갱신한다 ═══════════════
      화면을 그리다 일어나는 부수 저장(계좌번호 발급·폴더 이전 등)이 시각을 올려, 아무것도 안 바꾼
      기기가 '더 새것'이 되던 문제를 막는다. 내용이 같으면 이전 시각·개정판을 그대로 둔다. */
@@ -5118,6 +5137,7 @@ function applyUser(u){
   }catch(e){}
   try{ _myRev=revGet(u); }catch(e){}    /* [v13.5] 이 탭이 읽은 판번호 */
   const d=store.get('user:'+u)||{};
+  resetEpoch=+d.resetEpoch||0;
   bookOrders=Array.isArray(d.bookOrders)?d.bookOrders:[];
   usReserves=Array.isArray(d.usReserves)?d.usReserves:[];
   priceAlerts=(d.priceAlerts&&typeof d.priceAlerts==='object')?d.priceAlerts:{};
@@ -5596,6 +5616,7 @@ async function oaConsume(){
       return false;
     }
     const why={state:'요청이 만료되었습니다. 다시 시도해 주세요.',
+      suspended:'이용이 정지된 계정입니다. 자세한 사유는 문의 창구로 연락해 주세요.',
       token:'구글 인증에 실패했습니다.',profile:'구글 계정 정보를 받지 못했습니다.',
       email:'이메일이 확인되지 않은 구글 계정입니다.',
       error:'로그인 중 오류가 났습니다.'}[g]||'로그인에 실패했습니다.';
@@ -6099,6 +6120,11 @@ $('doLogin').onclick=async()=>{
      로컬 데이터로 들여보낸 뒤, 그 데이터를 서버에 되올려 계정을 복원한다. */
   let cj=await cloudCall({action:'login',id,pass:passH,legacy:legacyH});
   if(cj&&cj.ok){ enter(cj); return; }
+  /* [v17.8.60] 관리자 정지 계정 — 비밀번호가 맞아도 들어오지 못한다 */
+  if(cj&&cj.err==='suspended'){
+    m.innerHTML='이용이 정지된 계정입니다.'+(cj.reason?'<br><small>사유: '+htmlEsc(cj.reason)+'</small>':'');
+    return;
+  }
   if((!cj||cj.err==='nouser') && raw && raw!==id){          // 옛 대소문자 키 구제
     const cj2=await cloudCall({action:'login',id:raw,pass:passH,legacy:legacyH});
     if(cj2&&cj2.ok){ enter(cj2); return; }
@@ -26692,13 +26718,36 @@ function renderAdmWork(){
   </div>
 
   <div class="panel adm-sec" data-ag="user">
-    <div class="as-h">사용자 데이터 관리</div>
-    <div class="as-d">예수금 변경 요청을 처리합니다. 사용자 화면의 예수금 변경은 계좌당 최초 1회로 제한되며, 그 이후의 조정은 이곳에서 이루어집니다.</div>
+    <div class="as-h">회원 데이터 관리</div>
+    <div class="as-d">회원 1명의 계좌 데이터를 보고 초기화·조정합니다. <b>계좌 데이터 초기화</b>부터 예수금·보유 종목·미체결 주문·보안·백업까지 이곳에서 합니다. 되돌리기 어려운 작업은 대상과 항목을 확인한 뒤 실행하고, 모든 작업은 감사 로그에 남습니다.</div>
     <div class="as-grid2">
-      <label>아이디<input id="udId" maxlength="30" placeholder="회원 아이디"></label>
-      <label>&nbsp;<button type="button" class="mc-btn" id="udGo" style="width:100%">데이터 불러오기</button></label>
+      <label>아이디<input id="udId" maxlength="30" placeholder="회원 아이디" autocomplete="off"></label>
+      <label>&nbsp;<button type="button" class="mc-btn" id="udGo" style="width:100%">회원 데이터 불러오기</button></label>
     </div>
     <div class="as-out" id="udOut"></div>
+  </div>
+
+  <div class="panel adm-sec" data-ag="user">
+    <div class="as-h">회원 검색 · 일괄 초기화</div>
+    <div class="as-d">아이디 앞글자로 회원을 찾아 여러 명을 고르고 한 번에 초기화합니다. 확인 문구로 <b>초기화</b>를 정확히 입력하고 2차 확인을 거쳐야 실행됩니다.</div>
+    <div class="as-grid2">
+      <label>아이디 검색<input id="mbQ" placeholder="아이디 앞글자 (빈칸=전체)" autocomplete="off"></label>
+      <label>&nbsp;<button type="button" class="mc-btn" id="mbList" style="width:100%">회원 찾기</button></label>
+    </div>
+    <div class="as-out" id="mbOut"></div>
+    <div class="md-checks" id="mbScopes"></div>
+    <div class="as-grid2">
+      <label>확인 문구 (초기화 라고 입력)<input id="mbConfirm" placeholder="초기화" autocomplete="off" maxlength="10"></label>
+      <label>&nbsp;<button type="button" class="mc-btn danger" id="mbGo" style="width:100%">선택 회원 일괄 초기화</button></label>
+    </div>
+    <div class="as-out" id="mbMsg"></div>
+  </div>
+
+  <div class="panel adm-sec" data-ag="user">
+    <div class="as-h">최근 관리자 작업</div>
+    <div class="as-d">회원 데이터 초기화·수정·정지 등 관리자가 손을 댠 기록입니다(최신 60건, KV 한 키에 모아 저장).</div>
+    <div class="as-btns"><button type="button" class="mc-btn" id="mdAudit">감사 로그 새로고침</button></div>
+    <div class="as-out" id="mdAuditOut"></div>
   </div>
 
   <div class="panel adm-sec" data-ag="event">
@@ -26904,18 +26953,93 @@ function wireAdmTools(){
     finally{busy(dn2,false,'NXT 명단 상태');}
   };
   /* ── [v15.4] 2차 도구 배선 ── */
-  /* ══ [v16.6] 사용자 데이터 관리 배선 ══════════════════════════════════════ */
+  /* ══ [v17.8.60] 회원 데이터 관리 배선 ══════════════════════════════════════
+     관리자 → 회원·데이터 탭. 서버(/api/coupon act=mdata·mreset·mholding·morder·
+     macct·mnick·mexport·mimport·mbulk·maudit)는 모두 NXT_ADMIN_TOKEN 으로 보호된다.
+     되돌리기 어려운 작업은 ① 대상·항목 요약 확인 → ② (전체·복원·일괄은) 확인 문구 입력
+     두 단계를 거치고, 서버는 모든 작업을 감사 로그(adm:audit)에 남긴다. */
+  const MD_SCOPES=[
+    ['holdings_kr','🇰🇷 국내 보유종목'],
+    ['holdings_us','🇺🇸 해외 보유종목'],
+    ['orders_kr','🇰🇷 국내 미체결 주문'],
+    ['orders_us','🇺🇸 해외 미체결·예약주문'],
+    ['trades','📒 거래·체결 내역(실현손익·통계)'],
+    ['watch','⭐ 관심종목·폴더·가격알림·목표가'],
+    ['history','🕘 최근 조회·검색 기록'],
+    ['cash_krw','💰 원화 예수금 → 1,000만원'],
+    ['cash_usd','💵 달러 예수금 → 0'],
+    ['fx','💱 외화(환전) 잔고·달러 예수금'],
+    ['transfers','🔁 이체 내역'],
+    ['memos','📝 종목 메모'],
+    ['ipo','📌 공모주 관심'],
+  ];
+  const mdLabel=(k)=>{ const x=MD_SCOPES.find(s=>s[0]===k); return x?x[1]:k; };
+  const mdActName=(a)=>({mreset:'계좌 초기화',mholding:'보유 수정',morder:'미체결 취소',macct:'보안·상태',
+    mnick:'닉네임 변경',mexport:'데이터 내보내기',mimport:'데이터 가져오기',mbulk:'일괄 초기화'})[a]||a||'작업';
+  const mdOpName=(op)=>({unlock:'로그인 잠금 해제',suspend:'계정 정지',unsuspend:'정지 해제',resetpin:'PIN 초기화',
+    cancel:'주문 취소',cancelall:'주문 일괄 취소',set:'보유 수정',del:'보유 삭제'})[op]||op||'';
+  const mdScopesHtml=(pfx)=>MD_SCOPES.map(([k,l])=>{
+    const ic=String(l).split(' ')[0];
+    return `<label class="md-ck"><input type="checkbox" data-scope="${k}"><span>${esc(String(l).replace(/^\S+\s/,''))}</span></label>`;
+  }).join('');
+  const mdChecked=(box)=>[...(box?box.querySelectorAll('input[data-scope]:checked'):[])].map(i=>i.dataset.scope);
+  const mdTime=(t)=>t?new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+  const mdFmt=(v)=>KRW(Math.round(+v||0));
+  let mdCur=null;          /* 지금 불러온 회원 데이터 */
+  const mdRefresh=()=>{ const g=$('udGo'); if(g)g.click(); };
+  const mdSecCardHtml=(j)=>`<div class="md-card">
+      <div class="md-t">🔐 계좌 보안 · 상태</div>
+      <div class="md-d">계좌 거래 비밀번호(PIN) 초기화, 로그인 잠금 해제, 계정 정지·해제, 닉네임 변경을 합니다.</div>
+      <div class="md-sec-row">
+        <div><b>계좌 비밀번호(PIN)</b><span>초기화하면 '0000' 상태가 되어, 사용자가 로그인 비밀번호로 새 4자리를 정할 수 있습니다.</span></div>
+        <button type="button" class="mc-btn" id="mdPinReset">PIN 초기화</button>
+      </div>
+      <div class="md-sec-row">
+        <div><b>로그인 잠금</b><span>최근 15분간 로그인 실패 ${(j.lock&&j.lock.tries)||0}건 · 동기화 실패 ${(j.lock&&j.lock.stries)||0}건</span></div>
+        <button type="button" class="mc-btn" id="mdUnlock">잠금 해제</button>
+      </div>
+      <div class="md-sec-row">
+        <div><b>계정 상태</b><span>${j.suspended&&j.suspended.on?'현재 <b class="bad">정지 중</b> — '+esc(j.suspended.reason||''):'현재 정상 이용 중'}</span></div>
+        <button type="button" class="mc-btn ${j.suspended&&j.suspended.on?'':'danger'}" id="mdSuspend">${j.suspended&&j.suspended.on?'정지 해제':'계정 정지'}</button>
+      </div>
+      <div class="md-sec-row">
+        <div><b>닉네임 변경</b><span>지금 닉네임: <b>${esc(j.name||j.id)}</b> · 이미 쓰고 있는 닉네임인지 확인합니다.</span></div>
+        <span class="md-nick-box"><input id="mdNickIn" maxlength="20" placeholder="새 닉네임" autocomplete="off" value="${esc(j.name||'')}"><button type="button" class="mc-btn" id="mdNickGo">변경</button></span>
+      </div>
+    </div>`;
+  const mdBackupCardHtml=()=>`<div class="md-card md-danger-zone">
+      <div class="md-t">💾 데이터 백업 · 복원</div>
+      <div class="md-d">회원의 클라우드 데이터를 JSON 파일로 내려받거나, JSON 을 붙여넣어 덮어씁니다(검증 후, 대상 아이디를 다시 입력해야 실행).</div>
+      <div class="as-btns">
+        <button type="button" class="mc-btn" id="mdExport">JSON 내보내기(다운로드)</button>
+        <button type="button" class="mc-btn" id="mdImportFileBtn">JSON 파일 고르기</button>
+        <input type="file" id="mdImportFile" accept=".json,application/json" hidden>
+      </div>
+      <textarea class="as-in as-area" id="mdImportIn" rows="5" placeholder="내보낸 JSON(또는 백업 객체)을 여기에 붙여넣으세요"></textarea>
+      <div class="as-btns"><button type="button" class="mc-btn danger" id="mdImportGo">JSON 가져오기(덮어쓰기)</button></div>
+    </div>`;
+
   const udRender=(j)=>{
+    mdCur=(j&&j.ok)?j:null;
     if(!j||!j.ok){out('udOut','<b class="bad">'+esc((j&&j.msg)||'회원을 찾을 수 없습니다')+'</b>');return;}
-    if(!j.hasData){out('udOut',`<div class="ud-head"><b>${esc(j.id)}</b><span class="ud-tier">${esc(j.tier)}</span></div>
-      <div class="ms-none">이 회원의 클라우드 데이터가 아직 없습니다</div>`);return;}
+    const head=`<div class="ud-head"><b>${esc(j.name||j.id)}</b><span class="ud-tier">${esc(j.tier||'free')}</span>
+        <span class="ud-id">@${esc(j.id)}</span>
+        ${j.suspended&&j.suspended.on?'<span class="ud-pill used">정지 중</span>':''}
+        <span class="ud-saved num">${j.savedAt?('최근 저장 '+mdTime(j.savedAt)):'—'}</span></div>
+      ${j.suspended&&j.suspended.on?`<div class="md-note warn">계정 정지 중 · 사유: ${esc(j.suspended.reason||'—')} · ${mdTime(j.suspended.at)}</div>`:''}`;
+    if(!j.hasData){
+      out('udOut',head+`<div class="ms-none">이 회원의 클라우드 데이터가 아직 없습니다. 계좌 데이터 초기화·보유·주문·백업은 데이터가 생긴 뒤에 쓸 수 있고, 보안·닉네임·정지는 지금도 가능합니다.</div>
+        <div class="md-grid">${mdSecCardHtml(j)}</div>`);
+      mdWire(j); return;
+    }
     const accts=(j.accts||[]).map(a=>`<div class="ud-acct${a.active?' on':''}" data-acct="${esc(a.id)}">
-        <div class="ud-a-top"><b>${esc(a.no||a.id)}</b>
+        <div class="ud-a-top"><b>${esc(a.no||a.id)}</b> <span class="ud-at">${esc((ACCT_TYPES&&ACCT_TYPES[a.type]&&ACCT_TYPES[a.type].n)||a.type||'')}</span>
           ${a.active?'<span class="ud-pill on">활성</span>':''}
           <span class="ud-pill ${a.cashSet?'used':'free'}">${a.cashSet?'1회 사용됨':'1회 가능'}</span></div>
-        <div class="ud-a-nums"><span>원화 <b class="num">${KRW(a.cash)}원</b></span>
+        <div class="ud-a-nums"><span>원화 <b class="num">${mdFmt(a.cash)}원</b></span>
           <span>달러 <b class="num">$${(a.usdCash||0).toLocaleString()}</b></span>
-          <span>보유 <b class="num">${a.holdings}</b>종목</span></div>
+          <span>보유 <b class="num">${a.holdings}</b>종목</span>
+          <span>거래 <b class="num">${a.trades}</b>건</span></div>
         <div class="ud-a-acts">
           <select class="ud-cur"><option value="krw">원화</option><option value="usd">달러</option></select>
           <select class="ud-mode"><option value="set">지정</option><option value="add">증감</option></select>
@@ -26924,22 +27048,243 @@ function wireAdmTools(){
           <button type="button" class="mc-btn ud-apply">적용</button>
           <button type="button" class="mc-btn ud-lock">${a.cashSet?'1회 권한 복구':'1회 권한 소진'}</button>
         </div></div>`).join('');
-    const log=(j.log||[]).map(x=>x.kind==='cash'
-      ? `<div class="ud-log"><span class="num">${new Date(x.at).toLocaleString('ko-KR')}</span>
-          <b>${x.cur==='usd'?'달러':'원화'} ${x.mode==='add'?'증감':'지정'}</b>
-          <i class="num">${x.cur==='usd'?'$':''}${(x.before||0).toLocaleString()} → ${x.cur==='usd'?'$':''}${(x.after||0).toLocaleString()}</i>
-          ${x.memo?`<span class="ud-memo-t">${esc(x.memo)}</span>`:''}</div>`
-      : `<div class="ud-log"><span class="num">${new Date(x.at).toLocaleString('ko-KR')}</span>
-          <b>1회 권한 ${x.on?'소진':'복구'}</b></div>`).join('');
-    out('udOut',`<div class="ud-head"><b>${esc(j.id)}</b><span class="ud-tier">${esc(j.tier)}</span>
-        <span class="ud-saved num">${j.savedAt?('최근 저장 '+new Date(j.savedAt).toLocaleString('ko-KR')):'—'}</span></div>
-      <div class="ud-sum"><span>총 예수금 <b class="num">${KRW(j.cash||0)}원</b></span>
+    const holds=(j.holdings||[]).map(h=>`<div class="md-hold" data-acct="${esc(h.acct)}" data-code="${esc(h.code)}" data-us="${h.us?1:0}">
+        <span class="md-h-nm">${h.us?'🇺🇸 ':''}<b>${esc(h.name||h.code)}</b><i class="num">${esc(h.code)}</i></span>
+        <input class="md-qty num" inputmode="decimal" value="${h.qty}" aria-label="수량">
+        <span class="md-x">주 · 평단</span>
+        <input class="md-avg num" inputmode="decimal" value="${h.avg}" aria-label="평단">
+        <button type="button" class="mc-btn md-h-save">수정</button>
+        <button type="button" class="mc-btn danger md-h-del">삭제</button>
+      </div>`).join('');
+    const ords=(j.orders||[]).map(o=>`<div class="md-ord" data-oid="${esc(o.id)}">
+        <span class="md-o-k ${o.side==='sell'?'sell':'buy'}">${o.side==='sell'?'매도':'매수'}</span>
+        <span class="md-o-nm">${o.us?'🇺🇸 ':''}<b>${esc(o.name||o.code)}</b><i class="num">${esc(o.code)}</i></span>
+        <span class="num md-o-px">${o.us?'$'+(+o.price||0):KRW(Math.round(+o.price||0))+'원'} × ${(+o.qty||0).toLocaleString()}${o.kind==='reserve'?' · 예약':''}</span>
+        <button type="button" class="mc-btn md-o-cancel">취소</button>
+      </div>`).join('');
+    const logs=(j.audit||[]).map(x=>`<div class="ud-log"><span class="num">${mdTime(x.at)}</span>
+        <b>${esc(mdActName(x.act))}</b>${x.scopes&&x.scopes.length?`<i>${esc(x.scopes.map(mdLabel).join(' · '))}</i>`:''}
+        ${x.op?`<i>${esc(mdOpName(x.op))}</i>`:''}${x.memo?`<span class="ud-memo-t">${esc(x.memo)}</span>`:''}</div>`).join('');
+    out('udOut',`
+      ${head}
+      <div class="ud-sum"><span>원화 <b class="num">${mdFmt(j.cash)}원</b></span>
         <span>달러 <b class="num">$${(j.usdCash||0).toLocaleString()}</b></span>
-        <span>보유 <b class="num">${j.holdings}</b>종목</span>
-        <span>관심 <b class="num">${j.watchlist}</b>종목</span></div>
-      <div class="ud-accts">${accts||'<div class="ms-none">계좌가 없습니다</div>'}</div>
-      ${log?`<div class="ud-logs"><div class="ms-h"><b>처리 이력</b><span>최근 ${(j.log||[]).length}건</span></div>${log}</div>`:''}`);
-    /* 계좌별 액션 배선 */
+        <span>보유 <b class="num">${(j.holdings||[]).length}</b>종목</span>
+        <span>미체결 <b class="num">${(j.orders||[]).length}</b>건</span>
+        <span>관심 <b class="num">${j.watchlist||0}</b>종목</span>
+        <span>거래 <b class="num">${j.tradeLog||0}</b>건</span>
+        <span>초기화 세대 <b class="num">#${j.resetEpoch||0}</b></span>
+        <span>rv <b class="num">${j.rv||0}</b></span></div>
+      <div class="md-grid">
+        <div class="md-card md-danger-zone">
+          <div class="md-t">🔄 계좌 데이터 초기화</div>
+          <div class="md-d">전체 초기화는 모든 계좌의 예수금을 기본 시작 자금 <b>1,000만원</b>으로 되돌리고 보유·미체결·거래내역·관심종목·조회기록을 비웁니다. <b>계정·비밀번호·닉네임은 유지</b>됩니다.
+            아래에서 항목을 골라 선택 초기화도 할 수 있습니다.</div>
+          <div class="md-checks" id="mdScopes">${mdScopesHtml('md')}</div>
+          <div class="as-btns">
+            <button type="button" class="mc-btn danger" id="mdAllReset">전체 초기화</button>
+            <button type="button" class="mc-btn" id="mdSelReset">선택 항목 초기화</button>
+          </div>
+          <div class="md-presets">
+            <button type="button" class="mc-btn" data-mdpreset="kr">🇰🇷 국내주식만 초기화</button>
+            <button type="button" class="mc-btn" data-mdpreset="us">🇺🇸 해외주식만 초기화</button>
+          </div>
+        </div>
+        <div class="md-card">
+          <div class="md-t">💰 예수금 · 계좌</div>
+          <div class="md-d">원화·달러 예수금을 직접 지정하거나 증감합니다. 사유를 적어 두면 처리 이력에 남습니다(기존 1회 변경 권한도 여기서 복구).</div>
+          <div class="ud-accts">${accts||'<div class="ms-none">계좌가 없습니다</div>'}</div>
+        </div>
+        <div class="md-card">
+          <div class="md-t">📦 보유 종목 관리 <i>${(j.holdings||[]).length}종목</i></div>
+          <div class="md-d">수량·평단을 직접 고치거나 종목을 삭제합니다. 보유가 바뀌면 초기화 세대가 올라가 모든 기기가 서버 상태를 통째로 받아갑니다.</div>
+          <div class="md-holds">${holds||'<div class="ms-none">보유 종목이 없습니다</div>'}</div>
+        </div>
+        <div class="md-card">
+          <div class="md-t">📋 미체결 주문 관리 <i>${(j.orders||[]).length}건</i></div>
+          <div class="md-d">미체결 주문·미국 예약주문을 보고 취소합니다. 취소하면 사용자 앱에 취소 알림이 남습니다.</div>
+          <div class="md-ords">${ords||'<div class="ms-none">미체결 주문이 없습니다</div>'}</div>
+          <div class="as-btns">
+            <button type="button" class="mc-btn" id="mdOrdKrAll">🇰🇷 국내 미체결 전부 취소</button>
+            <button type="button" class="mc-btn" id="mdOrdUsAll">🇺🇸 해외 미체결 전부 취소</button>
+          </div>
+        </div>
+        ${mdSecCardHtml(j)}
+        ${mdBackupCardHtml()}
+      </div>
+      ${logs?`<div class="ud-logs"><div class="ms-h"><b>이 회원 관리 이력</b><span>최근 ${(j.audit||[]).length}건</span></div>${logs}</div>`:''}`);
+    mdWire(j);
+  };
+
+  const mdWire=(j)=>{
+    if(!j)return;
+    const who=`${j.name||j.id} (@${j.id})`;
+    const sumOf=(scopes)=>scopes.map(k=>'· '+mdLabel(k)).join('\n');
+    const doReset=async(scopes,btn)=>{
+      if(!scopes.length){toast('warn','초기화할 항목을 하나 이상 골라 주세요','');return;}
+      const ok=await askConfirm('계좌 데이터 초기화',`<div class="md-cf"><b>${esc(who)}</b><br>${esc(sumOf(scopes)).replace(/\n/g,'<br>')}<br><small>되돌릴 수 없습니다. 계정·비밀번호·닉네임은 유지됩니다.</small></div>`,{html:true,okLabel:'초기화',danger:true});
+      if(!ok)return;
+      if(btn)btn.disabled=true;
+      try{
+        const r=await admCall({act:'mreset',id:j.id,scopes});
+        if(r&&r.ok){ toast('ok','초기화 완료',(r.applied||[]).length+'개 항목 · 초기화 세대 #'+r.resetEpoch); mdRefresh(); }
+        else toast('warn','초기화하지 못했습니다',(r&&r.msg)||(r&&r.err)||'');
+      }catch(e){ toast('warn','서버 연결 실패',''); }
+      finally{ if(btn)btn.disabled=false; }
+    };
+    const all=$('mdAllReset'); if(all)all.onclick=async()=>{
+      const scopes=['all'];
+      const cf=await askConfirm('전체 초기화',`<div class="md-cf"><b>${esc(who)}</b> 의 <b>모든</b> 계좌 데이터를 초기화합니다.<br>· 예수금 → 기본 시작 자금 1,000만원 · 달러 0<br>· 보유종목·미체결 주문·예약주문 전체 삭제<br>· 거래·체결 내역(실현손익·통계) 초기화<br>· 관심종목·폴더·가격알림·목표가·조회기록·메모 초기화<br><small>계정·로그인 비밀번호·닉네임은 유지 · 되돌릴 수 없습니다.</small></div>`,{html:true,okLabel:'다음',danger:true});
+      if(!cf)return;
+      const typed=await askText('확인 문구',{desc:`<b>${esc(j.id)}</b> 아이디를 그대로 입력하면 전체 초기화가 실행됩니다.`,html:true,placeholder:j.id,maxLen:40});
+      if(typed==null)return;
+      if(String(typed).trim().toLowerCase()!==String(j.id).toLowerCase()){ toast('warn','아이디가 다릅니다','전체 초기화를 취소했습니다'); return; }
+      all.disabled=true;
+      try{ const r=await admCall({act:'mreset',id:j.id,scopes});
+        if(r&&r.ok){ toast('ok','전체 초기화 완료','초기화 세대 #'+r.resetEpoch); mdRefresh(); }
+        else toast('warn','초기화하지 못했습니다',(r&&r.msg)||'');
+      }catch(e){ toast('warn','서버 연결 실패',''); } finally{ all.disabled=false; }
+    };
+    const sel=$('mdSelReset'); if(sel)sel.onclick=()=>doReset(mdChecked($('mdScopes')),sel);
+    document.querySelectorAll('#udOut [data-mdpreset]').forEach(b=>b.onclick=()=>{
+      doReset(b.dataset.mdpreset==='kr'?['holdings_kr','orders_kr','cash_krw']:['holdings_us','orders_us','fx'],b);
+    });
+    /* 보유 종목 */
+    document.querySelectorAll('#udOut .md-hold').forEach(row=>{
+      const acctId=row.dataset.acct, code=row.dataset.code, us=row.dataset.us==='1';
+      const nm=()=>row.querySelector('.md-h-nm').textContent.trim();
+      const sv=row.querySelector('.md-h-save'), dl=row.querySelector('.md-h-del');
+      sv.onclick=async()=>{
+        const qty=Number(String(row.querySelector('.md-qty').value||'').replace(/,/g,''));
+        const avg=Number(String(row.querySelector('.md-avg').value||'').replace(/,/g,''));
+        if(!(qty>0)){toast('warn','수량은 0보다 커야 합니다','삭제는 삭제 버튼으로');return;}
+        if(!(avg>=0)){toast('warn','평단은 0 이상이어야 합니다','');return;}
+        if(!await askConfirm('보유 종목 수정',`${who}\n${nm()}\n수량 ${qty}주 · 평단 ${avg} 로 바꿉니다.`,{okLabel:'수정'}))return;
+        busy(sv,true,'');
+        try{ const r=await admCall({act:'mholding',id:j.id,acctId,code,us,op:'set',qty,avg});
+          if(r&&r.ok){toast('ok','보유 종목을 수정했습니다','');mdRefresh();}
+          else toast('warn','수정하지 못했습니다',(r&&r.msg)||(r&&r.err)||'');
+        }catch(e){toast('warn','서버 연결 실패','');} finally{busy(sv,false,'수정');}
+      };
+      dl.onclick=async()=>{
+        if(!await askConfirm('보유 종목 삭제',`${who}\n${nm()} 을(를) 보유 목록에서 삭제할까요?\n되돌릴 수 없습니다.`,{okLabel:'삭제',danger:true}))return;
+        busy(dl,true,'');
+        try{ const r=await admCall({act:'mholding',id:j.id,acctId,code,us,op:'del'});
+          if(r&&r.ok){toast('ok','보유 종목을 삭제했습니다','');mdRefresh();}
+          else toast('warn','삭제하지 못했습니다',(r&&r.msg)||'');
+        }catch(e){toast('warn','서버 연결 실패','');} finally{busy(dl,false,'삭제');}
+      };
+    });
+    /* 미체결 주문 */
+    document.querySelectorAll('#udOut .md-ord').forEach(row=>{
+      const oid=row.dataset.oid, btn=row.querySelector('.md-o-cancel');
+      btn.onclick=async()=>{
+        const txt=row.querySelector('.md-o-nm').textContent.trim()+' '+row.querySelector('.md-o-k').textContent+' '+row.querySelector('.md-o-px').textContent;
+        if(!await askConfirm('미체결 주문 취소',`${who}\n${txt}\n이 주문을 취소합니다.`,{okLabel:'취소',danger:true}))return;
+        busy(btn,true,'');
+        try{ const r=await admCall({act:'morder',id:j.id,op:'cancel',oid});
+          if(r&&r.ok){toast('ok','주문을 취소했습니다','');mdRefresh();}
+          else toast('warn','취소하지 못했습니다',(r&&r.msg)||'');
+        }catch(e){toast('warn','서버 연결 실패','');} finally{busy(btn,false,'취소');}
+      };
+    });
+    const cancelAll=async(market,btn)=>{
+      const list=(mdCur&&mdCur.orders||[]).filter(o=>market==='us'?o.us:!o.us);
+      if(!list.length){toast('warn','취소할 미체결 주문이 없습니다','');return;}
+      if(!await askConfirm('미체결 주문 일괄 취소',`${who}\n${market==='us'?'해외':'국내'} 미체결 ${list.length}건을 전부 취소합니다.`,{okLabel:'전체 취소',danger:true}))return;
+      if(btn)btn.disabled=true;
+      try{ const r=await admCall({act:'morder',id:j.id,op:'cancelall',market});
+        if(r&&r.ok){toast('ok','주문을 취소했습니다',(r.removed||[]).length+'건');mdRefresh();}
+        else toast('warn','취소하지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{if(btn)btn.disabled=false;}
+    };
+    const okr=$('mdOrdKrAll'); if(okr)okr.onclick=()=>cancelAll('kr',okr);
+    const ous=$('mdOrdUsAll'); if(ous)ous.onclick=()=>cancelAll('us',ous);
+    /* 보안·상태 */
+    const pin=$('mdPinReset'); if(pin)pin.onclick=async()=>{
+      if(!await askConfirm('계좌 비밀번호(PIN) 초기화',`${who}\n주문용 4자리 PIN 을 초기 상태(0000)로 되돌립니다.\n사용자는 로그인 비밀번호로 새 PIN 을 정하게 됩니다.`,{okLabel:'초기화',danger:true}))return;
+      busy(pin,true,'');
+      try{ const r=await admCall({act:'macct',id:j.id,op:'resetpin'});
+        if(r&&r.ok){toast('ok','PIN 을 초기화했습니다','');mdRefresh();}
+        else toast('warn','초기화하지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{busy(pin,false,'PIN 초기화');}
+    };
+    const ul=$('mdUnlock'); if(ul)ul.onclick=async()=>{
+      if(!await askConfirm('로그인 잠금 해제',`${who}\n최근 로그인·동기화 실패 기록을 지워 바로 로그인할 수 있게 합니다.`,{okLabel:'해제'}))return;
+      busy(ul,true,'');
+      try{ const r=await admCall({act:'macct',id:j.id,op:'unlock'});
+        if(r&&r.ok){toast('ok','잠금을 해제했습니다',(r.cleared||0)+'건 삭제');mdRefresh();}
+        else toast('warn','해제하지 못했습니다','');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{busy(ul,false,'잠금 해제');}
+    };
+    const su=$('mdSuspend'); if(su)su.onclick=async()=>{
+      const on=!!(j.suspended&&j.suspended.on);
+      if(on){
+        if(!await askConfirm('계정 정지 해제',`${who} 의 정지를 풀어 다시 로그인할 수 있게 합니다.`,{okLabel:'정지 해제'}))return;
+        try{ const r=await admCall({act:'macct',id:j.id,op:'unsuspend'});
+          if(r&&r.ok){toast('ok','정지를 해제했습니다','');mdRefresh();}
+          else toast('warn','해제하지 못했습니다','');
+        }catch(e){toast('warn','서버 연결 실패','');}
+        return;
+      }
+      const reason=await askText('계정 정지 사유',{desc:`<b>${esc(who)}</b> 의 로그인·동기화를 막습니다. 사유를 적어 주세요.`,html:true,placeholder:'예: 규정 위반',maxLen:120});
+      if(reason==null)return;
+      if(!String(reason).trim()){toast('warn','정지 사유를 적어 주세요','');return;}
+      if(!await askConfirm('계정 정지',`${who}\n사유: ${reason}\n정지하면 이 회원은 로그인·동기화를 할 수 없습니다.`,{okLabel:'정지',danger:true}))return;
+      try{ const r=await admCall({act:'macct',id:j.id,op:'suspend',memo:reason});
+        if(r&&r.ok){toast('ok','계정을 정지했습니다','');mdRefresh();}
+        else toast('warn','정지하지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');}
+    };
+    const ng=$('mdNickGo'); if(ng)ng.onclick=async()=>{
+      const v=($('mdNickIn').value||'').trim();
+      if(!v){toast('warn','새 닉네임을 적어 주세요','');return;}
+      if(v===(j.name||'')){toast('warn','지금 닉네임과 같습니다','');return;}
+      busy(ng,true,'');
+      try{ const r=await admCall({act:'mnick',id:j.id,nick:v});
+        if(r&&r.ok){toast('ok','닉네임을 변경했습니다',(r.before||'—')+' → '+r.after);mdRefresh();}
+        else toast('warn','변경하지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{busy(ng,false,'변경');}
+    };
+    /* 백업·복원 */
+    const ex=$('mdExport'); if(ex)ex.onclick=async()=>{
+      busy(ex,true,'');
+      try{ const r=await admCall({act:'mexport',id:j.id});
+        if(r&&r.ok&&r.backup){
+          const blob=new Blob([JSON.stringify(r.backup,null,2)],{type:'application/json'});
+          const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+          a.download='LIVE회원백업_'+j.id+'_'+kstDay()+'.json'; a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+          toast('ok','백업 파일을 저장했습니다',j.id);
+        } else toast('warn','내보내지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{busy(ex,false,'JSON 내보내기(다운로드)');}
+    };
+    const fb=$('mdImportFileBtn'), fi=$('mdImportFile');
+    if(fb&&fi){ fb.onclick=()=>fi.click();
+      fi.onchange=()=>{ const f=fi.files&&fi.files[0]; if(!f)return;
+        const rd=new FileReader();
+        rd.onload=()=>{ const t=$('mdImportIn'); if(t)t.value=String(rd.result||''); toast('ok','JSON 을 읽었습니다','가져오기 버튼으로 덮어쓰기'); };
+        rd.onerror=()=>toast('warn','파일을 읽지 못했습니다',''); rd.readAsText(f); fi.value='';
+      };
+    }
+    const ig=$('mdImportGo'); if(ig)ig.onclick=async()=>{
+      const txt=(($('mdImportIn')&&$('mdImportIn').value)||'').trim();
+      if(!txt){toast('warn','JSON 을 붙여넣거나 파일을 골라 주세요','');return;}
+      let data=null; try{ data=JSON.parse(txt); }catch(e){ toast('warn','JSON 형식이 아닙니다','내용을 확인해 주세요'); return; }
+      const inc=(data&&data.user&&typeof data.user==='object')?data.user:data;
+      const nH=(inc&&Array.isArray(inc.holdings))?inc.holdings.length:0;
+      const nT=(inc&&Array.isArray(inc.tradeLog))?inc.tradeLog.length:0;
+      if(!await askConfirm('회원 데이터 가져오기(덮어쓰기)',`<div class="md-cf"><b>${esc(who)}</b> 의 데이터를 이 JSON 으로 <b>덮어씁니다</b>.<br>· 보유 ${nH}종목 · 거래 ${nT}건 · 예수금 ${(inc&&inc.cash!=null)?KRW(+inc.cash||0)+'원':'—'}<br><small>지금 데이터는 되돌릴 수 없습니다(먼저 내보내기를 권장).</small></div>`,{html:true,okLabel:'다음',danger:true}))return;
+      const typed=await askText('확인 문구',{desc:`<b>${esc(j.id)}</b> 아이디를 그대로 입력하면 가져오기가 실행됩니다.`,html:true,placeholder:j.id,maxLen:40});
+      if(typed==null)return;
+      if(String(typed).trim().toLowerCase()!==String(j.id).toLowerCase()){toast('warn','아이디가 다릅니다','가져오기를 취소했습니다');return;}
+      busy(ig,true,'');
+      try{ const r=await admCall({act:'mimport',id:j.id,data,memo:'JSON 복원'});
+        if(r&&r.ok){toast('ok','가져오기 완료','초기화 세대 #'+r.resetEpoch);mdRefresh();}
+        else toast('warn','가져오지 못했습니다',(r&&r.msg)||'');
+      }catch(e){toast('warn','서버 연결 실패','');} finally{busy(ig,false,'JSON 가져오기(덮어쓰기)');}
+    };
+    /* 계좌별 예수금 처리(기존 usetcash·ucashlock) */
     document.querySelectorAll('#udOut .ud-acct').forEach(box=>{
       const acctId=box.dataset.acct;
       const ap=box.querySelector('.ud-apply');
@@ -26950,11 +27295,11 @@ function wireAdmTools(){
         if(!raw||isNaN(amount)){toast('warn','금액을 넣어 주세요','');return;}
         const memo=(box.querySelector('.ud-memo').value||'').trim();
         const lbl=(mode==='add'?'증감':'지정')+' '+(cur==='usd'?'$':'')+amount.toLocaleString();
-        if(!await askConfirm('예수금 처리',`${$('udId').value} · ${acctId}\n${lbl}${memo?'\n사유: '+memo:''}`,{okLabel:'적용'}))return;
-        busy(ap,true,'적용');
-        try{const j2=await admCall({act:'usetcash',id:($('udId').value||'').trim(),acctId,mode,cur,amount,memo});
+        if(!await askConfirm('예수금 처리',`${who} · ${acctId}\n${lbl}${memo?'\n사유: '+memo:''}`,{okLabel:'적용'}))return;
+        busy(ap,true,'');
+        try{const j2=await admCall({act:'usetcash',id:j.id,acctId,mode,cur,amount,memo});
           if(j2&&j2.ok){toast('ok','예수금 처리 완료',(cur==='usd'?'$':'')+(j2.before||0).toLocaleString()+' → '+(cur==='usd'?'$':'')+(j2.after||0).toLocaleString());
-            udGo.click();}
+            mdRefresh();}
           else toast('warn','처리하지 못했습니다',(j2&&j2.msg)||(j2&&j2.err)||'');
         }catch(e){toast('warn','서버 연결 실패','');}
         finally{busy(ap,false,'적용');}
@@ -26963,19 +27308,72 @@ function wireAdmTools(){
       lk.onclick=async()=>{
         const now=/복구/.test(lk.textContent);      /* 복구 = 다시 1회 허용 */
         if(!await askConfirm('1회 변경 권한',now?'이 계좌에 예수금 즉시 변경 1회를 다시 허용합니다.':'이 계좌의 1회 권한을 사용한 것으로 표시합니다.',{okLabel:'적용'}))return;
-        const j2=await admCall({act:'ucashlock',id:($('udId').value||'').trim(),acctId,on:!now});
-        if(j2&&j2.ok){toast('ok','권한이 변경되었습니다','');udGo.click();}
+        const j2=await admCall({act:'ucashlock',id:j.id,acctId,on:!now});
+        if(j2&&j2.ok){toast('ok','권한이 변경되었습니다','');mdRefresh();}
         else toast('warn','변경하지 못했습니다','');
       };
     });
   };
   const udGo=$('udGo'); if(udGo)udGo.onclick=async()=>{
-    const id=($('udId').value||'').trim();
+    const id=($('udId').value||'').trim().toLowerCase();
     if(!id){out('udOut','<b class="bad">아이디를 넣어 주세요</b>');return;}
-    busy(udGo,true,'데이터 불러오기');
-    try{ udRender(await admCall({act:'udata',id})); }
-    catch(e){ out('udOut','<b class="bad">서버 연결 실패</b>'); }
-    finally{ busy(udGo,false,'데이터 불러오기'); }
+    busy(udGo,true,'불러오는 중…');
+    try{ udRender(await admCall({act:'mdata',id})); }
+    catch(e){ out('udOut','<b class="bad">서버 연결 실패</b>'); mdCur=null; }
+    finally{ busy(udGo,false,'회원 데이터 불러오기'); }
+  };
+
+  /* ── 회원 검색 · 다중 선택 일괄 초기화 ─────────────────────────────────── */
+  const mbBox=$('mbScopes'); if(mbBox&&!mbBox._w){ mbBox.innerHTML=mdScopesHtml('mb'); mbBox._w=true; }
+  let mbRows=[];
+  const mbDraw=(j)=>{
+    mbRows=(j&&j.rows)||[];
+    if(!mbRows.length){ out('mbOut','<b>해당하는 회원이 없습니다</b>'); return; }
+    out('mbOut',`<div class="mb-top"><label class="md-ck"><input type="checkbox" id="mbAll"><span>전체 선택</span></label>
+        <span class="mb-n">${mbRows.length}명${j.cursor?' · 더 있음(앞글자를 좁혀 보세요)':''}</span></div>
+      <div class="mb-list">${mbRows.map(r=>`<label class="mb-row"><input type="checkbox" class="mb-ck" value="${esc(r.id)}">
+        <b>${esc(r.name||r.id)}</b><i>@${esc(r.id)}</i><span class="ud-tier">${esc(r.tier||'free')}</span>${r.suspended?'<span class="ud-pill used">정지</span>':''}</label>`).join('')}</div>`);
+    const all=$('mbAll'); if(all)all.onchange=()=>document.querySelectorAll('#mbOut .mb-ck').forEach(c=>{c.checked=all.checked;});
+  };
+  const mbList=$('mbList'); if(mbList)mbList.onclick=async()=>{
+    busy(mbList,true,'찾는 중…');
+    try{ mbDraw(await admCall({act:'users',q:($('mbQ').value||'').trim()})); }
+    catch(e){ out('mbOut','<b class="bad">서버 연결 실패</b>'); }
+    finally{ busy(mbList,false,'회원 찾기'); }
+  };
+  const mbGo=$('mbGo'); if(mbGo)mbGo.onclick=async()=>{
+    const ids=[...document.querySelectorAll('#mbOut .mb-ck:checked')].map(c=>c.value);
+    const scopes=mdChecked(mbBox);
+    const phrase=($('mbConfirm').value||'').trim();
+    if(!ids.length){out('mbMsg','<b class="bad">초기화할 회원을 골라 주세요</b>');return;}
+    if(!scopes.length){out('mbMsg','<b class="bad">초기화할 항목을 하나 이상 골라 주세요</b>');return;}
+    if(phrase!=='초기화'){out('mbMsg','<b class="bad">확인 문구로 초기화 세 글자를 정확히 입력해 주세요</b>');return;}
+    const nameOf=(id)=>{ const r=mbRows.find(x=>x.id===id); return (r&&r.name)?`${r.name} (@${id})`:'@'+id; };
+    const ok=await askConfirm('회원 일괄 초기화',`<div class="md-cf"><b>${ids.length}명</b> 회원에게 같은 초기화를 실행합니다.<br>${ids.slice(0,12).map(x=>'· '+esc(nameOf(x))).join('<br>')}${ids.length>12?'<br>… 외 '+(ids.length-12)+'명':''}<br><span style="color:#e5484d">${esc(scopes.map(mdLabel).join(' · '))}</span><br><small>되돌릴 수 없습니다.</small></div>`,{html:true,okLabel:'일괄 초기화',danger:true});
+    if(!ok)return;
+    busy(mbGo,true,'처리 중…');
+    try{ const r=await admCall({act:'mbulk',ids,scopes,confirm:phrase,memo:'일괄 초기화'});
+      if(r&&r.ok){ out('mbMsg',`<b>완료</b> · ${r.done}/${r.total}명 초기화`+(r.done<r.total?' · 실패 '+r.result.filter(x=>!x.ok).map(x=>x.id+'('+(x.err||'')+')').join(', '):''));
+        toast('ok','일괄 초기화 완료',r.done+'/'+r.total+'명'); $('mbConfirm').value=''; mdRefresh(); }
+      else out('mbMsg','<b class="bad">'+esc((r&&r.msg)||'실행하지 못했습니다')+'</b>');
+    }catch(e){ out('mbMsg','<b class="bad">서버 연결 실패</b>'); }
+    finally{ busy(mbGo,false,'선택 회원 일괄 초기화'); }
+  };
+
+  /* ── 감사 로그 ─────────────────────────────────────────────────────────── */
+  const mdAuditDraw=(j)=>{
+    const items=(j&&j.items)||[];
+    out('mdAuditOut', items.length? items.slice(0,30).map(x=>`<div class="ud-log"><span class="num">${mdTime(x.at)}</span>
+        <b>${esc(mdActName(x.act))}</b><span class="md-au-id">${esc(x.id==='*'?'여러 회원':'@'+x.id)}</span>
+        ${x.name?'<i>'+esc(x.name)+'</i>':''}${x.scopes&&x.scopes.length?`<i>${esc(x.scopes.map(mdLabel).join(' · '))}</i>`:''}
+        ${x.op?`<i>${esc(mdOpName(x.op))}</i>`:''}${x.n!=null&&x.act==='mbulk'?`<i>${x.n}/${x.total}명</i>`:''}${x.memo?`<span class="ud-memo-t">${esc(x.memo)}</span>`:''}</div>`).join('')
+      : '<span>기록이 없습니다</span>');
+  };
+  const mdAudit=$('mdAudit'); if(mdAudit)mdAudit.onclick=async()=>{
+    busy(mdAudit,true,'불러오는 중…');
+    try{ mdAuditDraw(await admCall({act:'maudit'})); }
+    catch(e){ out('mdAuditOut','<b class="bad">서버 연결 실패</b>'); }
+    finally{ busy(mdAudit,false,'감사 로그 새로고침'); }
   };
 
   /* ── [v17.8.48] 무료 체험권 코드 관리 배선 ─────────────────────────────────── */

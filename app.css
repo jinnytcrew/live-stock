@@ -10420,3 +10420,85 @@ td.tk-up,td.tk-dn,th.tk-up,th.tk-dn{transform-origin:50% 50%;border-radius:0}
 .usg-tbl>div{display:flex;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--border-soft,#e4e8ef);font-size:12.4px}
 .usg-tbl span{font-weight:900;color:var(--sub,#475467)}
 .usg-tbl b{font-weight:800}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.60] 관리자 → 회원 데이터 관리 (계좌 초기화·보유·주문·보안·백업)
+   ──────────────────────────────────────────────────────────────────────────────
+   기존 관리자 카드 톤(as-h·ud-*)을 그대로 이어받아 두 열 격자로 나눈다. */
+.md-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(max-width:760px){.md-grid{grid-template-columns:1fr}}
+.md-card{border:1px solid var(--border);border-radius:14px;padding:14px 15px;background:var(--panel);min-width:0;
+  box-shadow:0 2px 10px rgba(10,16,30,.04)}
+.md-card.md-danger-zone{border-color:color-mix(in srgb,#e5484d 30%,var(--border))}
+.md-t{font-size:13.5px;font-weight:900;letter-spacing:-.3px;display:flex;align-items:center;gap:6px}
+.md-t i{font-style:normal;font-size:10.5px;font-weight:800;color:var(--sub-2);margin-left:auto}
+.md-d{font-size:11.5px;line-height:1.6;color:var(--sub);margin:5px 0 10px;font-weight:600}
+.md-d b{color:var(--text)}
+.md-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin:8px 0 10px}
+.md-ck{display:flex!important;flex-direction:row!important;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--border);
+  border-radius:10px;background:color-mix(in srgb,var(--bg) 55%,transparent);cursor:pointer;font-size:11.5px;font-weight:800;
+  color:var(--text);line-height:1.3;min-width:0}
+.md-ck input{width:15px!important;height:15px;margin:0;flex:none;accent-color:var(--brand)}
+.md-ck b,.mb-row b{color:var(--text)}
+.md-ck span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.md-ck:has(input:checked){border-color:color-mix(in srgb,#e5484d 45%,var(--border));
+  background:color-mix(in srgb,#e5484d 7%,var(--panel))}
+.md-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.md-presets .mc-btn{padding:8px 12px;font-size:11.5px}
+.md-note{margin:6px 0 8px;padding:9px 12px;border-radius:11px;font-size:11.8px;font-weight:800;line-height:1.5}
+.md-note.warn{color:#9a3412;background:color-mix(in srgb,#f97316 10%,var(--panel));border:1px solid color-mix(in srgb,#f97316 30%,var(--border))}
+html.dark .md-note.warn{color:#fdba74}
+.ud-id{font-size:11.5px;font-weight:800;color:var(--sub-2)}
+.ud-at{font-size:10.5px;font-weight:800;color:var(--sub-2)}
+.md-holds,.md-ords{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.md-hold,.md-ord{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--border-soft);
+  border-radius:10px;background:color-mix(in srgb,var(--bg) 45%,transparent);font-size:11.8px;min-width:0}
+.md-h-nm,.md-o-nm{display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 120px;overflow:hidden}
+.md-h-nm b,.md-o-nm b{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-h-nm i,.md-o-nm i{font-style:normal;color:var(--sub-2);font-weight:700;flex:none}
+.md-hold .md-qty,.md-hold .md-avg{width:88px;flex:none;padding:6px 8px;border:1px solid var(--border);border-radius:8px;
+  background:var(--panel);color:var(--text);font-weight:800;font-size:11.8px;text-align:right}
+.md-x{font-size:10.5px;color:var(--sub-2);font-weight:700;flex:none}
+.md-hold .mc-btn,.md-ord .mc-btn{padding:6px 11px;font-size:11px;flex:none}
+.md-o-k{font-size:10.5px;font-weight:900;padding:3px 8px;border-radius:99px;flex:none}
+.md-o-k.buy{color:#b91c1c;background:#fee2e2}
+.md-o-k.sell{color:#1d4ed8;background:#dbeafe}
+html.dark .md-o-k.buy{color:#fca5a5;background:rgba(239,68,68,.16)}
+html.dark .md-o-k.sell{color:#93c5fd;background:rgba(59,130,246,.16)}
+.md-o-px{font-weight:800;color:var(--sub);flex:none}
+.md-sec-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;
+  border-top:1px solid var(--border-soft)}
+.md-sec-row:first-of-type{border-top:0}
+.md-sec-row>div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 180px}
+.md-sec-row b{font-size:12px;font-weight:900}
+.md-sec-row span{font-size:11px;color:var(--sub);font-weight:600;line-height:1.45}
+.md-sec-row .mc-btn{padding:7px 12px;font-size:11.5px;flex:none}
+.md-nick-box{display:flex;gap:6px;align-items:center;flex:1 1 200px}
+.md-nick-box input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel);
+  color:var(--text);font-weight:800;font-size:12px}
+.md-card textarea.as-area{margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
+.md-cf{font-size:12.5px;line-height:1.65;text-align:left}
+.md-cf small{color:var(--sub-2)}
+.mb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.mb-top .md-ck{padding:5px 9px}
+.mb-n{font-size:11px;font-weight:800;color:var(--sub-2)}
+.mb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.mb-row{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--border);
+  border-radius:10px;background:color-mix(in srgb,var(--bg) 45%,transparent);cursor:pointer;min-width:0;font-size:11.8px}
+.mb-row input{width:15px!important;height:15px;margin:0;flex:none;accent-color:var(--brand)}
+.mb-row b{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mb-row i{font-style:normal;color:var(--sub-2);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mb-row .ud-tier{margin-left:auto;flex:none}
+.md-au-id{color:var(--sub-2);font-weight:800}
+
+/* 다크 테마 — 관리자 카드가 흰 배경(.panel 기본값)으로 남아 글자가 묻히던 문제 보정 */
+html[data-theme="dark"] #view-admin .panel,
+html[data-theme="dark"] #view-admin .adm-sec{background:var(--panel);border-color:var(--border);color:var(--text)}
+html[data-theme="dark"] #view-admin .as-d,html[data-theme="dark"] #view-admin .as-d b{color:var(--sub)}
+html[data-theme="dark"] #view-admin .adm-sec label{color:var(--sub)}
+html[data-theme="dark"] #view-admin .md-ck{color:var(--text)}
+html[data-theme="dark"] #view-admin .md-d{color:var(--sub)}
+html[data-theme="dark"] #view-admin .md-hold,html[data-theme="dark"] #view-admin .md-ord,
+html[data-theme="dark"] #view-admin .mb-row,html[data-theme="dark"] #view-admin .md-ck{background:color-mix(in srgb,var(--bg) 60%,var(--panel))}
+html[data-theme="dark"] #view-admin .md-ck:has(input:checked){background:color-mix(in srgb,#e5484d 18%,var(--panel))}
+html[data-theme="dark"] #view-admin .ud-sum span{background:color-mix(in srgb,var(--bg) 55%,var(--panel))}
