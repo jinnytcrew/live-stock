@@ -30222,7 +30222,8 @@ try{
      세부 수치를 바꿔 저장하면 서버가 '커스텀 (기반: …)' 배지를 붙인다.
    ══════════════════════════════════════════════════════════════════════════════ */
 var AI_UI = { state: null, draft: null, tab: 'basic', logFilter: 'all', busy: false, dirty: false,
-  analyze: null, analyzeBusy: false, toastSeen: 0, pollT: null, trialPreview: '', pushBusy: false };
+  analyze: null, analyzeBusy: false, toastSeen: 0, pollT: null, trialPreview: '', pushBusy: false,
+  styleSel: null, stylePreview: null };   /* [v17.8.62] 성향 중복 선택 — 카드 선택(대기)·서버 조합 미리보기 */
 
 var AI_STRAT_OPTS = [['balanced', '⚖️ 균형형 (MA + RSI)'], ['dip', '📉 눌림목 반등형'], ['momentum', '🚀 모멘텀 추세형'],
   ['dca', '💰 적립식 분할매수 (DCA)'], ['custom', '🛠️ 커스텀 조합 (AND/OR)'], ['ipo', '🚀 신규 상장주 AI 전용']];
@@ -30265,20 +30266,149 @@ const aiFldNum = (label, p, cfg, opt) => { opt = opt || {}; return `<label class
 const aiChk = (label, p, cfg, note) => `<label class="ai-chk"><input type="checkbox" data-ai="${p}" ${aiV(cfg, p) ? 'checked' : ''}><span>${label}</span>${note ? `<em>${note}</em>` : ''}</label>`;
 const aiGrp = (title, inner, sub) => `<div class="ai-grp"><div class="ai-grp-h"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><div class="ai-grid">${inner}</div></div>`;
 
-/* ── 성향 프리셋 카드 ─────────────────────────────────────────────────────── */
+/* ── [v17.8.62] 투자 성향 중복 선택 — 카드 선택·조합 미리보기·프리셋 조합 적용 ── */
+function aiStyleApplied(S) {
+  const cfg = AI_UI.draft || (S && S.bot && S.bot.cfg) || {};
+  const ks = Array.isArray(cfg.investmentStyles) ? cfg.investmentStyles : [];
+  return ks.filter(k => ((S && S.styles) || []).some(x => x.key === k));
+}
+function aiStyleSelOf(S) {
+  const applied = aiStyleApplied(S);
+  const sel = Array.isArray(AI_UI.styleSel) ? AI_UI.styleSel : applied;
+  return sel.filter(k => ((S && S.styles) || []).some(x => x.key === k));
+}
+function aiStyleShortsOf(S, keys) {
+  return (keys || []).map(k => { const m = ((S && S.styles) || []).find(x => x.key === k); return m ? m.short : k; });
+}
+function aiStyleLabelOf(S, keys, custom) {
+  const sh = aiStyleShortsOf(S, keys);
+  if (!keys || !keys.length) return '';
+  if (custom) return '커스텀 (기반: ' + sh.join(' + ') + ')';
+  if (keys.length === 1) { const m = ((S && S.styles) || []).find(x => x.key === keys[0]); return m ? m.label : keys[0]; }
+  return '복합 성향 (' + keys.length + '개): ' + sh.join(' + ');
+}
+/* 세부 파라미터를 직접 건드렸는지 — 편집 중인 초안이면 서버 미리보기 기준값과 비교 */
+function aiDraftStyleCustom(S) {
+  const cfg = AI_UI.draft || S.bot.cfg;
+  const applied = aiStyleApplied(S);
+  if (!applied.length) return false;
+  if (!AI_UI.draft) return !!cfg.styleCustom;
+  const pv = AI_UI.stylePreview;
+  if (!pv || !pv.ok || !Array.isArray(pv.fields) || !Array.isArray(pv.keys) || pv.keys.join(',') !== applied.join(',')) return !!cfg.styleCustom;
+  for (const f of pv.fields) {
+    if (f === 'ipoMode') {
+      for (const k of (pv.ipoFields || [])) {
+        if (JSON.stringify(cfg.ipoMode ? cfg.ipoMode[k] : undefined) !== JSON.stringify(pv.cfg.ipoMode ? pv.cfg.ipoMode[k] : undefined)) return true;
+      }
+      continue;
+    }
+    if (JSON.stringify(cfg[f]) !== JSON.stringify(pv.cfg[f])) return true;
+  }
+  return false;
+}
 function aiStylesHtml(S) {
-  const cfg = S.bot.cfg;
-  const cur = (S.styles || []).find(x => x.key === cfg.investmentStyle);
-  return `<div class="ai-sec-h"><b>🎯 투자 성향 프리셋 <em>10종</em></b><span>탭하면 전략·지표·리스크·시간대가 한 번에 세팅됩니다</span></div>
+  const cfg = AI_UI.draft || S.bot.cfg;
+  const applied = aiStyleApplied(S);
+  const sel = aiStyleSelOf(S);
+  const custom = aiDraftStyleCustom(S);
+  const pending = sel.join(',') !== applied.join(',');
+  const pv = AI_UI.stylePreview;
+  const pvOk = !!(pv && pv.ok && Array.isArray(pv.keys) && pv.keys.join(',') === sel.join(','));
+  const appliedTxt = applied.length ? aiStyleLabelOf(S, applied, custom) : '';
+  const pendTxt = sel.length ? aiStyleLabelOf(S, sel, false) : '';
+  return `<div class="ai-sec-h"><b>🎯 투자 성향 프리셋 <em>10종 · 중복 선택</em></b><span>여러 개를 탭해 조합하세요 — 선택한 성향의 권장값을 평균·합집합으로 합칩니다</span></div>
   <div class="ai-style-grid">${(S.styles || []).map(x => {
-    const on = cfg.investmentStyle === x.key;
+    const idx = sel.indexOf(x.key);
+    const on = idx >= 0;
     const rb = /매우/.test(x.risk) ? 'r4' : /높음/.test(x.risk) ? 'r3' : /보통/.test(x.risk) ? 'r2' : 'r1';
-    return `<button type="button" class="ai-style ${on ? 'on' : ''}" data-ai-act="style" data-style="${x.key}">
-      <span class="ai-style-t">${aiEsc(x.label)}</span>
+    return `<button type="button" class="ai-style ${on ? 'on' : ''}" data-ai-act="style" data-style="${x.key}" aria-pressed="${on}">
+      <span class="ai-style-top"><span class="ai-style-t">${aiEsc(x.label)}</span><span class="ai-style-mk">${on ? `<i class="ai-style-ord" title="선택 순서">${idx + 1}</i><i class="ai-style-ck">✓</i>` : ''}</span></span>
       <span class="ai-style-b"><i class="ai-risk ${rb}">위험 ${aiEsc(x.risk)}</i><em>${aiEsc(x.hold)}</em></span>
       <span class="ai-style-d">${aiEsc(x.desc)}</span></button>`;
   }).join('')}</div>
-  ${cur ? `<div class="ai-style-cur">현재 성향: <b>${aiEsc(cur.label)}</b> ${cfg.styleCustom ? `<span class="ai-cust">커스텀 (기반: ${aiEsc(cur.short)})</span>` : '<span class="ai-fit">프리셋 일치</span>'}</div>` : '<div class="ai-style-cur">현재 성향: <span class="ai-muted">프리셋 미선택 — 직접 설정 또는 위 칩을 탭하세요</span></div>'}`;
+  <div class="ai-style-cur">현재 성향: ${applied.length ? `<b>${aiEsc(appliedTxt)}</b> ${custom ? '<span class="ai-cust">세부값 변경됨</span>' : '<span class="ai-fit">프리셋 일치</span>'}` : '<span class="ai-muted">프리셋 미선택 — 직접 설정 또는 위 카드를 탭하세요</span>'}</div>
+  ${pending ? `<div class="ai-style-pend">🔄 선택 변경 → <b>${aiEsc(pendTxt)}</b> — 아래 <b>프리셋 조합 적용</b>을 누르면 폼 값에 반영됩니다</div>` : ''}
+  <div class="ai-style-pv" id="aiStylePv">
+    <div class="ai-style-pv-h">🧪 조합 적용 미리보기 <span>${sel.length}개 선택${sel.length > 1 ? ' · 블렌딩' : ''}</span></div>
+    <div class="ai-style-pv-t">${pvOk ? aiEsc(pv.text) : (sel.length ? '조합 계산 중…' : '성향 카드를 탭하세요')}</div>
+  </div>
+  <div class="ai-style-acts">
+    <button type="button" class="ai-btn primary" data-ai-act="styleapply" ${(!pending && !custom && pvOk) ? 'disabled' : ''}>✨ 프리셋 조합 적용</button>
+    <span class="ai-muted">${pending ? '폼에 반영한 뒤 💾 설정 저장을 눌러 서버에 반영하세요' : (applied.length ? (custom ? '세부값을 바꿔 저장하면 커스텀 (기반: …)으로 표시됩니다' : '현재 조합이 폼·서버에 적용되어 있습니다') : '세부값을 바꿔 저장하면 커스텀 (기반: …)으로 표시됩니다')}</span>
+  </div>`;
+}
+function aiRefreshStylePanel() {
+  const S = AI_UI.state; if (!S) return;
+  if ($('aiStyles')) $('aiStyles').innerHTML = aiStylesHtml(S);
+}
+async function aiFetchStylePreview(keys) {
+  if (!keys || !keys.length) { AI_UI.stylePreview = null; return null; }
+  const j = await aiApi('preview', 'POST', { styles: keys });
+  if (j && j.ok) { AI_UI.stylePreview = j; return j; }
+  return null;
+}
+async function aiEnsureStylePreview() {
+  const S = AI_UI.state; if (!S) return;
+  const sel = aiStyleSelOf(S);
+  if (!sel.length) { AI_UI.stylePreview = null; return; }
+  const pv = AI_UI.stylePreview;
+  if (pv && pv.ok && Array.isArray(pv.keys) && pv.keys.join(',') === sel.join(',')) return;
+  const j = await aiFetchStylePreview(sel);
+  if (j && AI_UI.state && aiStyleSelOf(AI_UI.state).join(',') === sel.join(',')) aiRefreshStylePanel();
+}
+async function aiToggleStyle(key) {
+  const S = AI_UI.state; if (!S) return;
+  let sel = aiStyleSelOf(S).slice();
+  if (sel.includes(key)) {
+    if (sel.length <= 1) { toast('warn', '성향은 최소 1개 이상 선택해야 해요', '성향을 모두 끄려면 [기본값 복원]을 눌러 주세요'); return; }
+    sel = sel.filter(k => k !== key);
+  } else {
+    if (sel.length >= 10) { toast('warn', '성향은 최대 10개까지 선택할 수 있어요', ''); return; }
+    sel.push(key);
+  }
+  AI_UI.styleSel = sel;
+  aiRefreshStylePanel();
+  const j = await aiFetchStylePreview(sel);
+  if (j) aiRefreshStylePanel();
+  else toast('warn', '조합 미리보기를 불러오지 못했어요', '잠시 후 다시 시도해 주세요');
+}
+/* 프리셋 조합 적용 — 서버 미리보기의 블렌딩 결과를 폼 초안에 즉시 반영(저장은 💾 설정 저장) */
+function aiMergeStyleCfg(S, cur, pv, keys) {
+  const def = pv && pv.cfg; if (!def) return aiDeepClone(cur);
+  const out = aiDeepClone(def);
+  const keep = ['on', 'budget', 'universe', 'targetMode', 'market', 'maxSymbols', 'maxPositions', 'notifications', 'presets', 'execMode', 'sessionMode', 'avoidOpenMin', 'avoidCloseMin'];
+  keep.forEach(k => { if (cur[k] !== undefined) out[k] = aiDeepClone(cur[k]); });
+  if (cur.presets === undefined && S && S.bot && S.bot.cfg) out.presets = aiDeepClone(S.bot.cfg.presets || []);
+  if (cur.on === undefined && S && S.bot && S.bot.cfg) out.on = !!S.bot.cfg.on;
+  if (pv.ipoFromStyle) {
+    out.ipoMode = aiDeepClone(def.ipoMode || {});
+    out.ipoMode.manualCodes = aiDeepClone((cur.ipoMode && cur.ipoMode.manualCodes) || (S && S.bot && S.bot.cfg.ipoMode && S.bot.cfg.ipoMode.manualCodes) || []);
+  } else {
+    out.ipoMode = aiDeepClone(cur.ipoMode || (S && S.bot && S.bot.cfg.ipoMode) || def.ipoMode || {});
+    /* 직전 조합에 'ipo' 가 있었는데 이번엔 뺐다면 자동으로 켜졌던 모드를 내린다(서버 규칙과 동일) */
+    const prevKs = Array.isArray(cur.investmentStyles) ? cur.investmentStyles : ((S && S.bot && S.bot.cfg && S.bot.cfg.investmentStyles) || []);
+    if (prevKs.includes('ipo')) out.ipoMode.enabled = false;
+  }
+  out.investmentStyles = keys.slice();
+  out.styleCustom = false;
+  out.investmentStyle = keys.length === 1 ? keys[0] : 'multi';
+  if (cur.notifications === undefined && S && S.bot && S.bot.cfg) out.notifications = aiDeepClone(S.bot.cfg.notifications || def.notifications || {});
+  return out;
+}
+async function aiApplyStyleCombo() {
+  const S = AI_UI.state; if (!S) return;
+  const sel = aiStyleSelOf(S);
+  if (!sel.length) { toast('warn', '먼저 성향 카드를 1개 이상 선택해 주세요', ''); return; }
+  let pv = AI_UI.stylePreview;
+  if (!pv || !pv.ok || !Array.isArray(pv.keys) || pv.keys.join(',') !== sel.join(',')) {
+    pv = await aiFetchStylePreview(sel);
+    if (!pv) { toast('warn', '조합 미리보기를 불러오지 못했어요', '잠시 후 다시 시도해 주세요'); return; }
+  }
+  const cur = aiCollectForm() || aiDeepClone(S.bot.cfg);
+  AI_UI.draft = aiMergeStyleCfg(S, cur, pv, sel);
+  AI_UI.dirty = true;
+  aiRenderAll();
+  toast('ok', '프리셋 조합 적용', aiStyleLabelOf(S, sel, false) + ' — 💾 설정 저장을 눌러 서버에 반영하세요');
 }
 
 /* ── 대시보드 ─────────────────────────────────────────────────────────────── */
@@ -30305,7 +30435,17 @@ function aiDashHtml(S) {
   const badges = [];
   badges.push(`<span class="ai-bdg ${cfg.execMode === 'real' ? 'real' : 'sim'}">${cfg.execMode === 'real' ? '💼 모의계좌 실체결' : '🧪 가상 시뮬레이션'}</span>`);
   badges.push(`<span class="ai-bdg">${aiEsc(stratLabel)}</span>`);
-  if (cfg.investmentStyle) badges.push(`<span class="ai-bdg">${aiEsc((S.styles.find(x => x.key === cfg.investmentStyle) || {}).short || cfg.investmentStyle)}${cfg.styleCustom ? ' · 커스텀' : ''}</span>`);
+  {
+    /* [v17.8.62] 상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …) */
+    const sk = Array.isArray(cfg.investmentStyles) ? cfg.investmentStyles.filter(k => (S.styles || []).some(x => x.key === k)) : [];
+    if (sk.length) {
+      const cust = !!cfg.styleCustom;
+      const sh = aiStyleShortsOf(S, sk);
+      const txt = cust ? ('커스텀 (기반: ' + sh.join(' + ') + ')')
+        : (sk.length === 1 ? (((S.styles || []).find(x => x.key === sk[0]) || {}).short || sk[0]) : ('복합 성향 (' + sk.length + '개): ' + sh.join(' + ')));
+      badges.push(`<span class="ai-bdg style ${cust ? 'cust' : ''}">${aiEsc(txt)}</span>`);
+    }
+  }
   badges.push(`<span class="ai-bdg">${cfg.intervalMin}분 주기</span>`);
   badges.push(`<span class="ai-bdg">${m.krOpen ? '🇰🇷 국내장 열림' : '🇰🇷 국내장 닫힘'} · ${m.usOpen ? '🇺🇸 미국장 열림' : '🇺🇸 닫힘'}</span>`);
   const posChips = (sm.positions || []).map(p => `<span class="ai-pos ${p.pnl >= 0 ? 'up' : 'down'}">${p.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(p.name)} <i>${aiEsc(p.code)}</i> ${p.qty}주 · ${aiPct(p.roi)}${p.ipo ? ' · IPO' : ''}</span>`).join('');
@@ -30518,7 +30658,7 @@ function aiAnalyzeHtml() {
   const items = a.items || [];
   const badge = (act) => act === 'buy' ? '<span class="ai-badge buy">매수</span>' : act === 'sell' ? '<span class="ai-badge sell">매도</span>' : '<span class="ai-badge hold">관망</span>';
   return `<div class="panel ai-panel ai-analyze">
-    <div class="ai-sec-h"><b>🔎 즉시 신호 분석 <em>${a.kstNow || ''}</em></b><span>체결 없음 미리보기 · 국내 ${a.market && a.market.krOpen ? '열림' : '닫힘'} / 미국 ${a.market && a.market.usOpen ? '열림' : '닫힘'} · 전략 ${aiEsc(a.strategy)}${a.investmentStyleLabel ? ' · ' + aiEsc(a.investmentStyleLabel) : ''}${a.styleCustom ? ' (커스텀)' : ''}</span></div>
+    <div class="ai-sec-h"><b>🔎 즉시 신호 분석 <em>${a.kstNow || ''}</em></b><span>체결 없음 미리보기 · 국내 ${a.market && a.market.krOpen ? '열림' : '닫힘'} / 미국 ${a.market && a.market.usOpen ? '열림' : '닫힘'} · 전략 ${aiEsc(a.strategy)}${a.styleCustom ? (' · ' + aiEsc('커스텀 (기반: ' + ((a.styleSummary && a.styleSummary.base) || a.investmentStyleLabel || '') + ')')) : (a.investmentStyleLabel ? ' · ' + aiEsc(a.investmentStyleLabel) : '')}</span></div>
     ${a.test ? '<div class="ai-note">테스트 모드 — 실제 체결·기록 없이 판단만 보여 줍니다.</div>' : ''}
     ${items.length ? `<div class="ai-an-list">${items.map(it => `<div class="ai-an-item">
       <div class="ai-an-h"><b>${it.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(it.name || it.code)} <i>${aiEsc(it.code)}</i></b>${badge(it.action)}${it.score ? `<span class="ai-an-score">확신도 ${it.score}</span>` : ''}${it.hasPos ? '<span class="ai-an-pos">보유중</span>' : ''}</div>
@@ -30588,8 +30728,10 @@ async function aiLoadState() {
   AI_UI.busy = false;
   if (j && j.ok) {
     AI_UI.state = j; AI_UI.draft = null; AI_UI.dirty = false; AI_UI.forUser = currentUser;
+    AI_UI.styleSel = Array.isArray(j.bot.cfg.investmentStyles) ? j.bot.cfg.investmentStyles.slice() : [];
+    AI_UI.stylePreview = null;
     try { const logs = j.bot.log || []; AI_UI.toastSeen = logs.length ? Math.max(...logs.map(l => +l.at || 0)) : Date.now(); } catch (e) {}
-    if (currentView === 'aitrade') aiRenderAll();
+    if (currentView === 'aitrade') { aiRenderAll(); aiEnsureStylePreview(); }
   } else if (currentView === 'aitrade') {
     const root = $('aiRoot');
     if (root) root.innerHTML = `<div class="panel ai-panel"><div class="empty">AI 자동매매 상태를 불러오지 못했어요${j && j.err ? ' (' + aiEsc(j.err) + ')' : ''}.<br><button type="button" class="ai-btn" data-ai-act="reload">다시 시도</button></div></div>`;
@@ -30600,8 +30742,14 @@ async function aiPoll() {
   const j = await aiApi('state', 'GET');
   if (!j || !j.ok) return;
   const prev = AI_UI.state; AI_UI.state = j;
+  /* 다른 기기에서 성향 조합이 바뀌면 카드 선택도 따라간다 */
+  if (!AI_UI.dirty) {
+    const ks = Array.isArray(j.bot.cfg.investmentStyles) ? j.bot.cfg.investmentStyles : [];
+    if ((AI_UI.styleSel || []).join(',') !== ks.join(',')) { AI_UI.styleSel = ks.slice(); aiEnsureStylePreview(); }
+  }
   aiInAppToasts(prev, j);
   aiRefreshDash();
+  aiRefreshStylePanel();
 }
 
 /* 앱 내 실시간 토스트 — 새 체결·위험 로그만 */
@@ -30624,6 +30772,11 @@ function aiInAppToasts(prev, cur) {
 function aiFormMarkDirty() {
   AI_UI.dirty = true;
   const d = $('aiDirty'); if (d) { d.className = 'on'; d.textContent = '● 저장되지 않은 변경이 있습니다'; }
+  /* [v17.8.62] 편집 중인 값을 초안에 반영해 커스텀 (기반: …) 배지를 바로 갱신한다 */
+  if (AI_UI.state && $('aiForm')) {
+    try { AI_UI.draft = aiCollectForm(); } catch (e) {}
+    aiRefreshStylePanel();
+  }
 }
 function aiCollectForm() {
   const S = AI_UI.state; if (!S) return null;
@@ -30652,17 +30805,22 @@ async function aiSaveConfig(extra, opts) {
   AI_UI.busy = false;
   if (j && j.ok) {
     AI_UI.state = j; AI_UI.draft = null; AI_UI.dirty = false;
+    AI_UI.styleSel = Array.isArray(j.bot.cfg.investmentStyles) ? j.bot.cfg.investmentStyles.slice() : [];
     aiRenderAll();
+    aiEnsureStylePreview();
     if (!opts || !opts.quiet) toast('ok', 'AI 설정을 저장했습니다', '서버 1분 크론에 바로 반영됩니다');
   } else toast('warn', '설정 저장 실패', (j && j.err) || '잠시 후 다시 시도해 주세요');
 }
 async function aiApplyStyle(key) {
   if (AI_UI.busy) return;
   AI_UI.busy = true;
-  const j = await aiApi('config', 'PUT', { applyStyle: key });
+  const j = await aiApi('config', 'PUT', { applyStyles: [key] });
   AI_UI.busy = false;
   if (j && j.ok) {
-    AI_UI.state = j; AI_UI.draft = null; AI_UI.dirty = false; aiRenderAll();
+    AI_UI.state = j; AI_UI.draft = null; AI_UI.dirty = false;
+    AI_UI.styleSel = Array.isArray(j.bot.cfg.investmentStyles) ? j.bot.cfg.investmentStyles.slice() : [];
+    AI_UI.stylePreview = null;
+    aiRenderAll(); aiEnsureStylePreview();
     const m = (j.styles || []).find(x => x.key === key);
     toast('ok', '성향 프리셋 적용', m ? (m.label + ' · 위험 ' + m.risk + ' · ' + m.hold) : key);
   } else toast('warn', '프리셋 적용 실패', (j && j.err) || '');
@@ -30761,7 +30919,10 @@ async function aiPresetLoad() {
   const sel = $('aiPresetSel'); if (!sel || sel.value === '') { toast('warn', '불러올 프리셋이 없습니다', ''); return; }
   const p = (S.bot.cfg.presets || [])[+sel.value]; if (!p) return;
   aiDraftMut(d => { const keep = { budget: d.budget, universe: d.universe, targetMode: d.targetMode, market: d.market, notifications: d.notifications, presets: d.presets, execMode: d.execMode }; Object.keys(d).forEach(k => delete d[k]); Object.assign(d, aiDeepClone(p.cfg), keep); });
+  AI_UI.styleSel = Array.isArray(AI_UI.draft && AI_UI.draft.investmentStyles) ? AI_UI.draft.investmentStyles.slice() : [];
+  AI_UI.stylePreview = null;
   aiRenderTabs();
+  aiRefreshStylePanel(); aiEnsureStylePreview();
   toast('ok', '프리셋 "' + p.name + '" 불러옴', '저장을 눌러 적용하세요');
 }
 function aiRestoreDefaults() {
@@ -30769,10 +30930,10 @@ function aiRestoreDefaults() {
   const def = S.defaults ? aiDeepClone(S.defaults) : null; if (!def) return;
   if (typeof confirm === 'function' && !confirm('세부 설정을 기본값으로 되돌릴까요? (예산·종목·알림·프리셋은 유지)')) return;
   aiDraftMut(d => {
-    const keep = { on: d.on, budget: d.budget, universe: d.universe, targetMode: d.targetMode, market: d.market, notifications: d.notifications, presets: d.presets, execMode: d.execMode, investmentStyle: d.investmentStyle, styleCustom: d.styleCustom, ipoMode: Object.assign({}, d.ipoMode, { manualCodes: (d.ipoMode && d.ipoMode.manualCodes) || [] }) };
+    const keep = { on: d.on, budget: d.budget, universe: d.universe, targetMode: d.targetMode, market: d.market, notifications: d.notifications, presets: d.presets, execMode: d.execMode, investmentStyle: d.investmentStyle, investmentStyles: (d.investmentStyles || []).slice(), styleCustom: d.styleCustom, ipoMode: Object.assign({}, d.ipoMode, { manualCodes: (d.ipoMode && d.ipoMode.manualCodes) || [] }) };
     Object.keys(d).forEach(k => delete d[k]); Object.assign(d, def, keep);
   });
-  aiRenderTabs(); toast('ok', '기본값으로 되돌렸습니다', '저장을 눌러 적용하세요');
+  aiRenderTabs(); aiRefreshStylePanel(); toast('ok', '기본값으로 되돌렸습니다', '저장을 눌러 적용하세요');
 }
 async function aiEnablePush() {
   if (AI_UI.pushBusy) return;
@@ -30847,7 +31008,8 @@ document.addEventListener('click', (e) => {
   const act = t.dataset.aiAct;
   try {
     if (act === 'toggle') aiToggle();
-    else if (act === 'style') aiApplyStyle(t.dataset.style);
+    else if (act === 'style') aiToggleStyle(t.dataset.style);
+    else if (act === 'styleapply') aiApplyStyleCombo();
     else if (act === 'analyze') aiAnalyze();
     else if (act === 'runonce') aiRunOnce();
     else if (act === 'save') aiSaveConfig();

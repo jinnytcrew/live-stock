@@ -16237,18 +16237,17 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.61",
-  releasedAt: "2026-12-28 02:30",
+  version: "17.8.62",
+  releasedAt: "2026-12-28 08:05",
   notes: [
-    "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
-    "한 기기의 옛 장부가 다른 기기의 최신 예수금·보유·거래내역을 덮어쓰던 문제",
-    "원인은 저장 시각만 보고 장부를 양자택일하던 것 — 이자 정산·부수 저장이 시각을 올렸다",
-    "예수금·보유는 거래 건수가 많고 최근에 거래한 쪽을 기준으로 정한다",
-    "거래내역·연도 요약·공모주 관심은 두 기기 것을 모두 합친다(같은 체결은 한 번만)",
-    "거래·주문·환전·이체·계좌개설은 디바운스 없이 즉시 서버로 보낸다",
-    "앱을 닫거나 백그라운드로 내려도 저장 요청이 취소되지 않게 keepalive 전송",
-    "앱을 열 때 첫 서버 확인 전에는 저장하지 않는다 — 옛 장부가 올라가지 않게",
-    "동기화 뒤 자산·보유·거래내역·미체결·주문창까지 화면 전체 갱신"
+    "🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩",
+    "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리",
+    "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON",
+    "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부",
+    "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)",
+    "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관",
+    "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가",
+    "성향 최소 1개 유지 안내 · 10개 전체 선택 지원"
   ]
 };
 
@@ -20117,7 +20116,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.61";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.62";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20476,7 +20475,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 02:30"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 신설 — 서버 1분 크론이 앱을 꺼도 전략대로 모의투자", "전략 6종(균형형·눌림목·모멘텀·DCA·커스텀 조합·신규 상장주 AI) + 투자 성향 프리셋 10종", "세부 옵션 7개 탭 — 기본·전략/지표·주문/분할·리스크·신규상장·시간/실행·알림", "신규 상장주 AI 전용 모드 — 공모가 대비 진입 구간·돌파 확인·타임컷·타이트 트레일링", "손절·익절·트레일링·일일 손실 한도·연속 손절 쿨다운·재매수 쿨다운 안전장치", "모의계좌 실체결 ↔ 가상 시뮬레이션 모드 — 체결은 기존 장부·수수료·세금 규칙 그대로", "AI 판단 로그 피드(최대 60건) — 전체·체결됨·손절·익절 필터", "기기 푸시 알림 세부 설정 — 이벤트별 ON/OFF·근거/순손익 포함·DND·중복 쿨다운·알림 시험", "알림 클릭 시 AI 자동매매 판단 로그로 이동(/#ai-trade)", "KV 쓰기 최소화 — 관망 틱 0회, 시그널·체결 변화 때만 ai:bot:<uid> 단일 키 기록", "관리자 초기화(resetEpoch) 시 AI 자동매매 자동 일시정지"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 02:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 08:05"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩", "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리", "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON", "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부", "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)", "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관", "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가", "성향 최소 1개 유지 안내 · 10개 전체 선택 지원"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 08:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
@@ -21551,6 +21550,172 @@ function aiStyleMeta() {
   });
 }
 
+/* ── [v17.8.62] 투자 성향 중복 선택 — 합성(블렌딩) 규칙 ──────────────────────
+   사용자 요청: "투자 성향 중복 선택 가능하게 해줘"
+   · 수치형(손절/익절·트레일링·비중·주기·타임컷 등): 선택한 프리셋 중 그 값을
+     정의한 것들의 평균. 주기(intervalMin)는 허용 목록, 타임컷은 옵션 목록으로
+     가장 가까운 값에 맞춘다(동률이면 이른 쪽).
+   · 전략·지표·필터(불리언): 합집합(OR) — 하나라도 켜면 ON.
+   · strategy: 'ipo' 프리셋을 뺀 나머지의 최다 득표, 동률이면 먼저 고른 성향.
+   · ipoMode: 'ipo'가 조합에 있으면 프리셋 권장값으로 ON, 없으면 사용자가
+     직접 켜 둔 현재 설정을 보존한다.
+   · 투자금·종목·알림·실행 모드 같은 개인 설정은 aiApplyStyles 가 그대로 유지. */
+var AI_BLEND_IVS = [5, 10, 15, 30, 60];
+var AI_BLEND_CUTS = ["14:30", "15:00", "15:10", "15:20"];
+function aiStyleKeysClean(arr) {
+  var out = [], seen = {};
+  (Array.isArray(arr) ? arr : []).forEach(function (k) {
+    var key = String(k == null ? "" : k);
+    if (AI_STYLE_KEYS.indexOf(key) < 0 || seen[key]) return;
+    seen[key] = 1; out.push(key);
+  });
+  return out;
+}
+function aiR2(v) { var n = Number(v); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+function aiBlendSnapNearest(v, list) {
+  var best = list[0], bd = Infinity;
+  for (var i = 0; i < list.length; i++) { var d = Math.abs(list[i] - v); if (d < bd) { bd = d; best = list[i]; } }
+  return best;
+}
+function aiBlendVote(list, def) {
+  var cnt = {}, order = [];
+  (list || []).forEach(function (x) {
+    if (typeof x !== "string" || !x) return;
+    if (!(x in cnt)) { cnt[x] = 0; order.push(x); }
+    cnt[x]++;
+  });
+  if (!order.length) return def;
+  var best = order[0];
+  for (var i = 1; i < order.length; i++) if (cnt[order[i]] > cnt[best]) best = order[i];
+  return best;
+}
+function aiBlendHm(str) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(str || "").trim()); return m ? (+m[1]) * 60 + (+m[2]) : -1; }
+/* 선택한 성향들의 권장값을 합성한 set 객체(아직 정규화 전). ipoMode 는 'ipo' 포함 시에만. */
+function aiBlendStyleSet(keys) {
+  keys = aiStyleKeysClean(keys);
+  if (!keys.length) return null;
+  var out = {}, defs = {};
+  keys.forEach(function (k) {
+    var s = (AI_STYLES[k] && AI_STYLES[k].set) || {};
+    for (var f in s) { (defs[f] = defs[f] || []).push(s[f]); }
+  });
+  var votes = [];
+  keys.forEach(function (k) {
+    if (k === "ipo") return;
+    var st = AI_STYLES[k].set && AI_STYLES[k].set.strategy;
+    if (st) votes.push(st);
+  });
+  out.strategy = votes.length ? aiBlendVote(votes, "balanced") : "ipo";
+  for (var f in defs) {
+    if (f === "strategy" || f === "ipoMode") continue;
+    var vals = defs[f], v0 = vals[0];
+    if (f === "takeSteps") {
+      out.takeSteps = [0, 1, 2].map(function (i) {
+        var rows = vals.filter(function (a) { return Array.isArray(a) && a[i] && (a[i].pct != null || a[i].sellPct != null); }).map(function (a) { return a[i]; });
+        if (!rows.length) return { pct: 0, sellPct: 0 };
+        var p = 0, s = 0;
+        rows.forEach(function (r) { p += +r.pct || 0; s += +r.sellPct || 0; });
+        return { pct: aiR2(p / rows.length), sellPct: Math.round(s / rows.length) };
+      });
+      continue;
+    }
+    if (typeof v0 === "boolean") { out[f] = vals.some(function (v) { return v === true; }); continue; }
+    if (typeof v0 === "number") {
+      var nums = vals.filter(function (v) { return typeof v === "number" && isFinite(v); });
+      var avg = nums.reduce(function (a, b) { return a + b; }, 0) / (nums.length || 1);
+      if (f === "intervalMin") out[f] = aiBlendSnapNearest(avg, AI_BLEND_IVS);
+      else if (f === "maxDailyTrades" || f === "splitSteps" || f === "minScore" || f === "rebuyCooldownMin" || f === "bbPeriod") out[f] = Math.max(0, Math.round(avg));
+      else if (f === "maShort" || f === "maMid" || f === "maLong") out[f] = Math.round(avg);
+      else if (f === "maxPerBuy" || f === "orderAmt" || f === "dcaAmt") out[f] = Math.round(avg);
+      else out[f] = aiR2(avg);
+      continue;
+    }
+    if (f === "dayTimeCut") {
+      var cuts = vals.map(aiBlendHm).filter(function (m) { return m > 0; });
+      if (!cuts.length) { out[f] = ""; continue; }
+      var cm = Math.round(cuts.reduce(function (a, b) { return a + b; }, 0) / cuts.length);
+      var bestCut = null, bestD = Infinity;
+      AI_BLEND_CUTS.forEach(function (c) { var d = Math.abs(aiBlendHm(c) - cm); if (d < bestD) { bestD = d; bestCut = c; } });
+      out[f] = bestCut || "";
+      continue;
+    }
+    if (f === "splitMode" || f === "orderUnit" || f === "dcaPeriod") { out[f] = aiBlendVote(vals, v0); continue; }
+    out[f] = v0;
+  }
+  if (keys.indexOf("ipo") >= 0) out.ipoMode = aiDeepMerge(aiDefIpo(), AI_STYLES.ipo.set.ipoMode || {});
+  return out;
+}
+/* 성향 조합이 건드리는 설정 필드(합집합). ipoMode 는 'ipo' 선택 시에만 포함. */
+function aiStyleUnionFields(keys) {
+  var fs = {}, out = [];
+  aiStyleKeysClean(keys).forEach(function (k) {
+    var s = (AI_STYLES[k] && AI_STYLES[k].set) || {};
+    for (var f in s) { if (f === "ipoMode" && k !== "ipo") continue; if (!fs[f]) { fs[f] = 1; out.push(f); } }
+  });
+  return out;
+}
+/* 기존 단일 필드 investmentStyle 하위 호환 값 — 1개=키, 2개 이상='multi', 직접 수정='custom' */
+function aiStyleCompatKey(cfg) {
+  var ks = (cfg && cfg.investmentStyles) || [];
+  if (!ks.length) return "";
+  if (cfg.styleCustom) return "custom";
+  return ks.length === 1 ? ks[0] : "multi";
+}
+function aiStyleSummary(cfg) {
+  var ks = aiStyleKeysClean((cfg && cfg.investmentStyles) || []);
+  var shorts = ks.map(function (k) { return AI_STYLES[k].short; });
+  var base = shorts.join(" + ");
+  return { count: ks.length, keys: ks, shorts: shorts, base: base, custom: !!cfg.styleCustom,
+    label: !ks.length ? "" : (ks.length === 1 ? AI_STYLES[ks[0]].label : ("복합 성향 (" + ks.length + "개): " + base)),
+    short: !ks.length ? "" : (ks.length === 1 ? shorts[0] : ("복합 " + ks.length + "개: " + base)) };
+}
+/* 단일/조합 성향 적용 — 사용자 자산·알림 설정은 보존하고 나머지를 합성 권장값으로. */
+function aiApplyStyles(cur, keys) {
+  keys = aiStyleKeysClean(keys);
+  if (!keys.length) return null;
+  cur = cur || aiDefCfg();
+  var set = aiBlendStyleSet(keys);
+  if (!set) return null;
+  var def = aiDefCfg();
+  var keep = { on: !!cur.on, budget: cur.budget, universe: cur.universe, targetMode: cur.targetMode, market: cur.market,
+    maxSymbols: cur.maxSymbols, maxPositions: cur.maxPositions, notifications: cur.notifications, presets: cur.presets,
+    execMode: cur.execMode, sessionMode: cur.sessionMode, avoidOpenMin: cur.avoidOpenMin, avoidCloseMin: cur.avoidCloseMin };
+  var merged = aiDeepMerge(def, set);
+  for (var k in keep) merged[k] = keep[k];
+  merged.investmentStyles = keys.slice();
+  merged.styleCustom = false;
+  if (set.ipoMode) {
+    merged.ipoMode = aiDeepMerge(aiDefIpo(), set.ipoMode);
+    merged.ipoMode.manualCodes = (cur.ipoMode && cur.ipoMode.manualCodes) || [];
+  } else {
+    merged.ipoMode = aiDeepMerge(aiDefIpo(), cur.ipoMode || {});   /* 직접 켜 둔 신규상장 설정 보존 */
+    /* 직전 조합에 'ipo' 가 있었는데 이번 조합에서 빠졌다면 자동으로 켜졌던 모드를 내린다 */
+    if (aiStyleKeysClean(cur.investmentStyles || []).indexOf("ipo") >= 0) merged.ipoMode.enabled = false;
+  }
+  merged.notifications = aiDeepMerge(aiDefNotify(), keep.notifications || {});
+  merged.presets = keep.presets || [];
+  return aiNormCfg(merged);
+}
+function aiApplyStyle(cur, key) { return aiApplyStyles(cur, [String(key || "")]); }
+/* 조합 미리보기 — 1분 크론이 쓸 정규화 결과(cfg)와 한 줄 요약(text)을 함께 돌려준다. KV 쓰기 없음. */
+function aiStylePreview(keys) {
+  keys = aiStyleKeysClean(keys);
+  if (!keys.length) return null;
+  var base = aiApplyStyles(aiDefCfg(), keys);
+  if (!base) return null;
+  var uf = aiStyleUnionFields(keys);
+  var meta = aiStyleSummary(base);
+  var stratLabel = ({ balanced: "균형형", dip: "눌림목", momentum: "모멘텀", dca: "적립식 DCA", custom: "커스텀 조합", ipo: "신규 상장주 AI" })[base.strategy] || base.strategy;
+  var orderTxt = base.orderUnit === "pct" ? ("배정금 " + aiF1(base.orderPct) + "%") : (Math.round(base.orderAmt).toLocaleString("ko-KR") + "원");
+  var text = stratLabel + " · " + base.intervalMin + "분 주기 · 손절 -" + aiF1(base.stopLossPct) + "% / 익절 +" + aiF1(base.takeProfitPct) + "%"
+    + " · 1회 " + orderTxt + " (최대 " + Math.round(base.maxPerBuy).toLocaleString("ko-KR") + "원) · 일일 " + base.maxDailyTrades + "회"
+    + (base.dayTimeCut ? " · 타임컷 " + base.dayTimeCut : "")
+    + " · 신규상장 AI " + (base.ipoMode.enabled ? "ON" : "OFF");
+  return { keys: keys, count: keys.length, label: meta.label, short: meta.short, shorts: meta.shorts, base: meta.base,
+    text: text, fields: uf, ipoFromStyle: keys.indexOf("ipo") >= 0,
+    ipoFields: Object.keys(aiDefIpo()).filter(function (k) { return k !== "manualCodes"; }), cfg: base };
+}
+
 /* ── 기본 설정 ─────────────────────────────────────────────────────────────── */
 function aiDefNotify() {
   return {
@@ -21581,7 +21746,7 @@ function aiDefCfg() {
   return {
     on: false,
     strategy: "balanced",
-    investmentStyle: "", styleCustom: false,
+    investmentStyle: "", investmentStyles: [], styleCustom: false,
     market: "kr",                 /* kr | us | both */
     targetMode: "direct",         /* direct | watch | holdings | mixed */
     universe: [],                 /* [{code,name,us}] 최대 10 */
@@ -21664,8 +21829,20 @@ function aiNormCfg(raw) {
   var cfg = aiDeepMerge(aiDefCfg(), raw || {});
   cfg.on = !!cfg.on;
   if (AI_STRAT_KEYS.indexOf(cfg.strategy) < 0) cfg.strategy = "balanced";
-  if (AI_STYLE_KEYS.indexOf(cfg.investmentStyle) < 0) cfg.investmentStyle = "";
-  cfg.styleCustom = !!cfg.styleCustom;
+  /* [v17.8.62] 투자 성향 다중 선택 — investmentStyles 배열이 원천. 기존 단일
+     문자열(investmentStyle)만 있는 계정은 읽을 때 자동으로 [investmentStyle] 로 이관. */
+  var rawHasArr = !!(raw && Array.isArray(raw.investmentStyles));
+  var rawStyles = [];
+  if (rawHasArr) rawStyles = raw.investmentStyles;
+  else {
+    var legacyStyle = raw && typeof raw.investmentStyle === "string" ? raw.investmentStyle : "";
+    if (AI_STYLE_KEYS.indexOf(legacyStyle) >= 0) rawStyles = [legacyStyle];
+  }
+  cfg.investmentStyles = aiStyleKeysClean(rawStyles);
+  cfg.styleCustom = !!cfg.styleCustom && cfg.investmentStyles.length > 0;
+  if (!cfg.investmentStyles.length) { cfg.styleCustom = false; cfg.investmentStyle = ""; }
+  else if (cfg.styleCustom) cfg.investmentStyle = "custom";
+  else cfg.investmentStyle = cfg.investmentStyles.length === 1 ? cfg.investmentStyles[0] : "multi";
   if (["kr", "us", "both"].indexOf(cfg.market) < 0) cfg.market = "kr";
   if (["direct", "watch", "holdings", "mixed"].indexOf(cfg.targetMode) < 0) cfg.targetMode = "direct";
   cfg.universe = aiNormUniverse(cfg.universe);
@@ -21786,22 +21963,7 @@ function aiNormCfg(raw) {
   });
   return cfg;
 }
-/* 투자 성향 프리셋 적용 — 사용자 자산·알림 설정은 보존하고 나머지를 권장값으로 되돌린다. */
-function aiApplyStyle(cur, key) {
-  var s = AI_STYLES[key];
-  if (!s) return null;
-  var def = aiDefCfg();
-  var keep = { on: !!cur.on, budget: cur.budget, universe: cur.universe, targetMode: cur.targetMode, market: cur.market,
-    maxSymbols: cur.maxSymbols, maxPositions: cur.maxPositions, notifications: cur.notifications, presets: cur.presets,
-    execMode: cur.execMode, sessionMode: cur.sessionMode, avoidOpenMin: cur.avoidOpenMin, avoidCloseMin: cur.avoidCloseMin };
-  var merged = aiDeepMerge(def, s.set || {});
-  for (var k in keep) merged[k] = keep[k];
-  merged.investmentStyle = key;
-  merged.styleCustom = false;
-  merged.notifications = aiDeepMerge(aiDefNotify(), keep.notifications || {});
-  merged.presets = keep.presets || [];
-  return aiNormCfg(merged);
-}
+/* 투자 성향 프리셋 적용 — v17.8.62 부터 aiApplyStyles(조합)·aiApplyStyle(단일, 위 래퍼)이 대신한다. */
 
 /* ── 지표 ──────────────────────────────────────────────────────────────────── */
 function aiSma(arr, n) {
@@ -23031,21 +23193,25 @@ async function aiAfterLoss(ctx, isIpoPos, rec, reason) { /* noop hook — kept f
 
 
 /* ── 성향 프리셋과 현재 설정 비교(커스텀 배지) ─────────────────────────────── */
-function aiStyleProjection(cfg, key) {
-  var s = AI_STYLES[key]; if (!s) return "";
-  var proj = {};
-  (function walk(setObj, target, into) {
-    for (var k in setObj) {
-      if (setObj[k] && typeof setObj[k] === "object" && !Array.isArray(setObj[k])) { into[k] = into[k] || {}; walk(setObj[k], target ? target[k] : null, into[k]); }
-      else into[k] = target ? target[k] : undefined;
-    }
-  })(s.set || {}, cfg, proj);
-  return JSON.stringify(proj);
-}
 function aiIsStyleCustom(cfg) {
-  if (!cfg.investmentStyle || !AI_STYLES[cfg.investmentStyle]) return false;
-  var base = aiApplyStyle(cfg, cfg.investmentStyle);
-  return aiStyleProjection(cfg, cfg.investmentStyle) !== aiStyleProjection(base, cfg.investmentStyle);
+  var keys = aiStyleKeysClean((cfg && cfg.investmentStyles) || []);
+  if (!keys.length) return false;
+  var base = aiApplyStyles(cfg, keys);
+  if (!base) return false;
+  var fs = aiStyleUnionFields(keys);
+  for (var i = 0; i < fs.length; i++) {
+    var f = fs[i];
+    if (f === "ipoMode") {
+      var all = aiDefIpo();
+      for (var kk in all) {
+        if (kk === "manualCodes") continue;
+        if (JSON.stringify(cfg.ipoMode ? cfg.ipoMode[kk] : undefined) !== JSON.stringify(base.ipoMode ? base.ipoMode[kk] : undefined)) return true;
+      }
+      continue;
+    }
+    if (JSON.stringify(cfg[f]) !== JSON.stringify(base[f])) return true;
+  }
+  return false;
 }
 
 /* ── 크론 본체: runAiAutoTradeTick ─────────────────────────────────────────
@@ -23194,7 +23360,7 @@ async function aiAnalyzeInternal(id, bot, usr, now, cfg, deps) {
   var order = { buy: 0, sell: 1, hold: 2 };
   items.sort(function (x, y) { return (order[x.action] - order[y.action]) || ((y.score || 0) - (x.score || 0)); });
   return { ok: true, at: now, kstNow: aiKst(now).toISOString().slice(0, 16).replace("T", " "), strategy: cfg.strategy, investmentStyle: cfg.investmentStyle,
-    investmentStyleLabel: cfg.investmentStyle && AI_STYLES[cfg.investmentStyle] ? AI_STYLES[cfg.investmentStyle].label : "", styleCustom: !!cfg.styleCustom,
+    investmentStyleLabel: aiStyleSummary(cfg).label, styleCustom: !!cfg.styleCustom, styleSummary: aiStyleSummary(cfg),
     market: { krOpen: ms.krOpen, usOpen: ms.usOpen, usPhase: ms.usPhase, hm: ms.hm }, fx: fx || null, n: items.length, items: items, ipoEnabled: ipoOn };
 }
 
@@ -23218,15 +23384,22 @@ var aiTradeRoute = async (req2, context) => {
     if (actName === "presets") {
       return aiJ({ ok: true, styles: aiStyleMeta(), strategies: AI_STRAT_KEYS });
     }
+    if (actName === "preview") {
+      if (method !== "POST" && method !== "PUT") return aiJ({ ok: false, err: "method" }, 405);
+      var pvKeys = aiStyleKeysClean(body.styles || body.applyStyles || []);
+      var pv = pvKeys.length ? aiStylePreview(pvKeys) : null;
+      if (!pv) return aiJ({ ok: false, err: "bad_style" }, 400);
+      return aiJ(Object.assign({ ok: true }, pv));
+    }
     if (actName === "config") {
       if (method !== "PUT" && method !== "POST") return aiJ({ ok: false, err: "method" }, 405);
       var bot = await aiLoadBot(id);
       var oldCfg = bot.cfg;
       var cfg = null;
-      if (body.applyStyle) {
-        var st2 = AI_STYLES[String(body.applyStyle)];
-        if (!st2) return aiJ({ ok: false, err: "bad_style" }, 400);
-        var applied = aiApplyStyle(oldCfg, String(body.applyStyle));
+      if (body.applyStyle || Array.isArray(body.applyStyles)) {
+        var wantKeys = aiStyleKeysClean(Array.isArray(body.applyStyles) ? body.applyStyles : [String(body.applyStyle || "")]);
+        if (!wantKeys.length) return aiJ({ ok: false, err: "bad_style" }, 400);
+        var applied = aiApplyStyles(oldCfg, wantKeys);
         if (!applied) return aiJ({ ok: false, err: "bad_style" }, 400);
         if (body.cfg && typeof body.cfg === "object") {
           cfg = aiNormCfg(aiDeepMerge(applied, body.cfg));
@@ -23235,9 +23408,10 @@ var aiTradeRoute = async (req2, context) => {
       } else {
         var raw = aiDeepMerge(oldCfg, (body.cfg && typeof body.cfg === "object") ? body.cfg : {});
         cfg = aiNormCfg(raw);
-        if (cfg.investmentStyle && !(body.cfg && ("styleCustom" in body.cfg))) cfg.styleCustom = aiIsStyleCustom(cfg);
+        if (!(body.cfg && ("styleCustom" in body.cfg))) cfg.styleCustom = aiIsStyleCustom(cfg);
         if (cfg.strategy === "ipo") cfg.ipoMode.enabled = true;
       }
+      cfg.investmentStyle = aiStyleCompatKey(cfg);            /* 1개=키 · 2개↑='multi' · 직접 수정='custom' */
       cfg.on = !!oldCfg.on;                                       /* 운용 상태는 toggle 로만 바꾼다 */
       bot.cfg = cfg;
       /* 예산 변경 — 시뮬레이션 현금을 차액만큼 조정(포지션 유지) */
@@ -23263,7 +23437,8 @@ var aiTradeRoute = async (req2, context) => {
         if (cfgT.strategy === "ipo") cfgT.ipoMode.enabled = true;
         if (cfgT.execMode === "sim" && !botT.st.sim) botT.st.sim = { cash: cfgT.budget, pos: {}, stats: aiNewStats(), startedAt: now };
         if (cfgT.execMode === "real" && botT.st.pausedReason === "reset") { botT.st.pos = {}; botT.st.budgetUsed = 0; botT.st.stats = aiNewStats(); }
-        var stLabel = cfgT.investmentStyle && AI_STYLES[cfgT.investmentStyle] ? (" · 성향 " + AI_STYLES[cfgT.investmentStyle].short) : "";
+        var smT = aiStyleSummary(cfgT);
+        var stLabel = smT.count ? (" · 성향 " + (cfgT.styleCustom ? ("커스텀 (기반: " + smT.base + ")") : (smT.count === 1 ? smT.short : ("복합 성향 (" + smT.count + "개): " + smT.base)))) : "";
         var sLabel = ({ balanced: "균형형", dip: "눌림목 반등형", momentum: "모멘텀 추세형", dca: "적립식 DCA", custom: "커스텀 조합", ipo: "신규 상장주 AI" })[cfgT.strategy] || cfgT.strategy;
         var lg = aiLog(now, { side: "hold", tag: "info", code: "", name: "시스템", reason: "운용 시작 (" + (cfgT.execMode === "sim" ? "가상 시뮬레이션" : "모의계좌 실체결") + " · 전략 " + sLabel + stLabel + " · " + cfgT.intervalMin + "분 주기)" });
         botT.log = (Array.isArray(botT.log) ? botT.log : []).concat([lg]).slice(-AI_LOG_MAX);
@@ -23286,7 +23461,10 @@ var aiTradeRoute = async (req2, context) => {
       var botA = await aiLoadBot(id);
       var cfgA = botA.cfg;
       if (body.cfg && typeof body.cfg === "object") cfgA = aiNormCfg(aiDeepMerge(botA.cfg, body.cfg));
-      if (body.applyStyle) { var stA = AI_STYLES[String(body.applyStyle)]; if (stA) cfgA = aiApplyStyle(botA.cfg, String(body.applyStyle)); }
+      if (body.applyStyle || Array.isArray(body.applyStyles)) {
+        var keysA = aiStyleKeysClean(Array.isArray(body.applyStyles) ? body.applyStyles : [String(body.applyStyle || "")]);
+        if (keysA.length) cfgA = aiApplyStyles(botA.cfg, keysA);
+      }
       var an = await aiAnalyzeInternal(id, botA, usr, now, cfgA, {});
       return aiJ(an);
     }
@@ -23336,6 +23514,7 @@ var aiTradeRoute = async (req2, context) => {
 };
 ROUTES["ai-trade/state"] = aiTradeRoute;
 ROUTES["ai-trade/presets"] = aiTradeRoute;
+ROUTES["ai-trade/preview"] = aiTradeRoute;
 ROUTES["ai-trade/config"] = aiTradeRoute;
 ROUTES["ai-trade/toggle"] = aiTradeRoute;
 ROUTES["ai-trade/analyze"] = aiTradeRoute;
@@ -23343,7 +23522,9 @@ ROUTES["ai-trade/run-once"] = aiTradeRoute;
 ROUTES["ai-trade/test-notify"] = aiTradeRoute;
 
 /* 테스트용 내부 심벌 */
-var __aitest = { aiDefCfg: aiDefCfg, aiNormCfg: aiNormCfg, aiApplyStyle: aiApplyStyle, aiStyles: AI_STYLES,
+var __aitest = { aiDefCfg: aiDefCfg, aiNormCfg: aiNormCfg, aiApplyStyle: aiApplyStyle, aiApplyStyles: aiApplyStyles, aiBlendStyleSet: aiBlendStyleSet,
+  aiStylePreview: aiStylePreview, aiStyleKeysClean: aiStyleKeysClean, aiStyleSummary: aiStyleSummary, aiStyleCompatKey: aiStyleCompatKey,
+  aiStyleUnionFields: aiStyleUnionFields, aiStyles: AI_STYLES,
   aiIndicators: aiIndicators, aiSignal: aiSignal, aiIpoEval: aiIpoEval, aiTickUser: aiTickUser, aiTick: runAiAutoTradeTick,
   aiSummary: aiSummary, aiFmtPush: aiFmtPush, aiNotify: aiNotify, aiNormBot: aiNormalizeBot, aiNewBot: aiNewBot,
   aiMarketState: aiMarketState, aiResolveTargets: aiResolveTargets, aiTrade: aiTrade, aiAnalyze: aiAnalyzeInternal,

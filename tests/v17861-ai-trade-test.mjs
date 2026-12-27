@@ -617,10 +617,11 @@ console.log('── ⑪ 투자 성향 프리셋 10종 · 커스텀 배지 ──
   let r = await api(envS, 'config', { id: UID, pass: PASS, applyStyle: 'daytrade' }, 'PUT');
   ok('PUT config applyStyle daytrade → 저장 · styleCustom false', r.j.ok && r.j.bot.cfg.investmentStyle === 'daytrade' && r.j.bot.cfg.styleCustom === false && r.j.bot.cfg.intervalMin === 5 && r.j.bot.cfg.dayTimeCut === '15:10');
   r = await api(envS, 'config', { id: UID, pass: PASS, cfg: { stopLossPct: 4.2 } }, 'PUT');
-  ok('이후 stopLossPct 변경 → styleCustom true · investmentStyle daytrade 유지', r.j.bot.cfg.styleCustom === true && r.j.bot.cfg.investmentStyle === 'daytrade' && r.j.bot.cfg.stopLossPct === 4.2);
+  /* [v17.8.62] 직접 수정 시 호환 필드 investmentStyle 은 'custom', 선택 배열 investmentStyles 는 유지 */
+  ok('이후 stopLossPct 변경 → styleCustom true · investmentStyle custom · investmentStyles 유지', r.j.bot.cfg.styleCustom === true && r.j.bot.cfg.investmentStyle === 'custom' && r.j.bot.cfg.investmentStyles.join(',') === 'daytrade' && r.j.bot.cfg.stopLossPct === 4.2);
   r = await api(envS, 'toggle', { id: UID, pass: PASS, on: true }, 'POST');
   r = await api(envS, 'state', null, 'GET', { 'x-ls-id': UID, 'x-ls-pass': PASS });
-  ok('state 응답 — investmentStyle · styleCustom 유지', r.j.bot.cfg.investmentStyle === 'daytrade' && r.j.bot.cfg.styleCustom === true);
+  ok('state 응답 — investmentStyles · styleCustom 유지', r.j.bot.cfg.investmentStyles.join(',') === 'daytrade' && r.j.bot.cfg.styleCustom === true);
   r = await api(envS, 'config', { id: UID, pass: PASS, applyStyle: 'daytrade' }, 'PUT');
   ok('프리셋 다시 탭 → styleCustom false 로 초기화', r.j.bot.cfg.styleCustom === false && Math.abs(r.j.bot.cfg.stopLossPct - 3) < 1e-9);
 }
