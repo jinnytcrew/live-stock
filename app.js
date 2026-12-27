@@ -30628,7 +30628,7 @@ function aiFormMarkDirty() {
 function aiCollectForm() {
   const S = AI_UI.state; if (!S) return null;
   const base = AI_UI.draft ? aiDeepClone(AI_UI.draft) : aiDeepClone(S.bot.cfg);
-  delete base.on; delete base.presets; delete base.defaults;
+  delete base.on; delete base.presets; delete base.defaults; delete base.styleCustom;   /* 서버가 프리셋과 비교해 커스텀 배지를 다시 판정한다 */
   const form = $('aiForm');
   if (form) form.querySelectorAll('[data-ai]').forEach(el => {
     const p = el.dataset.ai; if (!p || p.indexOf('__') === 0) return;
