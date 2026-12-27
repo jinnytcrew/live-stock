@@ -10698,3 +10698,25 @@ html[data-theme="dark"] .ai-log-tab.on{background:linear-gradient(135deg,#2563eb
   .ai-stat b{font-size:14.5px}
   .ai-grid{gap:8px 8px}
 }
+
+/* [v17.8.61] AI 자동매매 — 다크 테마 패널 대비 보정 (기존 .panel 기본 배경이 흰색) */
+html[data-theme="dark"] #view-aitrade .panel{background:var(--panel);border-color:var(--border);color:var(--text)}
+html[data-theme="dark"] #view-aitrade .ai-stat,
+html[data-theme="dark"] #view-aitrade .ai-an-item,
+html[data-theme="dark"] #view-aitrade .ai-chip,
+html[data-theme="dark"] #view-aitrade .ai-pos,
+html[data-theme="dark"] #view-aitrade .ai-push-box,
+html[data-theme="dark"] #view-aitrade .ai-log-tab,
+html[data-theme="dark"] #view-aitrade .ai-style{background:var(--bg);border-color:var(--border)}
+html[data-theme="dark"] #view-aitrade .ai-grp-h b,
+html[data-theme="dark"] #view-aitrade .ai-sec-h b,
+html[data-theme="dark"] #view-aitrade .ai-status b,
+html[data-theme="dark"] #view-aitrade .ai-an-h b,
+html[data-theme="dark"] #view-aitrade .ai-an-r,
+html[data-theme="dark"] #view-aitrade .ai-log-n,
+html[data-theme="dark"] #view-aitrade .ai-style-t,
+html[data-theme="dark"] #view-aitrade .ai-fld>span,
+html[data-theme="dark"] #view-aitrade .ai-chk{color:var(--text)}
+html[data-theme="dark"] #view-aitrade .ai-savebar{background:var(--bg)}
+html[data-theme="dark"] #view-aitrade .ai-savebar #aiDirty{color:var(--sub)}
+html[data-theme="dark"] #view-aitrade .ai-savebar #aiDirty.on{color:#ffd98f}
