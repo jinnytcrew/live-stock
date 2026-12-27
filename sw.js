@@ -7,7 +7,7 @@
    캐시(오프라인)는 일부러 건드리지 않는다. 시세 앱에서 낡은 화면을 되살리면
    '어제 값이 오늘 값처럼' 보일 수 있어 오히려 위험하다.
    ══════════════════════════════════════════════════════════════════════════════ */
-const SW_VER = 'v10.61';
+const SW_VER = 'v10.62';
 
 /* ══ [v17.8.49] 계정 id 보관 — 구독 자동 갱신이 '누구 것인지' 알게 ═══════════════
    [증상] 브라우저가 구독을 새로 발급해도(pushsubscriptionchange) 서버에 등록되지
@@ -72,7 +72,7 @@ self.addEventListener('push', (event) => {
     requireInteraction: d.level >= 3,          // 손절선 이탈 같은 급한 건은 저절로 사라지지 않게
     silent: false,
     timestamp: d.ts || Date.now(),
-    data: { url: d.url || '/', code: d.code || '', level: d.level || 1 },
+    data: { url: d.url || '/', code: d.code || '', level: d.level || 1, ai: d.ai ? 1 : 0 },
     actions: d.code ? [
       { action: 'open', title: '종목 보기' },
       { action: 'close', title: '닫기' }

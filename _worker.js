@@ -119,6 +119,8 @@ function kvEssential(key) {
   /* [v17.8.48] 체험권 코드는 관리자가 발급·중지·삭제하는 사용자 데이터다 —
      캐시로 취급되면 30분 간격·예산에 걸려 발급이 조용히 누락된다. */
   if (/^live-trials:/.test(k)) return true;
+  /* [v17.8.61] AI 자동매매 봇 설정·상태(ai:bot:<uid>)와 활성 목록(ai:active_users)은 사용자 데이터다 */
+  if (/^ai:/.test(k)) return true;
   if (/^live-accounts:|^live-social:|^live-clans?:/.test(k)) return true;
   /* 이벤트 참여 기록·제출물·첨부는 사용자가 만든 것이다(evt:list 는 관리자가 만든 목록) */
   if (/^evt:(list|join|subs|file):?/.test(k)) return true;
@@ -16235,8 +16237,8 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.60",
-  releasedAt: "2026-12-26 23:55",
+  version: "17.8.61",
+  releasedAt: "2026-12-28 02:30",
   notes: [
     "기기 간 계좌 동기화 전면 수정 — 계좌 장부를 통째로 고르지 않고 항목별로 합한다",
     "한 기기의 옛 장부가 다른 기기의 최신 예수금·보유·거래내역을 덮어쓰던 문제",
@@ -20115,14 +20117,20 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.60";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.61";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
     const job = (async () => {
+      const _t = event && event.scheduledTime ? +event.scheduledTime : Date.now();
       /* [v17.8.41] 같은 크론에서 NXT 프리마켓 1분봉도 함께 모은다(08:00~08:50 에만 동작) */
-      try { setEnv(env); await nxtPremarketTick(event && event.scheduledTime ? +event.scheduledTime : Date.now()); } catch (e) { }
-      try { return await afScheduled(event, env, ctx); } catch (e) { return null; }
+      try { setEnv(env); await nxtPremarketTick(_t); } catch (e) { }
+      /* 기존 미체결 주문 체결 크론 — AI 자동매매보다 먼저 끝내 같은 유저 원장을 동시에 덮지 않는다 */
+      let _af = null;
+      try { setEnv(env); _af = await afRun(_t); if (_af && (_af.fills || _af.notes)) console.log("[af] " + JSON.stringify(_af)); } catch (e) { _af = null; }
+      /* [v17.8.61] 🤖 AI 자동매매 1분 크론 — try/catch 로 기존 체결 크론에 절대 영향 없음 */
+      try { setEnv(env); await runAiAutoTradeTick(env, _t); } catch (e) { }
+      return _af;
     })();
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
     return await job;
@@ -20468,7 +20476,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-26 23:55"; BUNDLED_VERSION.notes = ["관리자 회원 데이터 관리 — 계좌 초기화·예수금·보유·주문·보안 도구 추가", "계좌 데이터 전체 초기화 — 기본 시작 자금 1,000만원 복귀, 계정·비밀번호는 유지", "선택 초기화 — 국내·해외 보유종목, 미체결·예약 주문, 거래내역, 관심종목, 최근조회, 예수금, 외화 잔고", "예수금 KRW·USD 지정·증감 조정과 사유 메모", "보유 종목 수량·평단 수정과 개별 삭제", "미체결 주문 조회와 개별·일괄 취소", "계좌 4자리 PIN 초기화, 로그인 잠금 해제, 계정 정지·해제, 닉네임 변경(중복 확인)", "회원 데이터 JSON 내보내기·가져오기", "회원 검색·다중 선택 일괄 초기화와 확인 문구 2차 확인", "초기화 세대(resetEpoch) — 옛 기기 데이터가 서버를 되살리지 못하도록 동기화 차단", "관리자 작업 감사 로그(최근 60건)"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-26 23:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 02:30"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 신설 — 서버 1분 크론이 앱을 꺼도 전략대로 모의투자", "전략 6종(균형형·눌림목·모멘텀·DCA·커스텀 조합·신규 상장주 AI) + 투자 성향 프리셋 10종", "세부 옵션 7개 탭 — 기본·전략/지표·주문/분할·리스크·신규상장·시간/실행·알림", "신규 상장주 AI 전용 모드 — 공모가 대비 진입 구간·돌파 확인·타임컷·타이트 트레일링", "손절·익절·트레일링·일일 손실 한도·연속 손절 쿨다운·재매수 쿨다운 안전장치", "모의계좌 실체결 ↔ 가상 시뮬레이션 모드 — 체결은 기존 장부·수수료·세금 규칙 그대로", "AI 판단 로그 피드(최대 60건) — 전체·체결됨·손절·익절 필터", "기기 푸시 알림 세부 설정 — 이벤트별 ON/OFF·근거/순손익 포함·DND·중복 쿨다운·알림 시험", "알림 클릭 시 AI 자동매매 판단 로그로 이동(/#ai-trade)", "KV 쓰기 최소화 — 관망 틱 0회, 시그널·체결 변화 때만 ai:bot:<uid> 단일 키 기록", "관리자 초기화(resetEpoch) 시 AI 자동매매 자동 일시정지"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 02:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
@@ -21431,6 +21439,1917 @@ var autofill_default = async (req2, context) => {
   return new Response(JSON.stringify(r), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 };
 ROUTES["autofill"] = autofill_default;
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.61] 🤖 AI 자동매매 — 서버 1분 크론 + 화면 연동
+   ──────────────────────────────────────────────────────────────────────────────
+   사용자 요청: "LIVE 증권에 AI 자동 트레이드 메뉴랑 기능 신설해보자. 시중에
+   AI 주식 자동 거래 프로그램처럼 모의투자 상에서도 체험해볼 수 있게"
+   실행 방식: 서버 1분 크론 + 화면 연동 (앱 꺼도 자동 매매 · 추천)
+
+   [KV 설계 — 무료 쓰기 한도(1,000/일) 보호]
+     · 유저별 봇 설정·상태·판단 로그(최대 60건):  ai:bot:<uid>  단일 키
+     · 운용 중인 유저 목록:                       ai:active_users  단일 키
+     · 크론은 ai:active_users 한 번만 읽고, 관망(hold) 틱에는 KV 쓰기 0회.
+       시그널이 바뀌거나 체결·상태 변경이 있을 때만 ai:bot:<uid> 를 쓰고,
+       모의계좌 실체결(execMode:'real')이면 유저 원장(live-accounts:usr:<uid>)에
+       기존 체결 경로와 같은 규칙(수수료·세금·평균단가·거래내역·rv·srvFills)으로
+       반영하고 bookRev 를 올린다. 관리자 초기화(resetEpoch)가 오르면 자동 일시정지.
+     · 모든 세부 옵션(전략·지표·분할·리스크·신규상장·알림·투자성향·프리셋)은
+       ai:bot:<uid> JSON 안의 객체(ipoMode·notifications·investmentStyle·presets)로만
+       저장한다 — KV 키를 더 늘리지 않는다.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+var AI_ACTIVE_KEY = "ai:active_users";
+var AI_BOT_PREFIX = "ai:bot:";
+var AI_MAX_USERS = 3;                 /* 한 크론 회차에 처리할 최대 사용자 수 */
+var AI_MAX_SYMBOLS = 10;
+var AI_MIN_INTERVAL = 5;
+var AI_LOG_MAX = 60;
+var AI_STRAT_KEYS = ["balanced", "dip", "momentum", "dca", "custom", "ipo"];
+
+/* ── 투자 성향 프리셋 10종 ───────────────────────────────────────────────────
+   탭하면 전략·간격·지표·손절/익절·트레일링·분할·일일 한도·타임컷·신규상장 모드가
+   한 번에 권장값으로 세팅된다. 적용 후 세부 값을 하나라도 바꾸면 화면이
+   '커스텀 (기반: …)' 배지로 알린다(styleCustom). 서버도 같은 표를 쓴다. */
+var AI_STYLES = {
+  scalp: { label: "⚡ 초단타 (스캘핑)", short: "초단타", risk: "매우 높음", hold: "수 분 ~ 당일",
+    desc: "5분 주기 · 초단기 이평(3/10) · RSI 28/72 · 손절 -1.5% / 익절 +2.5% · 일일 15회 · 장 마감 전 당일 청산",
+    set: { strategy: "balanced", intervalMin: 5, maShort: 3, maMid: 10, maLong: 20, rsiBuy: 28, rsiSell: 72,
+      stopLossPct: 1.5, takeProfitPct: 2.5, trailOn: true, trailArmPct: 1.5, trailDropPct: 0.8,
+      maxDailyTrades: 15, dayTimeCut: "15:20", takeStepOn: false, splitSteps: 1, orderUnit: "pct", orderPct: 25,
+      maxPerBuy: 300000, rebuyCooldownMin: 5, minScore: 50, ipoMode: { enabled: false } } },
+  daytrade: { label: "🔥 단타 (데이트레이딩)", short: "단타", risk: "높음", hold: "당일 (오버나잇 없음)",
+    desc: "5분 주기 · 이평 5/15 · RSI 30/70 · 손절 -3% / 익절 +5% · 트레일링 +3%/-1.5% · 일일 8회 · 15:10 타임컷",
+    set: { strategy: "balanced", intervalMin: 5, maShort: 5, maMid: 15, maLong: 60, rsiBuy: 30, rsiSell: 70,
+      stopLossPct: 3, takeProfitPct: 5, trailOn: true, trailArmPct: 3, trailDropPct: 1.5,
+      maxDailyTrades: 8, dayTimeCut: "15:10", splitSteps: 1, orderUnit: "pct", orderPct: 25,
+      maxPerBuy: 300000, rebuyCooldownMin: 10, minScore: 55, ipoMode: { enabled: false } } },
+  swing: { label: "🌊 단기 스윙 (2~7일)", short: "스윙", risk: "보통", hold: "2 ~ 7일",
+    desc: "15분 주기 · 이평 5/20 · RSI 32/68 · 손절 -5% / 익절 +10% · 분할매수 2회 · 오버나잇 허용",
+    set: { strategy: "balanced", intervalMin: 15, maShort: 5, maMid: 20, maLong: 60, rsiBuy: 32, rsiSell: 68,
+      stopLossPct: 5, takeProfitPct: 10, trailOn: false, splitSteps: 2, splitGapPct: 3, splitMode: "avg_down",
+      maxDailyTrades: 5, dayTimeCut: "", orderUnit: "amt", orderAmt: 100000, maxPerBuy: 200000,
+      rebuyCooldownMin: 30, minScore: 55, ipoMode: { enabled: false } } },
+  midterm: { label: "📈 중기 추세 (수주~수개월)", short: "중기", risk: "보통", hold: "수 주 ~ 수개월",
+    desc: "30분 주기 · 이평 20/60 · RSI 38/70 · 손절 -8% / 익절 +20% · 트레일링 +12%/-5% · 분할익절 2단계",
+    set: { strategy: "momentum", intervalMin: 30, maShort: 20, maMid: 60, maLong: 120, rsiBuy: 38, rsiSell: 70,
+      stopLossPct: 8, takeProfitPct: 20, trailOn: true, trailArmPct: 12, trailDropPct: 5,
+      takeStepOn: true, takeSteps: [{ pct: 10, sellPct: 50 }, { pct: 20, sellPct: 50 }, { pct: 0, sellPct: 0 }],
+      splitSteps: 2, splitGapPct: 4, maxDailyTrades: 4, dayTimeCut: "", orderUnit: "pct", orderPct: 20,
+      maxPerBuy: 400000, rebuyCooldownMin: 120, minScore: 55, ipoMode: { enabled: false } } },
+  longterm: { label: "🌳 장타 (가치·우량주)", short: "장타", risk: "낮음", hold: "수개월 ~ 1년 이상",
+    desc: "60분 주기 · 이평 20/60 · RSI 35/75 · 손절 -15% / 익절 +40% · 일일 2회 · 분할매수 4회",
+    set: { strategy: "balanced", intervalMin: 60, maShort: 20, maMid: 60, maLong: 120, rsiBuy: 35, rsiSell: 75,
+      stopLossPct: 15, takeProfitPct: 40, trailOn: false, splitSteps: 4, splitGapPct: 5, splitMode: "avg_down",
+      maxDailyTrades: 2, dayTimeCut: "", orderUnit: "pct", orderPct: 15, maxPerBuy: 300000,
+      rebuyCooldownMin: 240, minScore: 50, ipoMode: { enabled: false } } },
+  dca: { label: "💰 적립식 장기 (DCA)", short: "적립식", risk: "낮음", hold: "장기 (적립 지속)",
+    desc: "주기마다 정액 분할매수 · 손절 OFF(선택) · 비중 리밸런싱 안내 · 일일 1회",
+    set: { strategy: "dca", intervalMin: 60, dcaPeriod: "daily", dcaAmt: 100000, stopLossPct: 0, takeProfitPct: 0,
+      trailOn: false, splitSteps: 1, maxDailyTrades: 2, dayTimeCut: "", orderUnit: "amt", orderAmt: 100000,
+      maxPerBuy: 200000, minCashPct: 5, rebuyCooldownMin: 0, minScore: 0, ipoMode: { enabled: false },
+      onlyHoldings: false, excludeNewListing: true } },
+  defensive: { label: "🛡️ 초보·방어형 (안정)", short: "방어형", risk: "낮음", hold: "수일 ~ 수주",
+    desc: "30분 주기 · RSI 28/65 · 1회 주문 배정금의 10% · 손절 -3% / 익절 +6% · 일일 손실 한도 -2% · 상·하한가/신규상장 제외",
+    set: { strategy: "balanced", intervalMin: 30, maShort: 5, maMid: 20, maLong: 60, rsiBuy: 28, rsiSell: 65,
+      stopLossPct: 3, takeProfitPct: 6, trailOn: false, splitSteps: 1, orderUnit: "pct", orderPct: 10,
+      maxPerBuy: 150000, maxDailyTrades: 4, maxWeightPct: 20, minCashPct: 20,
+      dailyLossLimitOn: true, dailyLossLimitPct: 2, banLimitPrice: true, excludeNewListing: true,
+      dayTimeCut: "", minScore: 60, ipoMode: { enabled: false } } },
+  growth: { label: "🚀 공격·성장주형", short: "성장주", risk: "높음", hold: "수일 ~ 수주",
+    desc: "10분 주기 · 모멘텀 돌파 + 거래량 2배 · 손절 -6% / 익절 +18% · 트레일링 +10%/-4% · 일일 10회",
+    set: { strategy: "momentum", intervalMin: 10, maShort: 5, maMid: 20, maLong: 60, rsiBuy: 35, rsiSell: 78,
+      volSpikeMult: 2, stopLossPct: 6, takeProfitPct: 18, trailOn: true, trailArmPct: 10, trailDropPct: 4,
+      maxDailyTrades: 10, dayTimeCut: "", splitSteps: 2, splitGapPct: 3, splitMode: "pyramid",
+      orderUnit: "pct", orderPct: 20, maxPerBuy: 300000, rebuyCooldownMin: 15, minScore: 55,
+      ipoMode: { enabled: false } } },
+  diprev: { label: "🎯 변동성 역발상 (눌림목)", short: "역발상", risk: "보통", hold: "2 ~ 10일",
+    desc: "10분 주기 · 볼린저 하단 + RSI 25 과매도 분할매수 3회 · 반등 시 분할익절 · 손절 -5%",
+    set: { strategy: "dip", intervalMin: 10, maShort: 5, maMid: 20, maLong: 60, rsiBuy: 25, rsiSell: 68,
+      bbOn: true, bbPeriod: 20, bbMult: 2, stopLossPct: 5, takeProfitPct: 12, trailOn: false,
+      splitSteps: 3, splitGapPct: 2, splitMode: "avg_down", takeStepOn: true,
+      takeSteps: [{ pct: 5, sellPct: 40 }, { pct: 10, sellPct: 60 }, { pct: 0, sellPct: 0 }],
+      maxDailyTrades: 6, dayTimeCut: "", orderUnit: "pct", orderPct: 15, maxPerBuy: 250000,
+      rebuyCooldownMin: 30, minScore: 55, ipoMode: { enabled: false } } },
+  ipo: { label: "🎪 신규 상장주 특화 (IPO)", short: "신규상장", risk: "매우 높음", hold: "당일 (타임컷 청산)",
+    desc: "신규 상장 당일 전용 · 관망 5분 · 공모가 대비 +10%~+180% · 전용 예산 20% · 트레일링 +15%/-8% · 15:00 타임컷",
+    set: { strategy: "ipo", intervalMin: 5, maxDailyTrades: 6, dayTimeCut: "", minScore: 50,
+      splitSteps: 1, orderUnit: "pct", orderPct: 20, maxPerBuy: 250000, stopLossPct: 10, takeProfitPct: 25,
+      ipoMode: { enabled: true, autoDetect: true, watchMin: 5, entryMinPct: 10, entryMaxPct: 180,
+        openRisePct: 5, volSpikeMult: 1.5, needPrevBarUp: true, style: "hybrid", budgetPct: 20, budgetAmt: 0,
+        splitSteps: 2, takeSteps: [{ pct: 25, sellPct: 50 }, { pct: 60, sellPct: 30 }],
+        trailArmPct: 15, trailDropPct: 8, stopLossPct: 10, timeCut: "15:00", consecLossStop: 2 } } }
+};
+var AI_STYLE_KEYS = Object.keys(AI_STYLES);
+
+function aiStyleMeta() {
+  return AI_STYLE_KEYS.map(function (k) {
+    var s = AI_STYLES[k];
+    return { key: k, label: s.label, short: s.short, risk: s.risk, hold: s.hold, desc: s.desc };
+  });
+}
+
+/* ── 기본 설정 ─────────────────────────────────────────────────────────────── */
+function aiDefNotify() {
+  return {
+    enabled: true, push: true, inApp: true,
+    onBuy: true, onSell: true, onDca: true, onSplit: true, includeReason: true, includeFee: true,
+    onProfitSummary: true, onDailyReport: false, onTargetReturn: false, targetReturnPct: 5, minProfitPct: 0,
+    onStopLoss: true, onTakeProfit: true, onTrailingStop: true, onDailyLossLimit: true, onConsecutiveLoss: true,
+    onInsufficientCash: false, onError: true,
+    onIpoDetected: true, onIpoEntry: true, onIpoTimeCut: true, onIpoSpike: true, ipoSpikePct: 50,
+    onSignalOnly: false,
+    dndOn: false, dndStart: "23:00", dndEnd: "07:30", dndIgnoreCritical: true,
+    cooldownMin: 3
+  };
+}
+function aiDefIpo() {
+  return {
+    enabled: false, autoDetect: true, manualCodes: [],
+    watchMin: 5, entryMinPct: 0, entryMaxPct: 180,
+    openRisePct: 10, volSpikeMult: 2, needPrevBarUp: true,
+    style: "hybrid",
+    budgetPct: 20, budgetAmt: 0,
+    splitSteps: 2, takeSteps: [{ pct: 25, sellPct: 50 }, { pct: 60, sellPct: 30 }],
+    trailArmPct: 15, trailDropPct: 8, stopLossPct: 10,
+    timeCut: "14:30", consecLossStop: 2
+  };
+}
+function aiDefCfg() {
+  return {
+    on: false,
+    strategy: "balanced",
+    investmentStyle: "", styleCustom: false,
+    market: "kr",                 /* kr | us | both */
+    targetMode: "direct",         /* direct | watch | holdings | mixed */
+    universe: [],                 /* [{code,name,us}] 최대 10 */
+    maxSymbols: 10, maxPositions: 5, maxWeightPct: 30,
+    budget: 1000000,
+    /* 지표 */
+    rsiPeriod: 14, rsiBuy: 30, rsiSell: 70,
+    maShort: 5, maMid: 20, maLong: 60,
+    bbOn: false, bbPeriod: 20, bbMult: 2,
+    volSpikeMult: 1.5, volAvgDays: 20,
+    minChgPct: -8, maxChgPct: 12,
+    minScore: 55,
+    custom: { logic: "AND", buy: ["rsiOversold"], sell: ["rsiOverbought"] },
+    /* 주문·분할 */
+    orderType: "market",          /* market | limit | best */
+    orderUnit: "amt",             /* amt | pct */
+    orderAmt: 100000, orderPct: 15,
+    splitSteps: 1, splitGapPct: 3, splitMode: "avg_down",   /* avg_down | pyramid */
+    takeStepOn: false,
+    takeSteps: [{ pct: 5, sellPct: 50 }, { pct: 10, sellPct: 100 }, { pct: 0, sellPct: 0 }],
+    dcaPeriod: "every",           /* every | daily | weekly */
+    dcaAmt: 100000,
+    /* 리스크 */
+    stopLossPct: 5, takeProfitPct: 10,
+    trailOn: false, trailArmPct: 5, trailDropPct: 3,
+    dailyLossLimitOn: false, dailyLossLimitPct: 5, dailyLossLimitAmt: 0,
+    consecLossN: 3, consecLossAction: "cooldown", consecCooldownMin: 60,
+    rebuyCooldownMin: 30,
+    maxPerBuy: 200000, maxDailyTrades: 5, minCashPct: 10,
+    banLimitPrice: true, excludeNewListing: true,
+    onlyHoldings: false,
+    dayTimeCut: "",               /* "" | "14:30" | "15:00" | "15:10" | "15:20" */
+    /* 시간·실행 */
+    intervalMin: 10,
+    sessionMode: "regular",       /* regular | extended */
+    avoidOpenMin: false, avoidCloseMin: false,
+    execMode: "sim",              /* sim | real */
+    notifications: aiDefNotify(),
+    ipoMode: aiDefIpo(),
+    presets: []
+  };
+}
+function aiNum(v, d) { var n = Number(v); return isFinite(n) ? n : d; }
+function aiClamp(v, lo, hi, d) { var n = Number(v); if (!isFinite(n)) n = d; return Math.max(lo, Math.min(hi, n)); }
+function aiF1(v) { var n = Number(v); return isFinite(n) ? String(Math.round(n * 10) / 10) : "-"; }
+function aiKst(now) { var d = new Date((now == null ? Date.now() : now) + 9 * 3600e3); return d; }
+function aiKstDay(now) { return aiKst(now).toISOString().slice(0, 10); }
+function aiKstYmd(now) { return aiKstDay(now).replace(/-/g, ""); }
+function aiKstHm(now) { var d = aiKst(now); return d.getUTCHours() * 60 + d.getUTCMinutes(); }
+function aiKstWd(now) { return aiKst(now).getUTCDay(); }
+function aiHmOf(str) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(str || "").trim()); if (!m) return -1; return Math.min(23, +m[1]) * 60 + Math.min(59, +m[2]); }
+
+function aiDeepMerge(def, raw) {
+  if (raw === undefined) return def;
+  if (def === null || typeof def !== "object" || Array.isArray(def)) {
+    if (Array.isArray(def)) return Array.isArray(raw) ? raw : def;
+    if (typeof def === "number") return isFinite(Number(raw)) ? Number(raw) : def;
+    if (typeof def === "boolean") return !!raw;
+    return raw == null ? def : raw;
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return def;
+  var out = {};
+  for (var k in def) out[k] = (k in raw) ? aiDeepMerge(def[k], raw[k]) : def[k];
+  return out;
+}
+function aiNormUniverse(arr) {
+  var out = [], seen = {};
+  (Array.isArray(arr) ? arr : []).forEach(function (x) {
+    if (!x) return;
+    var code = String(x.code || "").toUpperCase().replace(/[^0-9A-Z.]/g, "").slice(0, 8);
+    if (!code || seen[code]) return;
+    seen[code] = 1;
+    var us = !!x.us || /^[A-Z]/.test(code) && !/^[0-9]/.test(code);
+    out.push({ code: code, name: String(x.name || code).slice(0, 24), us: us ? 1 : 0 });
+  });
+  return out.slice(0, AI_MAX_SYMBOLS);
+}
+/* 서버측 설정 정규화 — 범위를 벗어난 값은 조용히 잘라 낸다(지어내지 않음). */
+function aiNormCfg(raw) {
+  var cfg = aiDeepMerge(aiDefCfg(), raw || {});
+  cfg.on = !!cfg.on;
+  if (AI_STRAT_KEYS.indexOf(cfg.strategy) < 0) cfg.strategy = "balanced";
+  if (AI_STYLE_KEYS.indexOf(cfg.investmentStyle) < 0) cfg.investmentStyle = "";
+  cfg.styleCustom = !!cfg.styleCustom;
+  if (["kr", "us", "both"].indexOf(cfg.market) < 0) cfg.market = "kr";
+  if (["direct", "watch", "holdings", "mixed"].indexOf(cfg.targetMode) < 0) cfg.targetMode = "direct";
+  cfg.universe = aiNormUniverse(cfg.universe);
+  cfg.maxSymbols = Math.round(aiClamp(cfg.maxSymbols, 1, AI_MAX_SYMBOLS, 10));
+  cfg.maxPositions = Math.round(aiClamp(cfg.maxPositions, 1, 10, 5));
+  cfg.maxWeightPct = aiClamp(cfg.maxWeightPct, 1, 100, 30);
+  cfg.budget = Math.round(aiClamp(cfg.budget, 10000, 1e11, 1000000));
+  cfg.rsiPeriod = Math.round(aiClamp(cfg.rsiPeriod, 2, 60, 14));
+  cfg.rsiBuy = aiClamp(cfg.rsiBuy, 1, 99, 30);
+  cfg.rsiSell = aiClamp(cfg.rsiSell, 1, 99, 70);
+  if (cfg.rsiSell <= cfg.rsiBuy) cfg.rsiSell = Math.min(99, cfg.rsiBuy + 5);
+  cfg.maShort = Math.round(aiClamp(cfg.maShort, 2, 60, 5));
+  cfg.maMid = Math.round(aiClamp(cfg.maMid, 3, 120, 20));
+  if (cfg.maMid <= cfg.maShort) cfg.maMid = Math.min(120, cfg.maShort + 1);
+  cfg.maLong = Math.round(aiClamp(cfg.maLong, 5, 240, 60));
+  if (cfg.maLong <= cfg.maMid) cfg.maLong = Math.min(240, cfg.maMid + 1);
+  cfg.bbOn = !!cfg.bbOn;
+  cfg.bbPeriod = Math.round(aiClamp(cfg.bbPeriod, 5, 60, 20));
+  cfg.bbMult = aiClamp(cfg.bbMult, 0.5, 4, 2);
+  cfg.volSpikeMult = aiClamp(cfg.volSpikeMult, 0.5, 10, 1.5);
+  cfg.volAvgDays = Math.round(aiClamp(cfg.volAvgDays, 3, 60, 20));
+  cfg.minChgPct = aiClamp(cfg.minChgPct, -30, 0, -8);
+  cfg.maxChgPct = aiClamp(cfg.maxChgPct, 0, 30, 12);
+  if (cfg.maxChgPct <= cfg.minChgPct) cfg.maxChgPct = cfg.minChgPct + 1;
+  cfg.minScore = Math.round(aiClamp(cfg.minScore, 0, 100, 55));
+  if (!cfg.custom || typeof cfg.custom !== "object") cfg.custom = { logic: "AND", buy: ["rsiOversold"], sell: ["rsiOverbought"] };
+  cfg.custom.logic = cfg.custom.logic === "OR" ? "OR" : "AND";
+  var CND = ["rsiOversold", "rsiOverbought", "goldenCross", "deadCross", "maBull", "maBear", "volSpike", "bbLower", "bbUpper", "pullback", "breakout", "chgUp", "chgDown"];
+  cfg.custom.buy = (Array.isArray(cfg.custom.buy) ? cfg.custom.buy : []).filter(function (k) { return CND.indexOf(k) >= 0; }).slice(0, 8);
+  cfg.custom.sell = (Array.isArray(cfg.custom.sell) ? cfg.custom.sell : []).filter(function (k) { return CND.indexOf(k) >= 0; }).slice(0, 8);
+  if (["market", "limit", "best"].indexOf(cfg.orderType) < 0) cfg.orderType = "market";
+  if (["amt", "pct"].indexOf(cfg.orderUnit) < 0) cfg.orderUnit = "amt";
+  cfg.orderAmt = Math.round(aiClamp(cfg.orderAmt, 1000, 1e11, 100000));
+  cfg.orderPct = aiClamp(cfg.orderPct, 1, 100, 15);
+  cfg.splitSteps = Math.round(aiClamp(cfg.splitSteps, 1, 5, 1));
+  cfg.splitGapPct = aiClamp(cfg.splitGapPct, 0.5, 30, 3);
+  cfg.splitMode = cfg.splitMode === "pyramid" ? "pyramid" : "avg_down";
+  cfg.takeStepOn = !!cfg.takeStepOn;
+  var ts = Array.isArray(cfg.takeSteps) ? cfg.takeSteps : [];
+  cfg.takeSteps = [0, 1, 2].map(function (i) {
+    var s = ts[i] || {};
+    return { pct: aiClamp(s.pct, 0, 500, 0), sellPct: Math.round(aiClamp(s.sellPct, 0, 100, 0)) };
+  });
+  if (["every", "daily", "weekly"].indexOf(cfg.dcaPeriod) < 0) cfg.dcaPeriod = "every";
+  cfg.dcaAmt = Math.round(aiClamp(cfg.dcaAmt, 1000, 1e11, 100000));
+  cfg.stopLossPct = aiClamp(cfg.stopLossPct, 0, 90, 5);
+  cfg.takeProfitPct = aiClamp(cfg.takeProfitPct, 0, 500, 10);
+  cfg.trailOn = !!cfg.trailOn;
+  cfg.trailArmPct = aiClamp(cfg.trailArmPct, 0, 200, 5);
+  cfg.trailDropPct = aiClamp(cfg.trailDropPct, 0.1, 50, 3);
+  cfg.dailyLossLimitOn = !!cfg.dailyLossLimitOn;
+  cfg.dailyLossLimitPct = aiClamp(cfg.dailyLossLimitPct, 0.1, 100, 5);
+  cfg.dailyLossLimitAmt = Math.round(aiClamp(cfg.dailyLossLimitAmt, 0, 1e11, 0));
+  cfg.consecLossN = Math.round(aiClamp(cfg.consecLossN, 1, 20, 3));
+  cfg.consecLossAction = cfg.consecLossAction === "pause" ? "pause" : "cooldown";
+  cfg.consecCooldownMin = Math.round(aiClamp(cfg.consecCooldownMin, 1, 1440, 60));
+  cfg.rebuyCooldownMin = Math.round(aiClamp(cfg.rebuyCooldownMin, 0, 2880, 30));
+  cfg.maxPerBuy = Math.round(aiClamp(cfg.maxPerBuy, 1000, 1e11, 200000));
+  cfg.maxDailyTrades = Math.round(aiClamp(cfg.maxDailyTrades, 1, 100, 5));
+  cfg.minCashPct = aiClamp(cfg.minCashPct, 0, 100, 10);
+  cfg.banLimitPrice = !!cfg.banLimitPrice;
+  cfg.excludeNewListing = !!cfg.excludeNewListing;
+  cfg.onlyHoldings = !!cfg.onlyHoldings;
+  if (["14:30", "15:00", "15:10", "15:20", ""].indexOf(cfg.dayTimeCut) < 0) cfg.dayTimeCut = "";
+  var ivs = [5, 10, 15, 30, 60];
+  var ivn = Math.round(aiNum(cfg.intervalMin, 10));
+  cfg.intervalMin = ivs.indexOf(ivn) >= 0 ? ivn : 10;
+  cfg.sessionMode = cfg.sessionMode === "extended" ? "extended" : "regular";
+  cfg.avoidOpenMin = !!cfg.avoidOpenMin;
+  cfg.avoidCloseMin = !!cfg.avoidCloseMin;
+  cfg.execMode = cfg.execMode === "real" ? "real" : "sim";
+  /* 알림 */
+  var n = cfg.notifications || {};
+  var dn = aiDefNotify();
+  for (var nk in dn) { if (typeof dn[nk] === "boolean") n[nk] = !!n[nk]; }
+  n.targetReturnPct = aiClamp(n.targetReturnPct, 0.5, 500, 5);
+  n.minProfitPct = aiClamp(n.minProfitPct, 0, 100, 0);
+  n.ipoSpikePct = aiClamp(n.ipoSpikePct, 5, 390, 50);
+  n.cooldownMin = Math.round(aiClamp(n.cooldownMin, 0, 240, 3));
+  if (!/^\d{2}:\d{2}$/.test(String(n.dndStart))) n.dndStart = "23:00";
+  if (!/^\d{2}:\d{2}$/.test(String(n.dndEnd))) n.dndEnd = "07:30";
+  cfg.notifications = n;
+  /* 신규 상장주 */
+  var p = cfg.ipoMode || {};
+  var dp = aiDefIpo();
+  for (var pk in dp) { if (!(pk in p)) p[pk] = dp[pk]; }
+  p.enabled = !!p.enabled; p.autoDetect = !!p.autoDetect;
+  p.manualCodes = aiNormUniverse(p.manualCodes).map(function (x) { return { code: x.code, name: x.name }; });
+  var wmins = [0, 3, 5, 10, 15];
+  var wn = Math.round(aiNum(p.watchMin, 5));
+  p.watchMin = wmins.indexOf(wn) >= 0 ? wn : (wn <= 0 ? 0 : wn <= 3 ? 3 : wn <= 5 ? 5 : wn <= 10 ? 10 : 15);
+  p.entryMinPct = aiClamp(p.entryMinPct, -40, 300, 0);
+  p.entryMaxPct = aiClamp(p.entryMaxPct, 0, 400, 180);
+  if (p.entryMaxPct <= p.entryMinPct) p.entryMaxPct = p.entryMinPct + 10;
+  p.openRisePct = aiClamp(p.openRisePct, -50, 400, 10);
+  p.volSpikeMult = aiClamp(p.volSpikeMult, 0.5, 20, 2);
+  p.needPrevBarUp = !!p.needPrevBarUp;
+  p.style = ["breakout", "dip", "hybrid"].indexOf(p.style) >= 0 ? p.style : "hybrid";
+  p.budgetPct = aiClamp(p.budgetPct, 1, 100, 20);
+  p.budgetAmt = Math.round(aiClamp(p.budgetAmt, 0, 1e11, 0));
+  p.splitSteps = Math.round(aiClamp(p.splitSteps, 1, 3, 2));
+  var pts = Array.isArray(p.takeSteps) ? p.takeSteps : [];
+  p.takeSteps = [0, 1].map(function (i) {
+    var s = pts[i] || {};
+    return { pct: aiClamp(s.pct, 0, 500, i === 0 ? 25 : 60), sellPct: Math.round(aiClamp(s.sellPct, 0, 100, i === 0 ? 50 : 30)) };
+  });
+  p.trailArmPct = aiClamp(p.trailArmPct, 0, 400, 15);
+  p.trailDropPct = aiClamp(p.trailDropPct, 0.5, 80, 8);
+  p.stopLossPct = aiClamp(p.stopLossPct, 0.5, 90, 10);
+  if (["14:30", "15:00", "15:10", "15:20", ""].indexOf(p.timeCut) < 0) p.timeCut = "14:30";
+  p.consecLossStop = Math.round(aiClamp(p.consecLossStop, 1, 10, 2));
+  cfg.ipoMode = p;
+  /* 프리셋(이름 붙인 설정 스냅샷, 최대 5개) */
+  cfg.presets = (Array.isArray(cfg.presets) ? cfg.presets : []).filter(function (x) { return x && typeof x === "object"; }).slice(0, 5).map(function (x) {
+    var c = aiDeepMerge(aiDefCfg(), x.cfg || {});
+    delete c.on; delete c.presets;
+    return { name: String(x.name || "프리셋").slice(0, 20), at: +x.at || Date.now(), cfg: c };
+  });
+  return cfg;
+}
+/* 투자 성향 프리셋 적용 — 사용자 자산·알림 설정은 보존하고 나머지를 권장값으로 되돌린다. */
+function aiApplyStyle(cur, key) {
+  var s = AI_STYLES[key];
+  if (!s) return null;
+  var def = aiDefCfg();
+  var keep = { on: !!cur.on, budget: cur.budget, universe: cur.universe, targetMode: cur.targetMode, market: cur.market,
+    maxSymbols: cur.maxSymbols, maxPositions: cur.maxPositions, notifications: cur.notifications, presets: cur.presets,
+    execMode: cur.execMode, sessionMode: cur.sessionMode, avoidOpenMin: cur.avoidOpenMin, avoidCloseMin: cur.avoidCloseMin };
+  var merged = aiDeepMerge(def, s.set || {});
+  for (var k in keep) merged[k] = keep[k];
+  merged.investmentStyle = key;
+  merged.styleCustom = false;
+  merged.notifications = aiDeepMerge(aiDefNotify(), keep.notifications || {});
+  merged.presets = keep.presets || [];
+  return aiNormCfg(merged);
+}
+
+/* ── 지표 ──────────────────────────────────────────────────────────────────── */
+function aiSma(arr, n) {
+  n = Math.round(n || 0);
+  if (!Array.isArray(arr) || n < 1 || arr.length < n) return null;
+  var s = 0;
+  for (var i = arr.length - n; i < arr.length; i++) s += arr[i];
+  return s / n;
+}
+function aiRsi(closes, n) {
+  n = Math.max(2, Math.round(n || 14));
+  if (!Array.isArray(closes) || closes.length < n + 1) return null;
+  var gain = 0, loss = 0, i, d;
+  for (i = 1; i <= n; i++) { d = closes[i] - closes[i - 1]; if (d >= 0) gain += d; else loss -= d; }
+  var ag = gain / n, al = loss / n;
+  for (i = n + 1; i < closes.length; i++) {
+    d = closes[i] - closes[i - 1];
+    ag = (ag * (n - 1) + (d > 0 ? d : 0)) / n;
+    al = (al * (n - 1) + (d < 0 ? -d : 0)) / n;
+  }
+  if (ag + al === 0) return 50;
+  return 100 - 100 / (1 + ag / (al || 1e-9));
+}
+function aiBb(closes, n, mult) {
+  n = Math.max(5, Math.round(n || 20)); mult = Math.max(0.5, Math.min(4, +mult || 2));
+  if (!Array.isArray(closes) || closes.length < n) return null;
+  var sl = closes.slice(-n), avg = 0, i;
+  for (i = 0; i < n; i++) avg += sl[i];
+  avg /= n;
+  var v = 0;
+  for (i = 0; i < n; i++) v += (sl[i] - avg) * (sl[i] - avg);
+  var sd = Math.sqrt(v / n);
+  return { mid: avg, up: avg + mult * sd, low: avg - mult * sd, sd: sd };
+}
+var AI_CANDLE_MEM = new Map();
+function aiIndicators(candles, q, cfg, now) {
+  var today = aiKstYmd(now);
+  var rows = [];
+  if (Array.isArray(candles)) {
+    for (var i = 0; i < candles.length; i++) {
+      var c = candles[i];
+      if (!c || !(+c.c > 0)) continue;
+      rows.push({ d: String(c.d || "").replace(/[^0-9]/g, "").slice(0, 8), o: +c.o || +c.c, h: +c.h || +c.c, l: +c.l || +c.c, c: +c.c, v: +c.v || 0 });
+    }
+  }
+  var price = +(q && q.price) || (rows.length ? rows[rows.length - 1].c : 0);
+  if (!(price > 0)) return null;
+  var open = (q && q.op > 0) ? +q.op : (rows.length ? rows[rows.length - 1].o : price);
+  var hi = (q && q.hi > 0) ? +q.hi : (rows.length ? rows[rows.length - 1].h : price);
+  var lo = (q && q.lo > 0) ? +q.lo : (rows.length ? rows[rows.length - 1].l : price);
+  /* 오늘 봉을 현재가로 반영(장중에는 일봉 마지막 행이 전일이거나 진행 중 봉이다) */
+  if (rows.length && rows[rows.length - 1].d === today) {
+    rows[rows.length - 1].c = price;
+    rows[rows.length - 1].h = Math.max(rows[rows.length - 1].h, hi, price);
+    rows[rows.length - 1].l = Math.min(rows[rows.length - 1].l, lo, price);
+    if (q && q.vol > 0) rows[rows.length - 1].v = Math.max(rows[rows.length - 1].v, +q.vol);
+  } else {
+    rows.push({ d: today, o: open, h: Math.max(hi, price), l: Math.min(lo, price), c: price, v: (q && q.vol > 0) ? +q.vol : 0, live: 1 });
+  }
+  var N = rows.length;
+  var closes = rows.map(function (x) { return x.c; });
+  var vols = rows.map(function (x) { return x.v; });
+  var prevCloses = closes.slice(0, N - 1);
+  var maS = aiSma(closes, cfg.maShort), maM = aiSma(closes, cfg.maMid), maL = aiSma(closes, cfg.maLong);
+  var pmaS = aiSma(prevCloses, cfg.maShort), pmaM = aiSma(prevCloses, cfg.maMid), pmaL = aiSma(prevCloses, cfg.maLong);
+  var rsi = aiRsi(closes, cfg.rsiPeriod), prevRsi = aiRsi(prevCloses, cfg.rsiPeriod);
+  var vd = Math.max(3, Math.round(cfg.volAvgDays || 20));
+  var vSlice = vols.slice(Math.max(0, N - 1 - vd), N - 1).filter(function (v) { return v > 0; });
+  var vAvg = vSlice.length ? vSlice.reduce(function (a, b) { return a + b; }, 0) / vSlice.length : 0;
+  var todayVol = vols[N - 1] || 0;
+  var volRatio = vAvg > 0 ? todayVol / vAvg : (todayVol > 0 ? 1 : 0);
+  var hiSlice = rows.slice(Math.max(0, N - 21), N - 1).map(function (x) { return x.h; });
+  var loSlice = rows.slice(Math.max(0, N - 21), N - 1).map(function (x) { return x.l; });
+  var high20 = hiSlice.length ? Math.max.apply(null, hiSlice) : hi;
+  var low20 = loSlice.length ? Math.min.apply(null, loSlice) : lo;
+  var prevClose = (q && q.prev > 0) ? +q.prev : (N > 1 ? closes[N - 2] : price);
+  var chgPct = prevClose > 0 ? (price / prevClose - 1) * 100 : 0;
+  var bb = aiBb(closes, cfg.bbPeriod, cfg.bbMult);
+  var goldenCross = !!(pmaS != null && pmaM != null && maS != null && maM != null && pmaS <= pmaM && maS > maM);
+  var deadCross = !!(pmaS != null && pmaM != null && maS != null && maM != null && pmaS >= pmaM && maS < maM);
+  var crossUp20 = !!(pmaM != null && maM != null && prevClose <= pmaM && price > maM);
+  var crossDown20 = !!(pmaM != null && maM != null && prevClose >= pmaM && price < maM);
+  return {
+    price: price, open: open, hi: hi, lo: lo, prevClose: prevClose, chgPct: chgPct,
+    rsi: rsi, prevRsi: prevRsi, maS: maS, maM: maM, maL: maL, pmaS: pmaS, pmaM: pmaM, pmaL: pmaL,
+    goldenCross: goldenCross, deadCross: deadCross, crossUp20: crossUp20, crossDown20: crossDown20,
+    volRatio: volRatio, vAvg: vAvg, todayVol: todayVol,
+    high20: high20, low20: low20, breakout20: price > high20, bb: bb, bars: N, today: today
+  };
+}
+
+/* ── 전략별 신호 판정 (순수 함수 — 테스트에서 직접 호출) ─────────────────────
+   반환: { action:'buy'|'sell'|'hold', score:0~100, code:'상태 식별자', reason:'한 줄 근거' } */
+var AI_CUSTOM_LABEL = {
+  rsiOversold: "RSI 과매도", rsiOverbought: "RSI 과매수", goldenCross: "골든크로스",
+  deadCross: "데드크로스", maBull: "MA 정배열", maBear: "MA 역배열", volSpike: "거래량 급증",
+  bbLower: "볼린저 하단", bbUpper: "볼린저 상단", pullback: "고점 대비 눌림", breakout: "20일 고점 돌파",
+  chgUp: "상승 전환", chgDown: "하락 전환"
+};
+function aiSignal(strategy, ind, cfg) {
+  var hold = function (code, reason) { return { action: "hold", score: 0, code: code, reason: reason }; };
+  if (!ind) return hold("nodata", "지표 데이터 부족");
+  var finalize = function (action, score, code, reason) {
+    score = Math.max(0, Math.min(100, Math.round(score)));
+    if (score < cfg.minScore) return { action: "hold", score: score, code: "lowscore", reason: reason + " · 확신도 " + score + " < 최소 " + cfg.minScore };
+    return { action: action, score: score, code: code, reason: reason };
+  };
+  if (strategy === "ipo") return hold("ipo_mode", "신규 상장주 전용 모듈에서 판단");
+  if (strategy === "dca") return hold("dca", "정액 적립 대기 (" + cfg.dcaPeriod + ")");
+  if (strategy === "custom") {
+    var conds = {
+      rsiOversold: ind.rsi != null && ind.rsi <= cfg.rsiBuy,
+      rsiOverbought: ind.rsi != null && ind.rsi >= cfg.rsiSell,
+      goldenCross: ind.goldenCross || ind.crossUp20,
+      deadCross: ind.deadCross || ind.crossDown20,
+      maBull: ind.maS != null && ind.maM != null && ind.maS > ind.maM,
+      maBear: ind.maS != null && ind.maM != null && ind.maS < ind.maM,
+      volSpike: ind.volRatio >= cfg.volSpikeMult,
+      bbLower: !!(ind.bb && ind.price <= ind.bb.low),
+      bbUpper: !!(ind.bb && ind.price >= ind.bb.up),
+      pullback: ind.high20 > 0 && ind.price <= ind.high20 * 0.97,
+      breakout: !!ind.breakout20,
+      chgUp: ind.chgPct >= 1, chgDown: ind.chgPct <= -1
+    };
+    var AND = cfg.custom.logic !== "OR";
+    var evalList = function (list) {
+      var ls = (list || []).filter(function (k) { return k in conds; });
+      if (!ls.length) return null;
+      var ok = ls.filter(function (k) { return conds[k]; });
+      var pass = AND ? ok.length === ls.length : ok.length > 0;
+      var score = AND ? (pass ? 100 : Math.round(100 * ok.length / ls.length)) : Math.round(100 * ok.length / ls.length);
+      return { pass: pass, score: score, ok: ok, miss: ls.filter(function (k) { return !conds[k]; }), ls: ls };
+    };
+    var B = evalList(cfg.custom.buy), S = evalList(cfg.custom.sell);
+    if (B && B.pass) return finalize("buy", Math.max(cfg.minScore, B.score), "custom_buy", cfg.custom.logic + " 매수조건 충족: " + B.ok.map(function (k) { return AI_CUSTOM_LABEL[k]; }).join(" + "));
+    if (S && S.pass) return finalize("sell", Math.max(cfg.minScore, S.score), "custom_sell", cfg.custom.logic + " 매도조건 충족: " + S.ok.map(function (k) { return AI_CUSTOM_LABEL[k]; }).join(" + "));
+    var miss = (B && B.miss.length ? B.miss : (S ? S.miss : [])).map(function (k) { return AI_CUSTOM_LABEL[k]; });
+    return hold("custom_wait", "RSI " + aiF1(ind.rsi) + " · 미충족: " + (miss.length ? miss.slice(0, 3).join(", ") : "조건 없음"));
+  }
+  if (ind.rsi == null || ind.maS == null || ind.maM == null) return hold("insufficient", "이평·RSI 계산에 일봉이 부족");
+  if (strategy === "balanced") {
+    var rb = cfg.rsiBuy + 10, rs = Math.max(1, cfg.rsiSell - 5);   /* 기본 30/70 → 40/65 */
+    if ((ind.goldenCross || ind.crossUp20) && ind.rsi <= rb) {
+      var sc = 55 + Math.min(25, (rb - ind.rsi) * 2) + (ind.goldenCross ? 15 : 8);
+      return finalize("buy", sc, "gold", "MA" + cfg.maShort + " 골든크로스/MA" + cfg.maMid + " 돌파 + RSI " + aiF1(ind.rsi) + " (" + aiF1(rb) + " 이하)");
+    }
+    if ((ind.deadCross || ind.crossDown20) && ind.rsi >= rs) {
+      var sc2 = 55 + Math.min(25, (ind.rsi - rs) * 2) + (ind.deadCross ? 15 : 8);
+      return finalize("sell", sc2, "dead", "MA" + cfg.maShort + " 데드크로스/MA" + cfg.maMid + " 이탈 + RSI " + aiF1(ind.rsi) + " (" + aiF1(rs) + " 이상)");
+    }
+    return hold("wait", "MA" + cfg.maShort + " " + aiF1(ind.maS) + " / MA" + cfg.maMid + " " + aiF1(ind.maM) + " · RSI " + aiF1(ind.rsi) + " — 크로스 대기");
+  }
+  if (strategy === "dip") {
+    var rb2 = cfg.rsiBuy + 2;   /* 기본 30 → 32 */
+    var pull = ind.high20 > 0 ? (1 - ind.price / ind.high20) * 100 : 0;
+    var isPull = (pull >= 3) || (ind.price < ind.maS);
+    if (ind.rsi <= rb2 && isPull && (!ind.maM || ind.price >= ind.maM * 0.88)) {
+      var sc3 = 55 + Math.min(25, (rb2 - ind.rsi) * 2) + Math.min(20, Math.max(0, pull) * 2);
+      return finalize("buy", sc3, "dip_buy", "20일 고점 대비 -" + aiF1(pull) + "% 눌림 + RSI " + aiF1(ind.rsi) + " 과매도");
+    }
+    if (ind.price > ind.maS && ind.rsi >= Math.max(45, cfg.rsiSell - 20)) {
+      var sc4 = 55 + Math.min(25, (ind.rsi - Math.max(45, cfg.rsiSell - 20)) * 1.5) + 12;
+      return finalize("sell", sc4, "dip_sell", "MA" + cfg.maShort + "선 반등 회복 + RSI " + aiF1(ind.rsi));
+    }
+    return hold("wait", "눌림 대기 · 고점 대비 -" + aiF1(pull) + "% · RSI " + aiF1(ind.rsi));
+  }
+  if (strategy === "momentum") {
+    if (ind.volRatio >= cfg.volSpikeMult && ind.breakout20 && ind.maS > ind.maM && ind.rsi >= 45 && ind.rsi <= cfg.rsiSell) {
+      var sc5 = 55 + Math.min(25, (ind.volRatio - cfg.volSpikeMult) * 15) + Math.min(20, Math.max(0, (ind.price / ind.high20 - 1) * 100) * 4);
+      return finalize("buy", sc5, "mom_buy", "거래량 " + aiF1(ind.volRatio) + "배 급증 + 20일 고점 돌파 + MA 정배열");
+    }
+    if (ind.deadCross || ind.maS < ind.maM || ind.crossDown20) {
+      var sc6 = 60 + (ind.deadCross ? 20 : 10) + Math.min(15, Math.max(0, (1 - ind.maS / ind.maM) * 100));
+      return finalize("sell", sc6, "mom_sell", "추세 꺾임 — MA" + cfg.maShort + "(" + aiF1(ind.maS) + ") < MA" + cfg.maMid + "(" + aiF1(ind.maM) + ")");
+    }
+    return hold("wait", "돌파 대기 · 거래량 " + aiF1(ind.volRatio) + "배 / 20일 고점 대비 " + aiF1((ind.price / ind.high20 - 1) * 100) + "% · RSI " + aiF1(ind.rsi));
+  }
+  return hold("wait", "대기");
+}
+
+/* ── 신규 상장주 AI 판정 ─────────────────────────────────────────────────────
+   v17.8.59 확대 제한폭(공모가의 60%~400%)을 그대로 전제로 한다.
+   ipo: { code, name, poPrice(공모가), listed:'YYYYMMDD', manual } / ind: 지표(+ 분봉 파생 prevBarUp·mVolRatio)
+   반환: { action:'buy'|'hold', code, score, reason, ratio, elapsedMin } */
+function aiIpoEval(ind, ipo, cfg, now) {
+  var P = cfg.ipoMode;
+  var hm = aiKstHm(now), wd = aiKstWd(now);
+  var base = +(ipo && ipo.poPrice) || (ind && ind.prevClose) || 0;
+  if (!ind || !(base > 0) || !(ind.price > 0)) return { action: "hold", code: "nodata", score: 0, reason: "공모가·시세 확인 불가" };
+  var ratio = (ind.price / base - 1) * 100;
+  var elapsed = hm - 540;   /* 09:00 개장 기준 경과 분 */
+  var info = { ratio: ratio, elapsedMin: elapsed, base: base };
+  var H = function (code, reason) { return { action: "hold", code: code, score: 0, reason: reason, ratio: ratio, elapsedMin: elapsed, base: base }; };
+  if (wd === 0 || wd === 6) return H("holiday", "주말 — 정규장 아님");
+  if (hm < 540) return H("pre", "장 시작 전 (09:00 대기)");
+  if (hm >= 930) return H("closed", "정규장 마감 (15:30)");
+  var cut = aiHmOf(P.timeCut);
+  if (cut > 0 && hm >= cut) return H("after_cut", "타임컷(" + P.timeCut + ") 이후 — 신규 진입 중지");
+  if (hm < 540 + P.watchMin) return H("watch", "관망 " + Math.max(0, elapsed) + "분 / 최소 " + P.watchMin + "분 대기");
+  if (ratio > P.entryMaxPct) return H("ipo_cap", "공모가 대비 +" + aiF1(ratio) + "% — 허용 상한(+" + P.entryMaxPct + "%) 초과 추격 차단");
+  if (ratio < P.entryMinPct) return H("below_band", "공모가 대비 " + aiF1(ratio) + "% — 진입 하한(+" + P.entryMinPct + "%) 미만");
+  var openRise = ind.open > 0 ? (ind.price / ind.open - 1) * 100 : 0;
+  var prevUp = (ind.prevBarUp != null) ? !!ind.prevBarUp : (ind.price > ind.open);
+  var vRatio = (ind.mVolRatio != null && isFinite(ind.mVolRatio)) ? +ind.mVolRatio : ind.volRatio;
+  var brk = openRise >= P.openRisePct && (!P.needPrevBarUp || prevUp) && vRatio >= P.volSpikeMult;
+  var dipOk = ind.hi > 0 && ind.price <= ind.hi * 0.97 && ind.price > ind.open && prevUp;
+  var style = P.style || "hybrid";
+  var pass = style === "breakout" ? brk : style === "dip" ? dipOk : (brk || dipOk);
+  if (!pass) {
+    var miss = [];
+    if (openRise < P.openRisePct) miss.push("시초가 대비 +" + aiF1(openRise) + "% (<+" + P.openRisePct + "%)");
+    if (P.needPrevBarUp && !prevUp) miss.push("직전 봉 하락");
+    if (vRatio < P.volSpikeMult) miss.push("거래량 " + aiF1(vRatio) + "배 (<" + P.volSpikeMult + "배)");
+    if (style !== "breakout" && !dipOk) miss.push("눌림 반등 아님");
+    return H("ipo_wait", "공모가 대비 +" + aiF1(ratio) + "% · " + (miss.length ? miss.slice(0, 2).join(" · ") : "돌파 확인 대기"));
+  }
+  var score = 60 + Math.min(20, Math.max(0, openRise - P.openRisePct) * 1.5) + Math.min(20, Math.max(0, vRatio - P.volSpikeMult) * 8);
+  score = Math.round(Math.max(0, Math.min(100, score)));
+  var why = (dipOk && !brk) ? ("첫 눌림목 반등 (고점 대비 -" + aiF1((1 - ind.price / ind.hi) * 100) + "%)")
+    : ("시초가 대비 +" + aiF1(openRise) + "% 돌파 + 거래량 " + aiF1(vRatio) + "배");
+  if (score < cfg.minScore) return H("lowscore", why + " · 확신도 " + score + " < 최소 " + cfg.minScore);
+  return { action: "buy", code: "ipo_buy", score: score, reason: "공모가 대비 +" + aiF1(ratio) + "% · " + why, ratio: ratio, elapsedMin: elapsed, base: base };
+}
+
+
+/* ── 저장·조회 도우미 ──────────────────────────────────────────────────────── */
+var AI_NOTIFY_CD = new Map();
+var AI_IPO_MEM = null;
+function aiBotKey(uid) { return AI_BOT_PREFIX + String(uid); }
+function aiNewStats() { return { buys: 0, sells: 0, wins: 0, losses: 0, realizedPnl: 0, trades: 0 }; }
+function aiNewSt() {
+  return { running: false, pausedReason: "", startedAt: 0, lastEvalAt: 0, lastEvalKst: "", lastAction: "",
+    resetEpoch: 0, dayKey: "", dayTrades: 0, dayRealized: 0, haltedDay: "", haltedReason: "",
+    consecLosses: 0, cooldownUntil: 0, budgetUsed: 0, stats: aiNewStats(), pos: {}, sim: null,
+    lastSig: {}, rebuyUntil: {}, px: {}, fx: 0, ipoHaltDay: "", ipoConsec: 0, ipoSeen: {},
+    dcaLast: {}, reportDay: "", targetHit: {}, ipoSpikeDay: "" };
+}
+function aiNewBot(uid) { return { v: 1, uid: uid, updatedAt: 0, cfg: aiDefCfg(), st: aiNewSt(), log: [] }; }
+function aiNormalizeBot(uid, b) {
+  var out = Object.assign(aiNewBot(uid), (b && typeof b === "object") ? b : {});
+  out.cfg = aiNormCfg(b && b.cfg);
+  out.st = Object.assign(aiNewSt(), (b && b.st && typeof b.st === "object") ? b.st : {});
+  out.st.stats = Object.assign(aiNewStats(), out.st.stats || {});
+  if (!out.st.pos || typeof out.st.pos !== "object") out.st.pos = {};
+  if (!out.st.sim || typeof out.st.sim !== "object") out.st.sim = null;
+  else {
+    out.st.sim.pos = (out.st.sim.pos && typeof out.st.sim.pos === "object") ? out.st.sim.pos : {};
+    out.st.sim.stats = Object.assign(aiNewStats(), out.st.sim.stats || {});
+  }
+  out.log = Array.isArray(b && b.log) ? b.log.slice(-AI_LOG_MAX) : [];
+  out.uid = uid;
+  return out;
+}
+async function aiLoadBot(uid) {
+  var b = null;
+  try { b = await KV.get(aiBotKey(uid), "json"); } catch (e) { b = null; }
+  return aiNormalizeBot(uid, b);
+}
+async function aiSaveBot(uid, bot) {
+  if (!KV) return false;
+  bot.uid = uid; bot.updatedAt = Date.now();
+  try { await KV.put(aiBotKey(uid), JSON.stringify(bot)); return true; } catch (e) { return false; }
+}
+async function aiActiveLoad() {
+  var a = null;
+  try { a = await KV.get(AI_ACTIVE_KEY, "json"); } catch (e) { a = null; }
+  if (!a || typeof a !== "object" || !a.users || typeof a.users !== "object") a = { v: 1, at: 0, users: {} };
+  return a;
+}
+async function aiActiveEnsure(uid, iv) {
+  var a = await aiActiveLoad();
+  var cur = a.users[uid];
+  if (cur && cur.iv === iv) return false;
+  a.users[uid] = { iv: iv, on: 1, at: Date.now() };
+  a.at = Date.now();
+  try { await KV.put(AI_ACTIVE_KEY, JSON.stringify(a)); } catch (e) { return false; }
+  return true;
+}
+async function aiActiveRemove(uid) {
+  var a = await aiActiveLoad();
+  if (!a.users[uid]) return false;
+  delete a.users[uid]; a.at = Date.now();
+  try { await KV.put(AI_ACTIVE_KEY, JSON.stringify(a)); } catch (e) { return false; }
+  return true;
+}
+function aiLog(now, o) {
+  var k = aiKst(now).toISOString();
+  return { at: now, kst: k.slice(5, 16).replace("T", " "), side: o.side || "hold", tag: o.tag || "signal",
+    code: o.code || "", name: o.name || "", us: o.us ? 1 : 0, qty: o.qty || 0, price: o.price || 0,
+    amount: o.amount || 0, pnl: o.pnl || 0, roi: o.roi || 0, score: o.score || 0,
+    reason: String(o.reason || "").slice(0, 240), sim: o.sim ? 1 : 0, style: o.style || "" };
+}
+
+/* ── 시장 시간·세션 ───────────────────────────────────────────────────────── */
+function aiMarketState(now, cfg) {
+  var hm = aiKstHm(now), wd = aiKstWd(now), ext = cfg.sessionMode === "extended";
+  var weekday = wd >= 1 && wd <= 5;
+  var krOpen = false, krPhase = "closed";
+  if (weekday) {
+    if (hm >= 540 && hm < 930) { krOpen = true; krPhase = "regular"; }
+    else if (ext && ((hm >= 480 && hm < 540) || (hm >= 930 && hm < 1200))) { krOpen = true; krPhase = "extended"; }
+  }
+  if (krOpen) {
+    if (cfg.avoidOpenMin && hm < 550) krOpen = false;                    /* 장 시작 후 10분 회피 */
+    if (cfg.avoidCloseMin && hm >= 920 && hm < 930) krOpen = false;      /* 장 마감 전 10분 회피 */
+  }
+  var ph = "closed";
+  try { ph = afUsPhaseAt(now); } catch (e) { ph = "closed"; }
+  var usOpen = false;
+  if (ph === "regular") usOpen = true;
+  else if (ext && (ph === "pre" || ph === "after" || ph === "day" || ph === "ats")) usOpen = true;
+  if (usOpen && ph === "regular") {
+    try {
+      var et = etParts(now);
+      if (et) { if (cfg.avoidOpenMin && et.hm < 580) usOpen = false; if (cfg.avoidCloseMin && et.hm >= 950) usOpen = false; }
+    } catch (e) {}
+  }
+  return { krOpen: krOpen, krPhase: krPhase, usOpen: usOpen, usPhase: ph, hm: hm, wd: wd, weekday: weekday };
+}
+
+/* ── 시세·일봉 조회 ───────────────────────────────────────────────────────── */
+function aiVolOf(d) {
+  if (!d) return 0;
+  var om = d.overMarketPriceInfo || {};
+  var v = afNum(d.accumulatedTradingVolume) || afNum(d.accumulatedTradingVolumeRaw) || afNum(om.accumulatedTradingVolume) || afNum(om.accumulatedTradingVolumeRaw);
+  return (v && v > 0) ? v : 0;
+}
+async function aiKrQuotes(codes) {
+  var out = {};
+  if (!codes || !codes.length) return out;
+  var j = null;
+  try { j = await afGetJson("https://polling.finance.naver.com/api/realtime/domestic/stock/" + codes.join(","), 6000); } catch (e) { j = null; }
+  var arr = (j && j.datas) || [];
+  for (var i = 0; i < arr.length; i++) {
+    var d = arr[i]; if (!d) continue;
+    var code = String(d.itemCode || "");
+    if (!code) continue;
+    var q = afPickQuote(d);
+    q.vol = aiVolOf(d);
+    out[code] = q;
+  }
+  return out;
+}
+async function aiUsQuotes(tickers) {
+  var out = {};
+  if (!tickers || !tickers.length) return out;
+  var want = {}, list = [];
+  for (var i = 0; i < tickers.length; i++) {
+    var t = String(tickers[i]).toUpperCase(); if (!t) continue;
+    var base = t.replace(/\./g, "/");
+    ["O", "N", "A"].forEach(function (sfx) { var reu = base + "." + sfx; want[reu] = t; list.push(reu); });
+  }
+  if (!list.length) return out;
+  var j = null;
+  try { j = await afGetJson("https://polling.finance.naver.com/api/realtime/worldstock/stock/" + list.map(encodeURIComponent).join(","), 6000); } catch (e) { j = null; }
+  var arr = (j && j.datas) || [];
+  for (var k = 0; k < arr.length; k++) {
+    var d = arr[k]; if (!d) continue;
+    var reu2 = String(d.reutersCode || "");
+    var tk = want[reu2];
+    if (!tk || out[tk]) continue;
+    var q = afPickQuote(d);
+    q.reu = reu2; q.vol = aiVolOf(d);
+    out[tk] = q;
+  }
+  return out;
+}
+async function aiCandlesKR(code, now) {
+  var key = "kr:" + code, m = AI_CANDLE_MEM.get(key);
+  if (m && now - m.at < 20 * 60e3) return m.rows;
+  var rows = [];
+  try { rows = await siseJson(code, "day", 1); } catch (e) { rows = []; }
+  if (!rows || !rows.length) { try { rows = await frontCandles(code, "day", 150); } catch (e) { rows = []; } }
+  rows = (rows || []).filter(function (c) { return c && +c.c > 0; });
+  rows.sort(function (a, b) { return String(a.d) < String(b.d) ? -1 : 1; });
+  if (rows.length) AI_CANDLE_MEM.set(key, { at: now, rows: rows });
+  return rows;
+}
+async function aiCandlesUS(tk, now) {
+  var key = "us:" + tk, m = AI_CANDLE_MEM.get(key);
+  if (m && now - m.at < 20 * 60e3) return m.rows;
+  var rows = [];
+  try { rows = await yahooIndex(usSymDot(tk), "6mo", "1d"); } catch (e) { rows = []; }
+  if (!rows || !rows.length) { try { rows = await yahooIndex(tk, "6mo", "1d"); } catch (e) { rows = []; } }
+  if (rows.length) AI_CANDLE_MEM.set(key, { at: now, rows: rows });
+  return rows;
+}
+/* 최근 1분봉 통계 — 신규 상장주 '직전 캔들 상승 + 분봉 거래량 급증' 확인용 */
+async function aiMinuteStats(code) {
+  try {
+    var bars = await naverApiMinute(code, 200);
+    if (!bars || bars.length < 2) return null;
+    var last = bars[bars.length - 1], prev = bars[bars.length - 2];
+    var sl = bars.slice(-21, -1).map(function (b) { return +b.v || 0; }).filter(function (v) { return v > 0; });
+    var avg = sl.length ? sl.reduce(function (a, b) { return a + b; }, 0) / sl.length : 0;
+    return { prevBarUp: (+last.c > +prev.c), mVolRatio: avg > 0 ? ((+last.v || 0) / avg) : 0, lastVol: +last.v || 0 };
+  } catch (e) { return null; }
+}
+/* 최근 상장주 목록(Naver IPO) — 오늘 상장(listedDueDate === 오늘)한 종목을 자동 탐지 */
+async function aiIpoList(now) {
+  if (AI_IPO_MEM && now - AI_IPO_MEM.at < 5 * 60e3) return AI_IPO_MEM.list;
+  try {
+    var j = await afGetJson("https://m.stock.naver.com/api/stocks/ipo/listing?page=1&pageSize=20", 6000);
+    var arr = (j && j.ipoCoInfos) || [];
+    var list = [];
+    for (var i = 0; i < arr.length; i++) {
+      var x = arr[i]; if (!x) continue;
+      var code = String(x.itemCode || "").toUpperCase().replace(/^A/, "");
+      if (!code) continue;
+      list.push({ code: code, name: String(x.itemName || code), listed: String(x.listedDueDate || ""), poPrice: afNum(x.poPrice) || 0, price: afNum(x.stockPrice) || 0, ratio: afNum(x.stockRatio) });
+    }
+    if (list.length) { AI_IPO_MEM = { at: now, list: list }; return list; }
+  } catch (e) {}
+  return AI_IPO_MEM ? AI_IPO_MEM.list : [];
+}
+
+/* ── 계좌 장부 접근 ───────────────────────────────────────────────────────── */
+function aiActiveBook(usr) {
+  if (!usr || typeof usr !== "object") return null;
+  var books = (usr.acctBooks && typeof usr.acctBooks === "object") ? usr.acctBooks : (usr.acctBooks = {});
+  var aid = String(usr.acctActive || "");
+  if (!aid) return null;
+  var bk = books[aid];
+  if (!bk) {
+    bk = books[aid] = { cash: afInt(usr.cash, 0), usdCash: +(usr.usdCash || 0),
+      holdings: Array.isArray(usr.holdings) ? usr.holdings.slice() : [],
+      tradeLog: Array.isArray(usr.tradeLog) ? usr.tradeLog.slice() : [], tradeArchive: usr.tradeArchive || {} };
+  }
+  if (!Array.isArray(bk.holdings)) bk.holdings = [];
+  if (!Array.isArray(bk.tradeLog)) bk.tradeLog = [];
+  if (!Array.isArray(bk.usdSettling)) bk.usdSettling = [];
+  bk.cash = afInt(bk.cash, 0);
+  if (!isFinite(+bk.usdCash)) bk.usdCash = 0;
+  return bk;
+}
+function aiAcctType(usr, aid) {
+  var list = Array.isArray(usr && usr.acctList) ? usr.acctList : [];
+  for (var i = 0; i < list.length; i++) { var a = list[i]; if (a && String(a.id) === String(aid)) return (a.type && AF_ACCT[a.type]) ? a.type : "general"; }
+  return "general";
+}
+function aiResolveTargets(cfg, usr, extra) {
+  var out = [], seen = {};
+  var add = function (x) {
+    if (!x || !x.code) return;
+    var code = String(x.code).toUpperCase();
+    if (seen[code]) return;
+    var us = (x.us != null && x.us !== "") ? !!x.us : !/^[0-9]/.test(code);
+    if (cfg.market === "kr" && us) return;
+    if (cfg.market === "us" && !us) return;
+    seen[code] = 1;
+    out.push({ code: code, name: x.name || code, us: us ? 1 : 0 });
+  };
+  var mode = cfg.targetMode;
+  if (mode === "direct" || mode === "mixed") {
+    (cfg.universe || []).forEach(add);
+    if (mode === "direct" && !out.length) (Array.isArray(usr && usr.watchlist) ? usr.watchlist : []).forEach(function (c) { add({ code: c, us: 0 }); });
+  }
+  if (mode === "watch" || mode === "mixed") (Array.isArray(usr && usr.watchlist) ? usr.watchlist : []).forEach(function (c) { add({ code: c, us: 0 }); });
+  if (mode === "holdings" || mode === "mixed") {
+    var bk = aiActiveBook(usr);
+    if (bk) (bk.holdings || []).forEach(function (h) { if (h && h.code && Number(h.qty) > 0) add({ code: String(h.code).toUpperCase(), name: h.name || h.code, us: !!h.us }); });
+  }
+  if (Array.isArray(extra)) extra.forEach(add);
+  return out.slice(0, cfg.maxSymbols);
+}
+function aiDcaDue(cfg, st, code, now, kstDay) {
+  var last = (st.dcaLast || {})[code];
+  if (cfg.dcaPeriod === "every") return true;
+  if (cfg.dcaPeriod === "daily") return last !== kstDay;
+  if (cfg.dcaPeriod === "weekly") {
+    var d = aiKst(now), dow = d.getUTCDay();
+    var wk = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((dow + 6) % 7))).toISOString().slice(0, 10);
+    return last !== wk;
+  }
+  return true;
+}
+function aiDcaStamp(cfg, st, code, now, kstDay) {
+  if (!st.dcaLast) st.dcaLast = {};
+  if (cfg.dcaPeriod === "weekly") {
+    var d = aiKst(now), dow = d.getUTCDay();
+    st.dcaLast[code] = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((dow + 6) % 7))).toISOString().slice(0, 10);
+  } else st.dcaLast[code] = kstDay;
+}
+function aiPortfolio(bot) {
+  var cfg = bot.cfg, st = bot.st;
+  if (cfg.execMode === "real") { if (!st.pos || typeof st.pos !== "object") st.pos = {}; return st.pos; }
+  if (!st.sim || typeof st.sim !== "object") st.sim = { cash: cfg.budget, pos: {}, stats: aiNewStats(), startedAt: Date.now() };
+  if (!st.sim.pos || typeof st.sim.pos !== "object") st.sim.pos = {};
+  if (!st.sim.stats) st.sim.stats = aiNewStats();
+  if (!isFinite(+st.sim.cash)) st.sim.cash = cfg.budget;
+  return st.sim.pos;
+}
+function aiSyncOnlyHoldings(usr, cfg, P, now) {
+  if (cfg.execMode !== "real" || !cfg.onlyHoldings) return;
+  var bk = aiActiveBook(usr); if (!bk) return;
+  var held = {};
+  (bk.holdings || []).forEach(function (h) {
+    if (!h || !h.code || !(Number(h.qty) > 0)) return;
+    var code = String(h.code).toUpperCase(); held[code] = 1;
+    var us = h.us ? 1 : 0;
+    if (!P[code]) P[code] = { qty: +h.qty, avg: +h.avg || 0, cost: (+h.avg || 0) * (+h.qty || 0), us: us, name: h.name || code, steps: [], takeDone: [], peak: 0, bot: 0, openedAt: now };
+    else { P[code].qty = +h.qty; if (!(P[code].avg > 0)) P[code].avg = +h.avg || 0; }
+  });
+  for (var code in P) { if (P[code] && P[code].bot === 0 && !held[code]) delete P[code]; }
+}
+function aiSummary(bot, usr, now) {
+  now = now || Date.now();
+  var cfg = bot.cfg, st = bot.st || {};
+  var mode = cfg.execMode;
+  var sim = st.sim;
+  var P = (mode === "sim" && sim) ? (sim.pos || {}) : (st.pos || {});
+  var stats = (mode === "sim" && sim) ? (sim.stats || aiNewStats()) : (st.stats || aiNewStats());
+  var px = st.px || {}, fx = +st.fx || 0;
+  var unreal = 0, posVal = 0, costSum = 0, openN = 0, positions = [];
+  for (var code in P) {
+    var p = P[code]; if (!p || !(p.qty > 0)) continue;
+    openN++;
+    var last = +px[code] || +p.avg || 0;
+    var val = p.us ? last * p.qty * fx : last * p.qty;
+    var cost = p.us ? p.avg * p.qty * fx : p.avg * p.qty;
+    var pl = val - cost;
+    posVal += val; costSum += cost; unreal += pl;
+    positions.push({ code: code, name: p.name || code, us: p.us ? 1 : 0, qty: p.qty, avg: p.avg, last: last,
+      value: Math.round(val), pnl: Math.round(pl), roi: p.avg > 0 ? Math.round((last / p.avg - 1) * 1000) / 10 : 0,
+      steps: (p.steps || []).length, ipo: p.ipo ? 1 : 0 });
+  }
+  var realized = +stats.realizedPnl || 0, budget = cfg.budget;
+  var cash = (mode === "sim" && sim) ? Math.round(+sim.cash || 0) : null;
+  var equity = (mode === "sim" && sim) ? Math.round((+sim.cash || 0) + posVal) : (budget + realized + unreal);
+  var cumReturnPct = budget > 0 ? (equity - budget) / budget * 100 : 0;
+  var today = aiKstDay(now);
+  var dayTrades = st.dayKey === today ? (+st.dayTrades || 0) : 0;
+  var dayRealized = st.dayKey === today ? (+st.dayRealized || 0) : 0;
+  var wins = +stats.wins || 0, losses = +stats.losses || 0;
+  return { mode: mode, budget: budget, cash: cash, invested: Math.round(costSum), value: Math.round(posVal),
+    unrealizedPnl: Math.round(unreal), realizedPnl: Math.round(realized), equity: Math.round(equity),
+    cumReturnPct: Math.round(cumReturnPct * 100) / 100, dayTrades: dayTrades, maxDailyTrades: cfg.maxDailyTrades,
+    dayRealized: Math.round(dayRealized), wins: wins, losses: losses,
+    winRate: (wins + losses) > 0 ? Math.round(wins / (wins + losses) * 1000) / 10 : null,
+    openPositions: openN, maxPositions: cfg.maxPositions, positions: positions,
+    haltedDay: st.haltedDay || "", haltedReason: st.haltedReason || "", consecLosses: st.consecLosses || 0,
+    cooldownUntil: st.cooldownUntil || 0, lastEvalAt: st.lastEvalAt || 0, lastEvalKst: st.lastEvalKst || "",
+    budgetUsed: Math.round(+st.budgetUsed || 0), ipoHaltDay: st.ipoHaltDay || "" };
+}
+
+/* ── 알림: 이벤트 필터 · DND · 쿨다운 · 페이로드 ──────────────────────────── */
+function aiInDnd(hm, start, end) {
+  var s = aiHmOf(start), e = aiHmOf(end);
+  if (s < 0 || e < 0 || s === e) return false;
+  if (s < e) return hm >= s && hm < e;
+  return hm >= s || hm < e;
+}
+function aiFmtPush(ev, bot, cfg, now) {
+  var N = cfg.notifications || aiDefNotify();
+  var nm = ev.name || ev.code || "";
+  var qty = +ev.qty || 0;
+  var qtyTxt = ev.us ? (String(Math.round(qty * 100) / 100) + "주") : (qty.toLocaleString("ko-KR") + "주");
+  var pxTxt = ev.us ? ("$" + Number(ev.price || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })) : (Number(ev.price || 0).toLocaleString("ko-KR") + "원");
+  var pnl = Math.round(+ev.pnl || 0), roi = Math.round((+ev.roi || 0) * 10) / 10;
+  var sign = pnl >= 0 ? "+" : "", roiSign = roi >= 0 ? "+" : "";
+  var pnlTxt = sign + pnl.toLocaleString("ko-KR") + "원" + (ev.roi != null ? " (" + roiSign + roi + "%)" : "");
+  var title = "", body = "", level = 2, tag = "live-ai-" + ev.type;
+  switch (ev.type) {
+    case "buy": title = "[AI 매수] " + nm + " " + qtyTxt + " · " + pxTxt; break;
+    case "split": title = "[AI 분할매수] " + nm + " " + qtyTxt + " · " + pxTxt; break;
+    case "dca": title = "[AI 적립매수] " + nm + " " + qtyTxt + " · " + pxTxt; break;
+    case "ipoEntry": title = "[AI IPO 매수] " + nm + " " + qtyTxt + " · " + pxTxt; level = 3; break;
+    case "sell": title = "[AI 매도] " + nm + " " + qtyTxt + " · " + pnlTxt; break;
+    case "take": title = "[AI 익절] " + nm + " " + qtyTxt + " · " + pnlTxt; level = 3; break;
+    case "trail": title = "[AI 트레일링] " + nm + " " + qtyTxt + " · " + pnlTxt; break;
+    case "stop": title = "[AI 손절] " + nm + " " + qtyTxt + " · " + pnlTxt; level = 3; break;
+    case "ipoTimeCut": title = "[AI IPO 타임컷] " + nm + " " + qtyTxt + " 청산 · " + pnlTxt; level = 3; break;
+    case "ipoDetected": title = "[AI IPO 포착] " + nm + " " + (ev.headline || ev.reason || ""); level = 1; break;
+    case "ipoSpike": title = "[AI IPO 급등] " + nm + " 공모가 대비 +" + aiF1(ev.ratio) + "%"; level = 1; break;
+    case "dailyLoss": title = "[AI 자동정지] 일일 손실 한도 도달"; level = 3; break;
+    case "consec": title = "[AI 연속 손절] " + (ev.reason || "자동 일시정지"); level = 3; break;
+    case "targetReturn": title = "[AI 목표 수익률] " + nm + " " + roiSign + roi + "% 도달"; level = 1; break;
+    case "dailyReport": title = ev.title || "[AI 일일 리포트]"; level = 1; break;
+    case "insuff": title = "[AI 신호 보류] " + nm + " — 예수금 부족"; level = 1; break;
+    case "error": title = "[AI 경고] " + nm + " — " + (ev.reason || "시세/주문 오류"); level = 2; break;
+    case "signal": title = "[AI 신호] " + nm + " " + (ev.side === "sell" ? "매도" : "매수") + " 신호 · " + String(ev.reason || "").slice(0, 40); level = 1; break;
+    default: title = "[AI] " + nm + " " + (ev.reason || ""); level = 1;
+  }
+  var parts = [];
+  if (ev.type === "dailyReport") { body = ev.body || ""; return { title: title.slice(0, 140), body: body.slice(0, 240), level: level, tag: tag, code: "" }; }
+  if (ev.type === "dailyLoss" || ev.type === "consec" || ev.type === "error") { if (ev.reason) parts.push(String(ev.reason).slice(0, 110)); }
+  if (ev.type === "ipoDetected") { if (ev.body) parts.push(ev.body); }
+  if (N.includeReason && ev.reason && ev.type !== "dailyLoss" && ev.type !== "consec" && ev.type !== "ipoDetected") parts.push("근거: " + String(ev.reason).slice(0, 90));
+  if (N.includeFee && ev.fee != null && (ev.type === "sell" || ev.type === "take" || ev.type === "stop" || ev.type === "trail" || ev.type === "ipoTimeCut"))
+    parts.push("수수료·세금 " + Math.round(+ev.fee || 0).toLocaleString("ko-KR") + "원 반영");
+  if ((ev.type === "sell" || ev.type === "take" || ev.type === "stop" || ev.type === "trail" || ev.type === "ipoTimeCut") && N.onProfitSummary) {
+    var s = aiSummary(bot, null, now);
+    parts.push("AI 누적 " + (s.cumReturnPct >= 0 ? "+" : "") + s.cumReturnPct + "%");
+  }
+  if (ev.pctOfBudget != null && ev.type !== "ipoDetected") parts.push("배정금의 " + ev.pctOfBudget + "%");
+  body = parts.filter(Boolean).join(" · ").slice(0, 240);
+  if (!body && ev.body) body = String(ev.body).slice(0, 240);
+  return { title: title.slice(0, 140), body: body, level: level, tag: tag, code: ev.code || "" };
+}
+async function aiNotify(ctx, ev) {
+  var bot = ctx.bot, cfg = bot.cfg, now = ctx.now, res = ctx.res;
+  var N = cfg.notifications || aiDefNotify();
+  if (!N.enabled) return null;
+  var map = { buy: "onBuy", sell: "onSell", dca: "onDca", split: "onSplit", stop: "onStopLoss", take: "onTakeProfit",
+    trail: "onTrailingStop", dailyLoss: "onDailyLossLimit", consec: "onConsecutiveLoss", insuff: "onInsufficientCash",
+    error: "onError", ipoDetected: "onIpoDetected", ipoEntry: "onIpoEntry", ipoTimeCut: "onIpoTimeCut",
+    ipoSpike: "onIpoSpike", dailyReport: "onDailyReport", targetReturn: "onTargetReturn", signal: "onSignalOnly" };
+  var key = map[ev.type];
+  if (key && !N[key]) { if (res) res.notifs.push({ type: ev.type, skipped: "toggle" }); return null; }
+  if (!N.push && !N.inApp) return null;
+  if ((ev.type === "sell" || ev.type === "take" || ev.type === "trail") && N.minProfitPct > 0) {
+    var r0 = +ev.roi || 0, p0 = +ev.pnl || 0;
+    if (p0 >= 0 && r0 < N.minProfitPct) { if (res) res.notifs.push({ type: ev.type, skipped: "minProfit" }); return null; }
+  }
+  var hm = aiKstHm(now);
+  if (N.dndOn && aiInDnd(hm, N.dndStart, N.dndEnd)) {
+    var critical = (ev.type === "stop" || ev.type === "dailyLoss" || ev.type === "consec" || ev.type === "error" || ev.type === "ipoTimeCut");
+    if (!(N.dndIgnoreCritical && critical)) { if (res) res.dndHeld.push(ev.type); return null; }
+  }
+  if (!ctx.dry) {
+    var ck = ctx.uid + "|" + (ev.code || "") + "|" + ev.type;
+    var lastAt = AI_NOTIFY_CD.get(ck) || 0;
+    if (N.cooldownMin > 0 && now - lastAt < N.cooldownMin * 60000) { if (res) res.notifs.push({ type: ev.type, skipped: "cooldown" }); return null; }
+    AI_NOTIFY_CD.set(ck, now); if (AI_NOTIFY_CD.size > 2000) { try { AI_NOTIFY_CD.clear(); } catch (e) {} }
+  }
+  var p = aiFmtPush(ev, bot, cfg, now);
+  if (ctx.dry) return p;
+  var pushed = null;
+  try {
+    pushed = await afPushUser(ctx.uid, { title: p.title, body: p.body, code: p.code || "", tag: p.tag, renotify: true, level: p.level || 2, url: "/#ai-trade" },
+      { urgency: (p.level || 2) >= 3 ? "high" : "normal" });
+  } catch (e) { pushed = null; }
+  if (res) res.notifs.push({ type: ev.type, title: p.title, body: p.body, level: p.level, push: !!(pushed && pushed.ok), err: pushed && pushed.err });
+  return p;
+}
+
+/* ── 거래 실행 (모의계좌 실체결 / 가상 시뮬레이션 공통) ───────────────────── */
+function aiOrderPrice(ctx, side, q, us) {
+  var p = +q.price;
+  if (ctx.cfg.orderType === "best") {
+    var tk = us ? 0.01 : afTick(p);
+    return side === "buy" ? Math.max(tk, p - tk) : p + tk;       /* 유리 호가 -1틱(매수) / +1틱(매도) */
+  }
+  return p;
+}
+function aiTrade(ctx, side, sym, qty, rawPrice, tag, reason, opts) {
+  opts = opts || {};
+  var cfg = ctx.cfg, st = ctx.st, now = ctx.now, mode = cfg.execMode, us = !!sym.us;
+  var code = String(sym.code).toUpperCase();
+  var P = ctx.P, stats = ctx.stats;
+  var fee = 0, tax = 0, pnl = 0, roi = 0, amount = 0, net = 0, fill = rawPrice;
+  if (!us) {
+    qty = Math.max(1, Math.round(qty));
+    fill = Math.max(1, Math.round(rawPrice));
+    if (side === "buy") {
+      var c = afCost("buy", fill, qty, ctx.acctType);
+      if (c.cost > ctx.cashAvail + 1e-6) return null;
+      amount = c.amount; fee = c.fee; net = c.cost;
+      if (mode === "sim") ctx.st.sim.cash = Math.round(ctx.st.sim.cash - c.cost);
+      else { var bk = ctx.bk; bk.cash = afInt(bk.cash - c.cost, 0); }
+    } else {
+      var c2 = afCost("sell", fill, qty, ctx.acctType);
+      amount = c2.amount; fee = c2.fee; tax = c2.tax; net = c2.proceeds;
+      if (mode === "sim") ctx.st.sim.cash = Math.round(ctx.st.sim.cash + c2.proceeds);
+      else { var bk2 = ctx.bk; bk2.cash = afInt(bk2.cash + c2.proceeds, 0); }
+    }
+  } else {
+    qty = Math.round(qty * 1e4) / 1e4;
+    fill = Math.round(rawPrice * 1e4) / 1e4;
+    if (!(qty >= 0.01)) return null;
+    var c3 = afUsCost(side, fill, qty, null, ctx.acctType);
+    var fx = ctx.fx || 0;
+    if (!(fx > 0)) return null;
+    amount = Math.round(c3.amountUsd * fx); fee = Math.round((c3.feeUsd + c3.secUsd) * fx); tax = 0;
+    net = Math.round(c3.netUsd * fx);
+    if (side === "buy") {
+      if (c3.netUsd > ctx.usdAvail + 1e-9) return null;
+      if (mode === "sim") ctx.st.sim.cash = Math.round(ctx.st.sim.cash - net);
+      else { var bk3 = ctx.bk; bk3.usdCash = afR2(bk3.usdCash - c3.netUsd); }
+    } else {
+      if (mode === "sim") ctx.st.sim.cash = Math.round(ctx.st.sim.cash + net);
+      else { var bk4 = ctx.bk; bk4.usdCash = afR2(bk4.usdCash + c3.netUsd); }
+    }
+  }
+
+  /* 실계좌 사전 검증 — 봇 장부를 고치기 전에 실제 보유·현금을 확인한다 */
+  if (mode === "real") {
+    var bk0 = ctx.bk;
+    if (!bk0) return null;
+    if (side === "sell") {
+      var hitH = null, hv0 = (bk0.holdings || []);
+      for (var i0 = 0; i0 < hv0.length; i0++) { var x0 = hv0[i0]; if (x0 && String(x0.code).toUpperCase() === code && (!!x0.us) === us) { hitH = x0; break; } }
+      if (!hitH || (Number(hitH.qty) || 0) < qty - 1e-6) return null;
+    } else if (us) {
+      if (c3.netUsd > (Number(bk0.usdCash) || 0) + 1e-9) return null;
+    } else {
+      var c4 = afCost("buy", fill, qty, ctx.acctType);
+      if (c4.cost > (Number(bk0.cash) || 0)) return null;
+    }
+  }
+
+  /* ── 포지션(봇 장부) 갱신 ── */
+  var pos = P[code];
+  var opened = false, closed = false, closedQty = 0;
+  if (side === "buy") {
+    if (!pos) { pos = P[code] = { qty: 0, avg: fill, cost: 0, us: us ? 1 : 0, name: sym.name || code, steps: [], takeDone: [], peak: 0, bot: 1, ipo: opts.ipo ? 1 : 0, openedAt: now, lastBuyPx: fill, lastBuyAt: now }; opened = true; }
+    var oq = pos.qty || 0;
+    pos.avg = oq > 0 ? Math.round(((pos.avg * oq + fill * qty) / (oq + qty)) * 1e4) / 1e4 : fill;
+    pos.qty = Math.round((oq + qty) * 1e4) / 1e4;
+    pos.cost = Math.round(((pos.cost || 0) + net) * 100) / 100;
+    pos.steps = (pos.steps || []).concat([{ qty: qty, px: fill, at: now }]);
+    pos.lastBuyPx = fill; pos.lastBuyAt = now;
+    pos.peak = Math.max(pos.peak || 0, fill);
+    if (opts.ipo) pos.ipo = 1;
+    stats.buys++; stats.trades++;
+    if (opts.budgetUsedAdd && mode === "real") st.budgetUsed = Math.max(0, (+st.budgetUsed || 0) + net);
+  } else {
+    if (!pos || (pos.qty || 0) < qty - 1e-6) return null;
+    var avg = pos.avg || fill;
+    roi = avg > 0 ? (fill / avg - 1) * 100 : 0;
+    pnl = us ? Math.round((fill - avg) * qty * (ctx.fx || 0) - (fee)) : Math.round((fill - avg) * qty - fee - tax);
+    closedQty = qty;
+    pos.qty = Math.round(((pos.qty || 0) - qty) * 1e4) / 1e4;
+    var costPart = pos.cost ? pos.cost * (qty / (qty + Math.max(0, pos.qty))) : 0;
+    pos.cost = Math.max(0, (pos.cost || 0) - costPart);
+    if (pos.qty <= 1e-6) { closed = true; delete P[code]; st.rebuyUntil[code] = now + (cfg.rebuyCooldownMin || 0) * 60000; }
+    stats.sells++; stats.trades++; stats.realizedPnl = (+stats.realizedPnl || 0) + pnl;
+    if (pnl >= 0) stats.wins++; else stats.losses++;
+    st.dayRealized = (+st.dayRealized || 0) + pnl;
+    st.dayTrades = (+st.dayTrades || 0) + 1;
+    if (opts.ipo && pnl < 0) st.ipoConsec = (+st.ipoConsec || 0) + 1; else if (opts.ipo && pnl >= 0) st.ipoConsec = 0;
+    if (opts.countsAsLoss && pnl < 0) st.consecLosses = (+st.consecLosses || 0) + 1;
+    else if (pnl >= 0) st.consecLosses = 0;
+    if (opts.budgetUsedSub && mode === "real") st.budgetUsed = Math.max(0, (+st.budgetUsed || 0) - net);
+  }
+  if (side === "buy") st.dayTrades = (+st.dayTrades || 0) + 1;
+
+  /* ── 실제 계좌 원장 반영(모의계좌 실체결) ── */
+  if (mode === "real") {
+    var bk5 = ctx.bk, usr = ctx.usr;
+    var nm = sym.name || code;
+    if (!us) {
+      if (side === "buy") {
+        var h = null; for (var i1 = 0; i1 < bk5.holdings.length; i1++) { var x1 = bk5.holdings[i1]; if (x1 && String(x1.code).toUpperCase() === code && !x1.us) { h = x1; break; } }
+        if (h) { var hq = afInt(h.qty, 0); h.avg = Math.round((afInt(h.avg, fill) * hq + amount) / (hq + qty)); h.qty = hq + qty; if (!h.name) h.name = nm; }
+        else bk5.holdings.push({ code: code, qty: qty, avg: fill, name: nm });
+        bk5.tradeLog.push({ ts: now, date: ctx.kstDay, code: code, name: nm, side: "buy", qty: qty, price: fill, amount: amount, fee: fee, tax: 0, avg: fill, pnl: 0, roi: 0, ai: 1, aiTag: tag });
+      } else {
+        var hs = null; for (var i2 = 0; i2 < bk5.holdings.length; i2++) { var x2 = bk5.holdings[i2]; if (x2 && String(x2.code).toUpperCase() === code && !x2.us) { hs = x2; break; } }
+        if (!hs || afInt(hs.qty, 0) < qty) { return null; }
+        hs.qty = afInt(hs.qty, 0) - qty;
+        if (hs.qty <= 0) { var gi = bk5.holdings.indexOf(hs); if (gi >= 0) bk5.holdings.splice(gi, 1); }
+        bk5.tradeLog.push({ ts: now, date: ctx.kstDay, code: code, name: nm, side: "sell", qty: qty, price: fill, amount: amount, fee: fee, tax: tax, avg: avg, pnl: pnl, roi: roi, ai: 1, aiTag: tag });
+      }
+      afFoldLog(bk5);
+    } else {
+      if (side === "buy") {
+        var uh = null; for (var j1 = 0; j1 < bk5.holdings.length; j1++) { var y1 = bk5.holdings[j1]; if (y1 && String(y1.code).toUpperCase() === code && y1.us) { uh = y1; break; } }
+        if (uh) { var uhq = Number(uh.qty) || 0, uha = Number(uh.avg) || fill; uh.qty = Math.round((uhq + qty) * 1e4) / 1e4; uh.avg = Math.round(((uha * uhq + fill * qty) / (uhq + qty)) * 1e4) / 1e4; if (!uh.name) uh.name = nm; }
+        else bk5.holdings.push({ code: code, qty: qty, avg: fill, us: 1, name: nm });
+        bk5.tradeLog.unshift({ ts: now, date: ctx.kstDay, code: code, name: nm, side: "buy", qty: qty, price: fill, amount: amount, fee: fee, tax: 0, avg: fill, pnl: 0, roi: 0, us: 1, pay: "usd", fxAt: Math.round(ctx.fx || 0), ai: 1, aiTag: tag });
+      } else {
+        var ush = null; for (var j2 = 0; j2 < bk5.holdings.length; j2++) { var y2 = bk5.holdings[j2]; if (y2 && String(y2.code).toUpperCase() === code && y2.us) { ush = y2; break; } }
+        if (!ush || (Number(ush.qty) || 0) < qty - 1e-9) return null;
+        ush.qty = Math.round(((Number(ush.qty) || 0) - qty) * 1e4) / 1e4;
+        if (ush.qty <= 1e-9) { var ui = bk5.holdings.indexOf(ush); if (ui >= 0) bk5.holdings.splice(ui, 1); }
+        bk5.tradeLog.unshift({ ts: now, date: ctx.kstDay, code: code, name: nm, side: "sell", qty: qty, price: fill, amount: amount, fee: fee, tax: 0, avg: avg, pnl: pnl, roi: roi, us: 1, fxAt: Math.round(ctx.fx || 0), ai: 1, aiTag: tag });
+      }
+      afFoldLog(bk5);
+    }
+    /* 최상위 거울 · 개정판 · bookRev · 화면 알림(srvFills) */
+    var aid = String(usr.acctActive || "");
+    if (aid && usr.acctBooks && usr.acctBooks[aid]) {
+      var ab = usr.acctBooks[aid];
+      usr.cash = afInt(ab.cash, 0); usr.usdCash = afRound2Safe(ab.usdCash);
+      usr.holdings = Array.isArray(ab.holdings) ? ab.holdings : []; usr.tradeLog = Array.isArray(ab.tradeLog) ? ab.tradeLog : [];
+      usr.tradeArchive = ab.tradeArchive || usr.tradeArchive; usr.usdSettling = Array.isArray(ab.usdSettling) ? ab.usdSettling : [];
+    }
+    usr.rv = (Number(usr.rv) || 0) + 1;
+    usr.bookRev = (+usr.bookRev || 0) + 1;
+    usr.savedAt = now;
+    var fillNote = { at: now, code: code, name: nm, side: side, qty: qty, price: fill, us: us ? 1 : 0, tag: "🤖 AI 자동매매 · " + tag, acct: aid, ai: 1 };
+    usr.srvFills = (Array.isArray(usr.srvFills) ? usr.srvFills : []).concat([fillNote]).slice(-20);
+    ctx.res.usrChanged = true;
+  }
+  ctx.res.changed = true;
+  var rec = { side: side, code: code, name: sym.name || code, us: us ? 1 : 0, qty: qty, price: fill, amount: amount, fee: fee + tax, pnl: pnl, roi: Math.round(roi * 100) / 100, tag: tag, opened: opened, closed: closed, sim: mode === "sim" };
+  ctx.res.trades.push(rec);
+  var lg = aiLog(now, { side: side, tag: opts.logTag || "fill", code: code, name: sym.name || code, us: us ? 1 : 0, qty: qty, price: fill, amount: amount, pnl: pnl, roi: roi, reason: reason, sim: mode === "sim", style: opts.style || "" });
+  ctx.bot.log = (Array.isArray(ctx.bot.log) ? ctx.bot.log : []).concat([lg]).slice(-AI_LOG_MAX);
+  ctx.res.logs.push(lg);
+  return rec;
+}
+
+/* ── 한 사용자 판정 (크론 1회) — 순수 로직에 데이터를 주입받아 테스트 가능 ── */
+async function aiTickUser(uid, bot, usr, now, deps, store) {
+  deps = deps || {};
+  var cfg = bot.cfg, st = bot.st;
+  var kstDay = aiKstDay(now), kstYmd = kstDay.replace(/-/g, ""), hm = aiKstHm(now), wd = aiKstWd(now);
+  var res = { uid: uid, changed: false, usrChanged: false, trades: [], logs: [], notifs: [], idxRemove: false, dndHeld: [], dry: !!deps.dry };
+  var pushLog = function (o) { var e = aiLog(now, o); bot.log = (Array.isArray(bot.log) ? bot.log : []).concat([e]).slice(-AI_LOG_MAX); res.logs.push(e); return e; };
+
+  /* ① 관리자 초기화(resetEpoch) — 자동 일시정지 */
+  var usrEpoch = +((usr || {}).resetEpoch) || 0;
+  if (usrEpoch > (+st.resetEpoch || 0)) {
+    cfg.on = false; st.running = false; st.pausedReason = "reset"; st.resetEpoch = usrEpoch;
+    st.pos = {}; st.budgetUsed = 0; st.sim = null; st.haltedDay = ""; st.cooldownUntil = 0; st.lastSig = {}; st.rebuyUntil = {}; st.ipoHaltDay = "";
+    pushLog({ side: "hold", tag: "info", code: "", name: "계좌", reason: "관리자가 계좌 데이터를 초기화(resetEpoch " + usrEpoch + ") — AI 자동매매를 자동 일시정지했습니다. 다시 켜면 새 잔고 기준으로 재정렬됩니다." });
+    res.changed = true; res.idxRemove = true; res.pausedByReset = true;
+    return res;
+  }
+  if (usrEpoch && usrEpoch !== (+st.resetEpoch || 0)) st.resetEpoch = usrEpoch;
+  /* ② 날짜 변경 — 메모리에서만 초기화(관망이면 KV 쓰기 0) */
+  if (st.dayKey !== kstDay) { st.dayKey = kstDay; st.dayTrades = 0; st.dayRealized = 0; st.haltedDay = ""; st.haltedReason = ""; st.ipoHaltDay = ""; st.ipoConsec = 0; }
+  if (st.cooldownUntil && st.cooldownUntil <= now) st.cooldownUntil = 0;
+  if (!st.px) st.px = {}; if (!st.lastSig) st.lastSig = {}; if (!st.rebuyUntil) st.rebuyUntil = {};
+  if (!st.dcaLast) st.dcaLast = {}; if (!st.ipoSeen) st.ipoSeen = {}; if (!st.ipoSpikeDay) st.ipoSpikeDay = {}; if (!st.targetHit) st.targetHit = {};
+  if (!st.stats) st.stats = aiNewStats();
+  if (!st.pos || typeof st.pos !== "object") st.pos = {};
+
+  var ms = aiMarketState(now, cfg);
+  var ipoOn = (cfg.strategy === "ipo") || !!cfg.ipoMode.enabled;
+
+  /* ③ 장 마감 일일 리포트 — 시장이 닫혀도 하루 1회 */
+  if (cfg.notifications.onDailyReport && st.reportDay !== kstDay && wd >= 1 && wd <= 5 && hm >= 935 && st.dayKey === kstDay && (+st.dayTrades || 0) > 0) {
+    var sumR = aiSummary(bot, usr, now);
+    st.reportDay = kstDay; res.changed = true;
+    var rt = "[AI 일일 리포트] 오늘 " + sumR.dayTrades + "건 · 승률 " + (sumR.winRate == null ? "—" : sumR.winRate + "%") + " · " + (sumR.dayRealized >= 0 ? "+" : "") + sumR.dayRealized.toLocaleString("ko-KR") + "원";
+    var rb = "누적 수익률 " + (sumR.cumReturnPct >= 0 ? "+" : "") + sumR.cumReturnPct + "% · 평가손익 " + (sumR.unrealizedPnl >= 0 ? "+" : "") + sumR.unrealizedPnl.toLocaleString("ko-KR") + "원";
+    pushLog({ side: "hold", tag: "report", code: "", name: "일일 리포트", reason: rt + " · " + rb });
+    await aiNotify({ uid: uid, bot: bot, cfg: cfg, now: now, res: res, dry: !!deps.dry }, { type: "dailyReport", code: "", name: "일일 리포트", title: rt, body: rb, reason: rb });
+  }
+  if (!ms.krOpen && !ms.usOpen) { if (!res.changed) res.skipped = "market_closed"; return res; }
+
+  /* ④ 대상 종목 · 포지션 · 신규 상장주 후보 */
+  var targets = deps.targets || aiResolveTargets(cfg, usr);
+  var P = aiPortfolio(bot);
+  aiSyncOnlyHoldings(usr, cfg, P, now);
+  var ipoList = [];
+  if (ipoOn && ms.krOpen) {
+    if (deps.ipoList) ipoList = deps.ipoList;
+    else if (cfg.ipoMode.autoDetect) { try { ipoList = await aiIpoList(now); } catch (e) { ipoList = []; } }
+  }
+  var ipoMap = {};
+  if (ipoOn) {
+    for (var ii = 0; ii < ipoList.length; ii++) {
+      var ix = ipoList[ii]; if (!ix) continue;
+      if (String(ix.listed) !== kstYmd) continue;
+      var icode = String(ix.code).toUpperCase().replace(/^A/, "");
+      ipoMap[icode] = { code: icode, name: ix.name || icode, poPrice: +ix.poPrice || 0, listed: String(ix.listed || ""), manual: false };
+    }
+    (cfg.ipoMode.manualCodes || []).forEach(function (m) { var c = String(m.code).toUpperCase(); if (!ipoMap[c]) ipoMap[c] = { code: c, name: m.name || c, poPrice: 0, listed: kstYmd, manual: true }; });
+  }
+
+  var symMap = {};
+  targets.forEach(function (t) { if (!t) return; var us = !!t.us; if (us && !ms.usOpen) return; if (!us && !ms.krOpen) return; symMap[t.code] = { code: t.code, name: t.name, us: us ? 1 : 0 }; });
+  for (var pc in P) { var pp = P[pc]; if (!pp || !(pp.qty > 0)) continue; if (!symMap[pc]) symMap[pc] = { code: pc, name: pp.name || pc, us: pp.us ? 1 : 0, managed: 1 }; }
+  if (ms.krOpen) Object.keys(ipoMap).forEach(function (c) { if (!symMap[c]) symMap[c] = { code: c, name: ipoMap[c].name, us: 0, ipoCand: 1 }; });
+  var codes = Object.keys(symMap).slice(0, AI_MAX_SYMBOLS + 4);
+  var krCodes = codes.filter(function (c) { return !symMap[c].us; });
+  var usCodes = codes.filter(function (c) { return symMap[c].us; });
+
+  /* ⑤ 시세 · 일봉 */
+  var quotes = deps.quotes ? Object.assign({}, deps.quotes) : {};
+  if (!deps.quotes) {
+    try { if (krCodes.length) { var qk = await aiKrQuotes(krCodes); for (var a1 in qk) quotes[a1] = qk[a1]; } } catch (e) {}
+    try { if (usCodes.length) { var qu = await aiUsQuotes(usCodes); for (var a2 in qu) quotes[a2] = qu[a2]; } } catch (e) {}
+  }
+  var fx = deps.fx;
+  if (fx === undefined) { try { fx = (usCodes.length || Object.keys(P).some(function (c) { return P[c] && P[c].us; })) ? await afFxRate() : null; } catch (e) { fx = null; } }
+  if (fx) st.fx = fx;
+  var inds = {};
+  for (var ci = 0; ci < codes.length; ci++) {
+    var code = codes[ci], sm = symMap[code];
+    var q = quotes[code]; if (!q || !(q.price > 0)) continue;
+    var cd = null;
+    if (deps.candles && deps.candles[code]) cd = deps.candles[code];
+    else { try { cd = sm.us ? await aiCandlesUS(code, now) : await aiCandlesKR(code, now); } catch (e) { cd = []; } }
+    var ind = aiIndicators(cd, q, cfg, now); if (!ind) continue;
+    if (ipoMap[code]) {
+      var mm = (deps.minute && deps.minute[code]) || null;
+      if (!mm && !deps.noMinute) { try { mm = await aiMinuteStats(code); } catch (e) { mm = null; } }
+      if (mm) { ind.prevBarUp = !!mm.prevBarUp; ind.mVolRatio = +mm.mVolRatio || 0; }
+    }
+    inds[code] = ind;
+  }
+
+  /* ⑥ 실행 컨텍스트 */
+  var mode = cfg.execMode;
+  var stats = (mode === "sim") ? st.sim.stats : st.stats;
+  var bk = (mode === "real") ? aiActiveBook(usr) : null;
+  var acctType = (mode === "real") ? aiAcctType(usr, usr && usr.acctActive) : "general";
+  var ctx = { uid: uid, bot: bot, usr: usr, cfg: cfg, st: st, now: now, kstDay: kstDay, P: P, stats: stats, mode: mode,
+    bk: bk, acctType: acctType, fx: fx, res: res, dry: !!deps.dry, cashAvail: 0, usdAvail: 0 };
+  var halted = (st.haltedDay === kstDay) || (st.cooldownUntil > now);
+  var availCash = function () {
+    if (mode === "sim") return Math.max(0, Math.round(+st.sim.cash || 0));
+    if (!bk) return 0;
+    var equity = bk.cash + (bk.holdings || []).reduce(function (s2, h) { return s2 + (Number(h.qty) || 0) * (Number(h.avg) || 0) * (h.us ? (fx || 0) : 1); }, 0);
+    var reserve = equity * (cfg.minCashPct || 0) / 100;
+    var room = Math.max(0, bk.cash - reserve);
+    var budgetRoom = Math.max(0, cfg.budget - (+st.budgetUsed || 0));
+    return Math.min(room, budgetRoom);
+  };
+  var ipoBudget = function () {
+    if (cfg.ipoMode.budgetAmt > 0) return cfg.ipoMode.budgetAmt;
+    return cfg.budget * cfg.ipoMode.budgetPct / 100;
+  };
+  var ipoUsed = function () { var s = 0; for (var c in P) { var p = P[c]; if (p && p.ipo && p.qty > 0) s += (p.cost || 0); } return s; };
+
+  /* ⑦ 일일 손실 한도 · 쿨다운 */
+  var unreal = 0;
+  for (var uc in P) { var up = P[uc]; if (!up || !(up.qty > 0)) continue; var uLast = (quotes[uc] && quotes[uc].price) || st.px[uc] || up.avg; unreal += up.us ? (uLast - up.avg) * up.qty * (fx || 0) : (uLast - up.avg) * up.qty; }
+  if (cfg.dailyLossLimitOn && st.haltedDay !== kstDay) {
+    var lossKrw = (+st.dayRealized || 0) + unreal;
+    var limAmt = cfg.dailyLossLimitAmt > 0 ? cfg.dailyLossLimitAmt : (cfg.budget * cfg.dailyLossLimitPct / 100);
+    if (limAmt > 0 && lossKrw <= -limAmt) {
+      st.haltedDay = kstDay;
+      st.haltedReason = "일일 손실 한도 (-" + Math.round(limAmt).toLocaleString("ko-KR") + "원) 도달 — 오늘 자동매매 정지";
+      res.changed = true;
+      pushLog({ side: "hold", tag: "info", code: "", name: "전체", reason: st.haltedReason });
+      await aiNotify(ctx, { type: "dailyLoss", code: "", name: "전체", reason: st.haltedReason, pnl: Math.round(lossKrw) });
+    }
+  }
+  halted = (st.haltedDay === kstDay) || (st.cooldownUntil > now);
+
+  /* ⑧ 종목별 판정 */
+  for (var si = 0; si < codes.length; si++) {
+    var scode = codes[si], sym = symMap[scode];
+    var q2 = quotes[scode], ind2 = inds[scode];
+    var pos = P[scode];
+    var isIpoCand = ipoOn && !!ipoMap[scode];
+    var isIpoPos = !!(pos && pos.ipo);
+    if (q2 && q2.price > 0) st.px[scode] = q2.price;
+    if (!q2 || !ind2) continue;
+
+    /* 신규 상장주 포착 알림(당일 1회) — 관망이어도 이벤트라 1회 기록 */
+    if (isIpoCand && st.ipoSeen[scode] !== kstDay) {
+      st.ipoSeen[scode] = kstDay; res.changed = true;
+      var ratioNow = (ind2.price / (ipoMap[scode].poPrice || ind2.prevClose || ind2.price) - 1) * 100;
+      var hl = "상장 첫날 +" + aiF1(ratioNow) + "%";
+      pushLog({ side: "hold", tag: "signal", code: scode, name: ipoMap[scode].name, reason: "🚀 신규 상장주 자동 포착 — 공모가 대비 +" + aiF1(ratioNow) + "% · 관망 " + cfg.ipoMode.watchMin + "분 후 진입 조건 감시" });
+      await aiNotify(ctx, { type: "ipoDetected", code: scode, name: ipoMap[scode].name, ratio: ratioNow, headline: hl,
+        body: "관망 " + cfg.ipoMode.watchMin + "분 완료 · 진입 조건 감시 중 (공모가 대비 " + aiF1(ratioNow) + "%)" });
+    }
+    if (isIpoCand && cfg.notifications.onIpoSpike) {
+      var ratioSp = (ind2.price / (ipoMap[scode].poPrice || ind2.prevClose || ind2.price) - 1) * 100;
+      if (ratioSp >= cfg.notifications.ipoSpikePct && st.ipoSpikeDay[scode] !== kstDay) {
+        st.ipoSpikeDay[scode] = kstDay; res.changed = true;
+        await aiNotify(ctx, { type: "ipoSpike", code: scode, name: ipoMap[scode].name, ratio: ratioSp, reason: "공모가 대비 +" + aiF1(ratioSp) + "% 급등" });
+      }
+    }
+
+    /* 신호 계산 */
+    var sig = null;
+    if (isIpoCand) sig = aiIpoEval(ind2, ipoMap[scode], cfg, now);
+    else if (cfg.strategy === "dca") sig = { action: "hold", code: "dca", score: 0, reason: "정액 적립 (" + cfg.dcaPeriod + ")" };
+    else sig = aiSignal(cfg.strategy, ind2, cfg);
+    var sigK = (isIpoCand ? "ipo_" : "") + sig.action + ":" + sig.code;
+
+    var traded = false, tradelog = null;
+    var cur = ind2.price, U = !!sym.us;
+
+    /* ── ⑧-A 청산(포지션이 있을 때) ── */
+    if (pos && pos.qty > 0) {
+      pos.peak = Math.max(Number(pos.peak) || 0, cur);
+      var avg = Number(pos.avg) || cur;
+      var roi = avg > 0 ? (cur / avg - 1) * 100 : 0;
+      var pIpo = cfg.ipoMode;
+      var sellAll = async function (tag, reason, evType, logTag, opts2) {
+        ctx.cashAvail = 0; ctx.usdAvail = 0;
+        var r = aiTrade(ctx, "sell", { code: scode, name: sym.name, us: U }, pos.qty, cur, tag, reason, Object.assign({ countsAsLoss: /손절|트레일링/.test(tag) || evType === "stop", ipo: isIpoPos, logTag: logTag || "fill", budgetUsedSub: mode === "real" }, opts2 || {}));
+        if (r) {
+          traded = true; tradelog = r;
+          await aiNotify(ctx, { type: evType, code: scode, name: sym.name, us: U ? 1 : 0, qty: r.qty, price: r.price, pnl: r.pnl, roi: r.roi, fee: r.fee, reason: reason });
+          if (evType === "stop" || evType === "trail") await aiAfterLoss(ctx, isIpoPos, r, reason);
+        }
+        return r;
+      };
+
+      /* 1) 타임컷 (신규 상장주 전용 + 일반 dayTimeCut, 국내 주식) */
+      if (!U && ms.weekday && hm >= 540) {
+        var cutM = isIpoPos ? aiHmOf(pIpo.timeCut) : aiHmOf(cfg.dayTimeCut);
+        if (cutM > 0 && hm >= cutM && hm < 930) {
+          await sellAll(isIpoPos ? "IPO 타임컷 청산 (" + (isIpoPos ? pIpo.timeCut : cfg.dayTimeCut) + ")" : "장 마감 타임컷 (" + cfg.dayTimeCut + ")",
+            "장 마감 전 타임컷 — 오버나잇 리스크 제거", isIpoPos ? "ipoTimeCut" : "sell", "timecut");
+          if (traded && isIpoPos) res.ipoTimeCut = true;
+        }
+      }
+      /* 2) 절대 손절 */
+      if (!traded) {
+        var stopPct = isIpoPos ? pIpo.stopLossPct : cfg.stopLossPct;
+        if (stopPct > 0 && roi <= -stopPct) {
+          await sellAll(isIpoPos ? "IPO 손절 (-" + aiF1(stopPct) + "%)" : "손절 (-" + aiF1(stopPct) + "%)",
+            "손절선 이탈 — 평단 대비 " + aiF1(roi) + "%", "stop", "stop");
+        }
+      }
+      /* 3) 트레일링 스탑 */
+      if (!traded) {
+        var tOn = isIpoPos ? true : !!cfg.trailOn;
+        var tArm = isIpoPos ? pIpo.trailArmPct : cfg.trailArmPct;
+        var tDrop = isIpoPos ? pIpo.trailDropPct : cfg.trailDropPct;
+        if (tOn && tDrop > 0 && pos.peak >= avg * (1 + tArm / 100) && cur <= pos.peak * (1 - tDrop / 100)) {
+          await sellAll(isIpoPos ? "IPO 트레일링 익절 (고점 -" + aiF1(tDrop) + "%)" : "트레일링 익절 (고점 -" + aiF1(tDrop) + "%)",
+            "고점 " + aiF1(pos.peak) + " 대비 -" + aiF1((1 - cur / pos.peak) * 100) + "% 하락 — 트레일링 청산", "trail", "trail");
+        }
+      }
+      /* 4) 익절 (분할 단계 또는 단일 목표) */
+      if (!traded) {
+        var steps = isIpoPos ? pIpo.takeSteps : (cfg.takeStepOn ? cfg.takeSteps : null);
+        if (steps && steps.length) {
+          pos.takeDone = Array.isArray(pos.takeDone) ? pos.takeDone : [];
+          for (var stp = 0; stp < steps.length; stp++) {
+            var step = steps[stp];
+            if (!step || !(step.pct > 0) || !(step.sellPct > 0) || pos.takeDone.indexOf(stp) >= 0) continue;
+            if (roi >= step.pct) {
+              var partQty = step.sellPct >= 100 ? pos.qty : Math.max(U ? 0.01 : 1, Math.floor(pos.qty * step.sellPct / 100));
+              if (U) partQty = Math.round(partQty * 100) / 100;
+              if (pos.qty - partQty < (U ? 0.01 : 1)) partQty = pos.qty;
+              ctx.cashAvail = 0; ctx.usdAvail = 0;
+              var rp = aiTrade(ctx, "sell", { code: scode, name: sym.name, us: U }, partQty, cur,
+                (isIpoPos ? "IPO 분할익절 " + (stp + 1) + "단계 (+" + aiF1(step.pct) + "%)" : "분할익절 " + (stp + 1) + "단계 (+" + aiF1(step.pct) + "%)"),
+                "이익률 +" + aiF1(roi) + "% — " + step.sellPct + "% 분할매도", { ipo: isIpoPos, logTag: "take", countsAsLoss: false, budgetUsedSub: mode === "real" });
+              if (rp) {
+                traded = true; tradelog = rp;
+                var remain = P[scode];
+                if (remain) { remain.takeDone = (remain.takeDone || []).concat([stp]); } else if (isIpoPos && st.ipoConsec) { /* noop */ }
+                await aiNotify(ctx, { type: "take", code: scode, name: sym.name, us: U ? 1 : 0, qty: rp.qty, price: rp.price, pnl: rp.pnl, roi: rp.roi, fee: rp.fee, reason: "분할익절 " + (stp + 1) + "단계 (+" + aiF1(step.pct) + "%)" });
+              }
+              break;
+            }
+          }
+        } else if (!isIpoPos && cfg.takeProfitPct > 0 && roi >= cfg.takeProfitPct) {
+          await sellAll("익절 (+" + aiF1(cfg.takeProfitPct) + "%)", "목표 수익률 +" + aiF1(cfg.takeProfitPct) + "% 도달 (현재 +" + aiF1(roi) + "%)", "take", "take");
+        }
+      }
+      /* 5) 전략 매도 신호 (신규 상장주·보유종목만 모드 제외) */
+      if (!traded && !isIpoPos && !cfg.onlyHoldings && sig.action === "sell") {
+        await sellAll("매도 신호", sig.reason, "sell", "signal");
+      }
+      /* 목표 수익률 알림(청산 없이 도달 사실만) */
+      if (cfg.notifications.onTargetReturn && pos.qty > 0 && roi >= cfg.notifications.targetReturnPct && st.targetHit[scode] !== kstDay) {
+        st.targetHit[scode] = kstDay; res.changed = true;
+        await aiNotify(ctx, { type: "targetReturn", code: scode, name: sym.name, us: U ? 1 : 0, qty: pos.qty, price: cur, pnl: Math.round((cur - avg) * pos.qty), roi: roi, reason: "목표 수익률 +" + cfg.notifications.targetReturnPct + "% 도달" });
+      }
+    }
+
+    /* ── ⑧-B 진입 · 추가매수 ── */
+    if (!traded) {
+      var posNow = P[scode];
+      var heldNow = !!(posNow && posNow.qty > 0);
+      var block = "", blockCode = "";
+      var wantBuy = false, isDca = false, isSplitAdd = false, isIpoBuy = false;
+      var orderQty = 0, orderAmt = 0, pctOfBudget = null;
+
+      if (isIpoCand) {
+        if (heldNow) {
+          /* 신규 상장주 추가 분할매수(1~3회) — 상승 확인 시 또는 눌림 시 */
+          var stepsHave = (posNow.steps || []).length;
+          var addOk = false;
+          if (stepsHave < cfg.ipoMode.splitSteps && !halted && st.ipoHaltDay !== kstDay && st.dayTrades < cfg.maxDailyTrades) {
+            var lbl = posNow.lastBuyPx || posNow.avg;
+            if (cfg.ipoMode.style === "dip" && cur <= lbl * 0.97) addOk = true;
+            else if (cur >= lbl * 1.03) addOk = true;
+            if (addOk && sig.action === "buy") isIpoBuy = true;
+          }
+          if (addOk && sig.action !== "buy") block = sig.reason, blockCode = sig.code;
+        } else if (sig.action === "buy") {
+          if (halted) { block = (st.cooldownUntil > now) ? "쿨다운 중" : "일일 손실 한도로 오늘 정지"; blockCode = "halted"; }
+          else if (st.ipoHaltDay === kstDay) { block = "신규 상장주 연속 손절 — 오늘 신규 상장 매매 중지"; blockCode = "ipo_halt"; }
+          else isIpoBuy = true;
+        } else { block = sig.reason; blockCode = sig.code; }
+        if (isIpoBuy) wantBuy = true;
+      } else if (!cfg.onlyHoldings) {
+        if (cfg.strategy === "dca") {
+          if (aiDcaDue(cfg, st, scode, now, kstDay)) { wantBuy = true; isDca = true; } else { block = "적립 주기 대기"; blockCode = "dca_wait"; }
+        } else if (sig.action === "buy") {
+          if (heldNow) {
+            var stpN = (posNow.steps || []).length;
+            if (stpN < cfg.splitSteps) {
+              var ref = cfg.splitMode === "pyramid" ? (posNow.lastBuyPx || posNow.avg) : posNow.avg;
+              var cond = cfg.splitMode === "pyramid" ? (cur >= ref * (1 + cfg.splitGapPct / 100)) : (cur <= ref * (1 - cfg.splitGapPct / 100));
+              if (cond) { wantBuy = true; isSplitAdd = true; }
+              else { block = (cfg.splitMode === "pyramid" ? "추가매수 대기 (직전 매수가 +" : "추가매수 대기 (평단 -") + aiF1(cfg.splitGapPct) + "% 도달 시)"; blockCode = "split_wait"; }
+            } else { block = "분할매수 " + cfg.splitSteps + "회 완료"; blockCode = "split_done"; }
+          } else wantBuy = true;
+        } else { block = sig.reason; blockCode = sig.code; }
+      } else { block = "보유 종목만 자동 익절/손절 모드"; blockCode = "onlyhold"; }
+
+      if (wantBuy && !halted && st.dayTrades >= cfg.maxDailyTrades) { block = "일일 최대 거래 " + cfg.maxDailyTrades + "회 도달"; blockCode = "daily_cap"; wantBuy = false; }
+      if (wantBuy && !halted) {
+        /* 공통 필터 */
+        if (!U) {
+          if (cfg.banLimitPrice && !isIpoCand) {
+            var band = afLimitBand(q2.prev, q2);
+            if (band && cur >= band.up) { block = "상한가 진입 금지 (" + band.up.toLocaleString("ko-KR") + "원)"; blockCode = "limit_up"; wantBuy = false; }
+            else if (band && cur <= band.down) { block = "하한가 진입 금지 (" + band.down.toLocaleString("ko-KR") + "원)"; blockCode = "limit_down"; wantBuy = false; }
+          }
+          if (wantBuy && cfg.excludeNewListing && !isIpoCand && !isIpoPos) {
+            var isListing = afExpandedDay(q2) || (ind2.bars <= 1);
+            if (isListing) { block = "신규 상장 당일 제외 옵션"; blockCode = "new_listing"; wantBuy = false; }
+          }
+        }
+        if (wantBuy && !isIpoCand && !isDca && (ind2.chgPct < cfg.minChgPct || ind2.chgPct > cfg.maxChgPct)) {
+          block = "등락률 필터 (" + aiF1(ind2.chgPct) + "% ∉ " + cfg.minChgPct + "~" + cfg.maxChgPct + "%)"; blockCode = "chg_filter"; wantBuy = false;
+        }
+        if (wantBuy && (st.rebuyUntil[scode] || 0) > now) {
+          block = "재매수 쿨다운 (" + Math.ceil(((st.rebuyUntil[scode] || 0) - now) / 60000) + "분 남음)"; blockCode = "rebuy_cd"; wantBuy = false;
+        }
+        if (wantBuy && !heldNow) {
+          var openN = Object.keys(P).filter(function (c) { return P[c] && P[c].qty > 0; }).length;
+          if (openN >= cfg.maxPositions) { block = "최대 동시 보유 " + cfg.maxPositions + "종 도달"; blockCode = "max_pos"; wantBuy = false; }
+        }
+        if (wantBuy && !heldNow && !isIpoBuy && ind2.bars <= 1) { block = "상장 첫날 — 신규 상장주 모드에서만 진입"; blockCode = "new_listing"; wantBuy = false; }
+        /* 주문 금액 산정 */
+        if (wantBuy) {
+          ctx.cashAvail = availCash(); ctx.usdAvail = (mode === "real" && bk) ? Math.max(0, bk.usdCash) : 0;
+          var base = isIpoBuy
+            ? Math.min(ipoBudget() - ipoUsed(), cfg.maxPerBuy)
+            : (isDca ? Math.min(cfg.dcaAmt, cfg.maxPerBuy)
+              : (cfg.orderUnit === "pct" ? cfg.budget * cfg.orderPct / 100 : cfg.orderAmt));
+          if (isIpoBuy) base = Math.max(0, Math.min(base, ipoBudget() - ipoUsed()));
+          else base = Math.min(base, cfg.maxPerBuy);
+          if (!isIpoBuy && !isDca) {
+            var posValNow = heldNow ? (posNow.avg * posNow.qty) : 0;
+            var maxPosAmt = cfg.budget * (cfg.maxWeightPct || 100) / 100;
+            base = Math.min(base, Math.max(0, maxPosAmt - posValNow));
+          }
+          if (isDca) { /* DCA는 maxWeight 제한 없이 dcaAmt 기준 */ }
+          if (U) {
+            var fxv = fx || 0;
+            if (!(fxv > 0)) { block = "환율 확인 불가 — 미국주문 보류"; blockCode = "nofx"; wantBuy = false; }
+            else {
+              var roomKrw = (mode === "real") ? Math.max(0, cfg.budget - (+st.budgetUsed || 0)) : Math.round(+st.sim.cash || 0);
+              var usdAvail0 = (mode === "real" && bk) ? Math.max(0, +bk.usdCash || 0) : (roomKrw / fxv);
+              var maxUsd = Math.min(usdAvail0, roomKrw / fxv) / 1.003;   /* 수수료 여유 */
+              orderAmt = Math.min(base / fxv, maxUsd);
+              if (!(orderAmt >= 1)) { block = "달러 예수금 부족"; blockCode = "insuff"; wantBuy = false; }
+              else orderQty = Math.floor((orderAmt / aiOrderPrice(ctx, "buy", q2, true)) * 100) / 100;
+              if (wantBuy && !(orderQty >= 0.01)) { block = "주문 수량 부족 (달러 예수금)"; blockCode = "insuff"; wantBuy = false; }
+            }
+          } else {
+            var cashRoom = ctx.cashAvail;
+            orderAmt = Math.min(base, cashRoom) * 0.998;
+            orderQty = Math.floor(orderAmt / aiOrderPrice(ctx, "buy", q2, false));
+            if (!(orderQty >= 1)) { block = "예수금 부족 (필요 " + aiF1(q2.price) + "원 · 가능 " + Math.round(orderAmt).toLocaleString("ko-KR") + "원)"; blockCode = "insuff"; wantBuy = false; }
+          }
+          if (wantBuy && base > 0) pctOfBudget = Math.round(Math.min(100, base / cfg.budget * 1000) / 10);
+        }
+      } else if (wantBuy === false && !block && halted) { block = (st.cooldownUntil > now) ? "쿨다운 중" : "일일 손실 한도로 오늘 정지"; blockCode = "halted"; }
+
+      if (wantBuy && !traded) {
+        ctx.cashAvail = availCash();
+        if (U) {
+          var fxc = fx || 0;
+          if (mode === "real" && bk) ctx.usdAvail = Math.min(Math.max(0, +bk.usdCash || 0), fxc > 0 ? Math.max(0, cfg.budget - (+st.budgetUsed || 0)) / fxc : 0);
+          else ctx.usdAvail = fxc > 0 ? Math.round(+st.sim.cash || 0) / fxc : 0;
+        } else ctx.usdAvail = 0;
+        var tTag, tEv, tLogTag;
+        if (isIpoBuy) { tTag = heldNow ? "IPO 분할매수 " + ((posNow.steps || []).length + 1) + "차" : "IPO 진입"; tEv = "ipoEntry"; tLogTag = "fill"; }
+        else if (isDca) { tTag = "DCA 적립"; tEv = "dca"; tLogTag = "fill"; }
+        else if (isSplitAdd) { tTag = "분할매수 " + ((posNow.steps || []).length + 1) + "단계"; tEv = "split"; tLogTag = "fill"; }
+        else { tTag = "매수 신호"; tEv = "buy"; tLogTag = "signal"; }
+        var tr = aiTrade(ctx, "buy", { code: scode, name: sym.name, us: U }, orderQty, aiOrderPrice(ctx, "buy", q2, U), tTag, sig.reason,
+          { ipo: isIpoBuy, logTag: tLogTag, budgetUsedAdd: true, style: cfg.investmentStyle });
+        if (tr) {
+          traded = true; tradelog = tr;
+          st.lastSig[scode] = { k: sigK, a: sig.action, at: now };
+          if (isDca) aiDcaStamp(cfg, st, scode, now, kstDay);
+          await aiNotify(ctx, { type: tEv, code: scode, name: sym.name, us: U ? 1 : 0, qty: tr.qty, price: tr.price, pnl: 0, roi: null, fee: null, reason: sig.reason, pctOfBudget: pctOfBudget });
+        } else if (!block) { block = "주문 조건 미충족"; blockCode = "reject"; }
+      }
+
+      /* 신호 기록 — 시그널/차단 사유가 바뀔 때만 로그 + KV 쓰기 */
+      if (!traded) {
+        var lastK = st.lastSig[scode] && st.lastSig[scode].k;
+        var kNow = (block ? ("blocked:" + blockCode) : sigK);
+        if (lastK !== kNow) {
+          st.lastSig[scode] = { k: kNow, a: sig.action, at: now };
+          res.changed = true;
+          var isBlockedSignal = block && (sig.action === "buy" || isIpoCand || cfg.strategy === "dca" || blockCode === "insuff");
+          if (isBlockedSignal && blockCode !== "watch" && blockCode !== "wait" && blockCode !== "dca_wait" && blockCode !== "split_wait") {
+            pushLog({ side: "hold", tag: "info", code: scode, name: sym.name, us: U ? 1 : 0, price: cur, score: sig.score || 0,
+              reason: "신호 보류 — " + String(block || sig.reason).slice(0, 160) });
+            if (cfg.notifications.onSignalOnly) await aiNotify(ctx, { type: "signal", code: scode, name: sym.name, side: sig.action, reason: block || sig.reason });
+            if (blockCode === "insuff" && isIpoCand === false && sig.action === "buy" && !heldNow) await aiNotify(ctx, { type: "insuff", code: scode, name: sym.name, reason: block });
+          } else {
+            pushLog({ side: sig.action === "buy" ? "buy" : sig.action === "sell" ? "sell" : "hold", tag: "signal", code: scode, name: sym.name, us: U ? 1 : 0, price: cur, score: sig.score || 0, reason: String(block || sig.reason).slice(0, 200) });
+            if (cfg.notifications.onSignalOnly && (sig.action === "buy" || sig.action === "sell")) await aiNotify(ctx, { type: "signal", code: scode, name: sym.name, side: sig.action, reason: block || sig.reason });
+          }
+        }
+      }
+    }
+
+    /* ── ⑧-C 연속 손절 처리 (포지션 청산 후) ── */
+    if (traded && tradelog && tradelog.side === "sell" && tradelog.pnl < 0 && st.consecLosses >= cfg.consecLossN) {
+      if (cfg.consecLossAction === "pause") {
+        cfg.on = false; st.running = false; st.pausedReason = "consec"; st.consecLosses = 0; res.idxRemove = true; res.changed = true;
+        var msgP = "연속 손절 " + cfg.consecLossN + "회 — AI 자동매매 자동 일시정지";
+        pushLog({ side: "hold", tag: "info", code: "", name: "전체", reason: msgP });
+        await aiNotify(ctx, { type: "consec", code: "", name: "전체", reason: msgP });
+        break;
+      } else {
+        st.cooldownUntil = now + cfg.consecCooldownMin * 60000; st.consecLosses = 0; res.changed = true;
+        var msgC = "연속 손절 " + cfg.consecLossN + "회 — " + cfg.consecCooldownMin + "분 쿨다운";
+        pushLog({ side: "hold", tag: "info", code: "", name: "전체", reason: msgC });
+        await aiNotify(ctx, { type: "consec", code: "", name: "전체", reason: msgC });
+        break;
+      }
+    }
+    if (isIpoPos && traded && tradelog && tradelog.side === "sell" && tradelog.pnl < 0 && st.ipoConsec >= cfg.ipoMode.consecLossStop && st.ipoHaltDay !== kstDay) {
+      st.ipoHaltDay = kstDay; res.changed = true;
+      var msgI = "신규 상장주 연속 손절 " + cfg.ipoMode.consecLossStop + "회 — 오늘 신규 상장 매매 자동 중지";
+      pushLog({ side: "hold", tag: "info", code: "", name: "신규상장", reason: msgI });
+      await aiNotify(ctx, { type: "consec", code: "", name: "신규상장", reason: msgI });
+    }
+  }
+
+  /* ⑨ 요약용 현재가 반영 · 상태 */
+  if (res.changed) st.running = !!cfg.on;
+  if (res.trades.length) st.lastAction = res.trades[0].side + " " + res.trades[0].name + " " + res.trades[0].qty + "주";
+  return res;
+}
+
+/* 연속 손절 카운트 뒤 후속 처리(현재는 aiTickUser ⑧-C 에서 일괄) */
+async function aiAfterLoss(ctx, isIpoPos, rec, reason) { /* noop hook — kept for clarity/tests */ }
+
+
+/* ── 성향 프리셋과 현재 설정 비교(커스텀 배지) ─────────────────────────────── */
+function aiStyleProjection(cfg, key) {
+  var s = AI_STYLES[key]; if (!s) return "";
+  var proj = {};
+  (function walk(setObj, target, into) {
+    for (var k in setObj) {
+      if (setObj[k] && typeof setObj[k] === "object" && !Array.isArray(setObj[k])) { into[k] = into[k] || {}; walk(setObj[k], target ? target[k] : null, into[k]); }
+      else into[k] = target ? target[k] : undefined;
+    }
+  })(s.set || {}, cfg, proj);
+  return JSON.stringify(proj);
+}
+function aiIsStyleCustom(cfg) {
+  if (!cfg.investmentStyle || !AI_STYLES[cfg.investmentStyle]) return false;
+  var base = aiApplyStyle(cfg, cfg.investmentStyle);
+  return aiStyleProjection(cfg, cfg.investmentStyle) !== aiStyleProjection(base, cfg.investmentStyle);
+}
+
+/* ── 크론 본체: runAiAutoTradeTick ─────────────────────────────────────────
+   scheduled() 가 매분 호출한다. 활성 유저가 없으면 KV 쓰기 0회.
+   관망(hold) 틱은 KV 쓰기 0회 — 시그널·체결·상태 변경 때만 쓴다. */
+async function runAiAutoTradeTick(env, nowArg, opts) {
+  var now = nowArg || Date.now();
+  opts = opts || {};
+  try { if (env) setEnv(env); } catch (e) {}
+  if (!KV) return { ok: false, err: "nokv" };
+  var out = { ok: true, at: now, users: 0, trades: 0, wrote: 0, skipped: 0, details: [] };
+  var act = await aiActiveLoad();
+  if (!act.users || !Object.keys(act.users).length) { out.empty = true; return out; }
+  var hm = aiKstHm(now);
+  var uids = Object.keys(act.users).slice(0, AI_MAX_USERS);
+  var idxDirty = false;
+  var store = null; try { store = await openStore(); } catch (e) { store = null; }
+  for (var i = 0; i < uids.length; i++) {
+    var uid = uids[i];
+    var info = act.users[uid] || {};
+    var iv = Math.max(AI_MIN_INTERVAL, Math.min(60, +info.iv || 10));
+    var force = !!opts.force;
+    if (!force && (hm % iv) !== 0) continue;                 /* 유저별 실행 간격 — 결정론적 분 버킷 */
+    var bot = null; try { bot = await KV.get(aiBotKey(uid), "json"); } catch (e) { bot = null; }
+    if (!bot || !bot.cfg || !bot.cfg.on) { delete act.users[uid]; idxDirty = true; continue; }
+    bot = aiNormalizeBot(uid, bot);
+    if (!force && bot.st.lastEvalAt && (now - bot.st.lastEvalAt) < iv * 60000 - 30000) continue;
+    var usr = null; try { usr = store ? await usrLoad(store, uid, null, true) : null; } catch (e) { usr = null; }
+    if (!usr || typeof usr !== "object") continue;
+    out.users++;
+    var res = null;
+    try { res = await aiTickUser(uid, bot, usr, now, opts.deps || {}, store); }
+    catch (e) { out.details.push({ uid: uid, err: String(e && e.message || e).slice(0, 120) }); continue; }
+    if (res.skipped) { out.skipped++; out.details.push({ uid: uid, skipped: res.skipped }); continue; }
+    if (res.changed) {
+      bot.st.lastEvalAt = now;
+      bot.st.lastEvalKst = aiKst(now).toISOString().slice(5, 16).replace("T", " ");
+      bot.st.running = !!bot.cfg.on;
+      if (res.trades.length) out.trades += res.trades.length;
+      var okB = await aiSaveBot(uid, bot);
+      if (okB) out.wrote++;
+      if (res.usrChanged && store) {
+        try { await usrSave(store, uid, usr, false, true); try { delete _usrCache[uid]; delete _usrSig[uid]; } catch (e2) {} out.usrWrote = (out.usrWrote || 0) + 1; } catch (e3) {}
+      }
+      if (res.idxRemove && act.users[uid]) { delete act.users[uid]; idxDirty = true; }
+    }
+    out.details.push({ uid: uid, changed: !!res.changed, trades: res.trades.length, logs: res.logs.length, notifs: res.notifs.length });
+  }
+  if (idxDirty) { act.at = now; try { await KV.put(AI_ACTIVE_KEY, JSON.stringify(act)); out.idxWrote = true; } catch (e) {} }
+  return out;
+}
+
+/* ── 계정 인증 ─────────────────────────────────────────────────────────────── */
+async function aiAuth(req, body, url) {
+  var h = req && req.headers;
+  var rawId = (body && body.id) || (url && url.searchParams.get("id")) || (h && h.get("x-ls-id")) || "";
+  var pass = (body && body.pass) || (url && url.searchParams.get("pass")) || (h && h.get("x-ls-pass")) || "";
+  var legacy = (body && body.legacy) || null;
+  if (!rawId || !pass) return { ok: false, status: 401, err: "unauthorized" };
+  var id = String(rawId).trim().toLowerCase();
+  if (!id) return { ok: false, status: 401, err: "unauthorized" };
+  var store = null; try { store = await openStore(); } catch (e) { return { ok: false, status: 500, err: "nostore" }; }
+  var acc = null; try { acc = await accLoad(store, id, null); } catch (e) { acc = null; }
+  if (!acc) return { ok: false, status: 401, err: "unauthorized" };
+  if (acc.suspended) return { ok: false, status: 403, err: "suspended" };
+  var v = null; try { v = await verify(acc, String(pass), legacy); } catch (e) { v = null; }
+  if (!v || !v.ok) return { ok: false, status: 401, err: "unauthorized" };
+  var usr = null; try { usr = await usrLoad(store, id, null, true); } catch (e) { usr = null; }
+  return { ok: true, id: id, acc: acc, usr: usr || {}, store: store };
+}
+function aiJ(o, status) {
+  return new Response(JSON.stringify(o), { status: status || 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+function aiAccountBrief(usr) {
+  usr = usr || {};
+  return { cash: afInt(usr.cash, 0), usdCash: afRound2Safe(usr.usdCash),
+    holdings: (Array.isArray(usr.holdings) ? usr.holdings : []).slice(0, 30).map(function (h) { return { code: h.code, name: h.name || h.code, qty: h.qty, avg: h.avg, us: h.us ? 1 : 0 }; }),
+    watchlist: Array.isArray(usr.watchlist) ? usr.watchlist.slice(0, 30) : [], acctActive: usr.acctActive || "" };
+}
+function aiStatePayload(id, bot, usr, now, act) {
+  var st = bot.st || {};
+  return {
+    ok: true, ver: APP_VER, now: now, kstNow: aiKst(now).toISOString().slice(0, 16).replace("T", " "),
+    bot: { cfg: bot.cfg, st: { running: !!st.running, pausedReason: st.pausedReason || "", lastEvalAt: st.lastEvalAt || 0,
+        lastEvalKst: st.lastEvalKst || "", lastAction: st.lastAction || "", startedAt: st.startedAt || 0,
+        dayKey: st.dayKey || "", dayTrades: st.dayKey === aiKstDay(now) ? (+st.dayTrades || 0) : 0,
+        dayRealized: st.dayKey === aiKstDay(now) ? (+st.dayRealized || 0) : 0,
+        haltedDay: st.haltedDay || "", haltedReason: st.haltedReason || "", consecLosses: st.consecLosses || 0,
+        cooldownUntil: st.cooldownUntil || 0, budgetUsed: Math.round(+st.budgetUsed || 0),
+        reportDay: st.reportDay || "", ipoHaltDay: st.ipoHaltDay || "", simCash: (st.sim && isFinite(+st.sim.cash)) ? Math.round(+st.sim.cash) : null },
+      log: Array.isArray(bot.log) ? bot.log.slice(-AI_LOG_MAX) : [], summary: aiSummary(bot, usr, now) },
+    account: aiAccountBrief(usr), styles: aiStyleMeta(), defaults: aiDefCfg(), market: aiMarketState(now, bot.cfg),
+    active: !!(act && act.users && act.users[id])
+  };
+}
+
+/* ── 즉시 1회 신호 분석 (체결 없음 · KV 쓰기 없음) ─────────────────────────── */
+async function aiAnalyzeInternal(id, bot, usr, now, cfg, deps) {
+  deps = deps || {};
+  cfg = cfg || bot.cfg;
+  var ms = aiMarketState(now, cfg);
+  var ipoOn = (cfg.strategy === "ipo") || !!cfg.ipoMode.enabled;
+  var targets = aiResolveTargets(cfg, usr);
+  var ipoList = [];
+  if (ipoOn) {
+    if (deps.ipoList) ipoList = deps.ipoList;
+    else if (cfg.ipoMode.autoDetect) { try { ipoList = await aiIpoList(now); } catch (e) { ipoList = []; } }
+  }
+  var kstYmd = aiKstYmd(now), ipoMap = {};
+  if (ipoOn) {
+    ipoList.forEach(function (x) { if (x && String(x.listed) === kstYmd) { var c = String(x.code).toUpperCase().replace(/^A/, ""); ipoMap[c] = { code: c, name: x.name || c, poPrice: +x.poPrice || 0, listed: String(x.listed || "") }; } });
+    (cfg.ipoMode.manualCodes || []).forEach(function (m) { var c = String(m.code).toUpperCase(); if (!ipoMap[c]) ipoMap[c] = { code: c, name: m.name || c, poPrice: 0, listed: kstYmd, manual: true }; });
+  }
+  var map = {};
+  targets.forEach(function (t) { map[t.code] = { code: t.code, name: t.name, us: t.us ? 1 : 0 }; });
+  Object.keys(ipoMap).forEach(function (c) { if (!map[c]) map[c] = { code: c, name: ipoMap[c].name, us: 0, ipoCand: 1 }; });
+  var codes = Object.keys(map).slice(0, AI_MAX_SYMBOLS + 4);
+  var krCodes = codes.filter(function (c) { return !map[c].us; }), usCodes = codes.filter(function (c) { return map[c].us; });
+  var quotes = deps.quotes ? Object.assign({}, deps.quotes) : {};
+  if (!deps.quotes) {
+    if (krCodes.length) { try { var qk = await aiKrQuotes(krCodes); for (var a in qk) quotes[a] = qk[a]; } catch (e) {} }
+    if (usCodes.length) { try { var qu = await aiUsQuotes(usCodes); for (var b in qu) quotes[b] = qu[b]; } catch (e) {} }
+  }
+  var fx = deps.fx;
+  if (fx === undefined) { try { fx = usCodes.length ? await afFxRate() : null; } catch (e) { fx = null; } }
+  var P = (cfg.execMode === "real") ? (bot.st.pos || {}) : ((bot.st.sim && bot.st.sim.pos) || {});
+  var items = [];
+  for (var i = 0; i < codes.length; i++) {
+    var code = codes[i], sm = map[code], q = quotes[code];
+    if (!q || !(q.price > 0)) { items.push({ code: code, name: sm.name, us: sm.us, action: "hold", code2: "noquote", score: 0, reason: "시세 없음" }); continue; }
+    var cd = (deps.candles && deps.candles[code]) || null;
+    if (!cd) { try { cd = sm.us ? await aiCandlesUS(code, now) : await aiCandlesKR(code, now); } catch (e) { cd = []; } }
+    var ind = aiIndicators(cd, q, cfg, now);
+    if (!ind) { items.push({ code: code, name: sm.name, us: sm.us, action: "hold", code2: "nodata", score: 0, price: q.price, reason: "지표 데이터 부족" }); continue; }
+    var isIpo = !!ipoMap[code];
+    if (isIpo) { var mm = (deps.minute && deps.minute[code]) || null; if (!mm && !deps.noMinute) { try { mm = await aiMinuteStats(code); } catch (e) { mm = null; } } if (mm) { ind.prevBarUp = !!mm.prevBarUp; ind.mVolRatio = +mm.mVolRatio || 0; } }
+    var sig = isIpo ? aiIpoEval(ind, ipoMap[code], cfg, now) : (cfg.strategy === "dca" ? { action: "hold", code: "dca", score: 0, reason: "정액 적립 (" + cfg.dcaPeriod + ")" } : aiSignal(cfg.strategy, ind, cfg));
+    var it = { code: code, name: sm.name, us: sm.us, isIpo: isIpo ? 1 : 0, price: q.price, chgPct: Math.round(ind.chgPct * 100) / 100,
+      rsi: ind.rsi != null ? Math.round(ind.rsi * 10) / 10 : null, maS: ind.maS != null ? Math.round(ind.maS * 100) / 100 : null,
+      maM: ind.maM != null ? Math.round(ind.maM * 100) / 100 : null, maL: ind.maL != null ? Math.round(ind.maL * 100) / 100 : null,
+      volRatio: Math.round(ind.volRatio * 100) / 100, high20: ind.high20, bbUp: ind.bb ? Math.round(ind.bb.up * 100) / 100 : null, bbLow: ind.bb ? Math.round(ind.bb.low * 100) / 100 : null,
+      score: sig.score || 0, action: sig.action, code2: sig.code, reason: sig.reason, hasPos: !!(P[code] && P[code].qty > 0),
+      ipoRatio: isIpo ? Math.round((sig.ratio != null ? sig.ratio : 0) * 10) / 10 : null, elapsedMin: isIpo ? sig.elapsedMin : null };
+    items.push(it);
+  }
+  var order = { buy: 0, sell: 1, hold: 2 };
+  items.sort(function (x, y) { return (order[x.action] - order[y.action]) || ((y.score || 0) - (x.score || 0)); });
+  return { ok: true, at: now, kstNow: aiKst(now).toISOString().slice(0, 16).replace("T", " "), strategy: cfg.strategy, investmentStyle: cfg.investmentStyle,
+    investmentStyleLabel: cfg.investmentStyle && AI_STYLES[cfg.investmentStyle] ? AI_STYLES[cfg.investmentStyle].label : "", styleCustom: !!cfg.styleCustom,
+    market: { krOpen: ms.krOpen, usOpen: ms.usOpen, usPhase: ms.usPhase, hm: ms.hm }, fx: fx || null, n: items.length, items: items, ipoEnabled: ipoOn };
+}
+
+/* ── API 라우트: /api/ai-trade/* ──────────────────────────────────────────── */
+var aiTradeRoute = async (req2, context) => {
+  var url = new URL(req2.url);
+  var actName = url.pathname.replace(/^\/api\/ai-trade\/?/, "").replace(/\/+$/, "") || "state";
+  var method = String(req2.method || "GET").toUpperCase();
+  var body = {};
+  if (method !== "GET" && method !== "HEAD") { try { body = await req2.json(); } catch (e) { body = {}; } }
+  var now = Date.now();
+  var auth = await aiAuth(req2, body, url);
+  if (!auth.ok) return aiJ({ ok: false, err: auth.err || "unauthorized" }, auth.status || 401);
+  var id = auth.id, usr = auth.usr || {}, store = auth.store;
+  try {
+    if (actName === "state") {
+      var bot0 = await aiLoadBot(id);
+      var act0 = await aiActiveLoad();
+      return aiJ(aiStatePayload(id, bot0, usr, now, act0));
+    }
+    if (actName === "presets") {
+      return aiJ({ ok: true, styles: aiStyleMeta(), strategies: AI_STRAT_KEYS });
+    }
+    if (actName === "config") {
+      if (method !== "PUT" && method !== "POST") return aiJ({ ok: false, err: "method" }, 405);
+      var bot = await aiLoadBot(id);
+      var oldCfg = bot.cfg;
+      var cfg = null;
+      if (body.applyStyle) {
+        var st2 = AI_STYLES[String(body.applyStyle)];
+        if (!st2) return aiJ({ ok: false, err: "bad_style" }, 400);
+        var applied = aiApplyStyle(oldCfg, String(body.applyStyle));
+        if (!applied) return aiJ({ ok: false, err: "bad_style" }, 400);
+        if (body.cfg && typeof body.cfg === "object") {
+          cfg = aiNormCfg(aiDeepMerge(applied, body.cfg));
+          if (!("styleCustom" in body.cfg)) cfg.styleCustom = aiIsStyleCustom(cfg);
+        } else cfg = applied;
+      } else {
+        var raw = aiDeepMerge(oldCfg, (body.cfg && typeof body.cfg === "object") ? body.cfg : {});
+        cfg = aiNormCfg(raw);
+        if (cfg.investmentStyle && !(body.cfg && ("styleCustom" in body.cfg))) cfg.styleCustom = aiIsStyleCustom(cfg);
+        if (cfg.strategy === "ipo") cfg.ipoMode.enabled = true;
+      }
+      cfg.on = !!oldCfg.on;                                       /* 운용 상태는 toggle 로만 바꾼다 */
+      bot.cfg = cfg;
+      /* 예산 변경 — 시뮬레이션 현금을 차액만큼 조정(포지션 유지) */
+      if (cfg.budget !== oldCfg.budget && bot.st.sim && isFinite(+bot.st.sim.cash)) bot.st.sim.cash = Math.round((+bot.st.sim.cash || 0) + (cfg.budget - oldCfg.budget));
+      if (cfg.budget !== oldCfg.budget && !bot.st.sim && cfg.execMode === "sim") bot.st.sim = { cash: cfg.budget, pos: {}, stats: aiNewStats(), startedAt: Date.now() };
+      if (cfg.on) { try { await aiActiveEnsure(id, cfg.intervalMin); } catch (e) {} }
+      await aiSaveBot(id, bot);
+      var act1 = await aiActiveLoad();
+      return aiJ(aiStatePayload(id, bot, usr, now, act1));
+    }
+    if (actName === "toggle") {
+      if (method !== "POST" && method !== "PUT") return aiJ({ ok: false, err: "method" }, 405);
+      var botT = await aiLoadBot(id);
+      var cfgT = botT.cfg;
+      var wantOn = (typeof body.on === "boolean") ? body.on : !cfgT.on;
+      var actT = await aiActiveLoad();
+      if (wantOn) {
+        var usrEpoch = +(usr.resetEpoch || 0);
+        botT.st.resetEpoch = usrEpoch;
+        cfgT.on = true; botT.st.running = true; botT.st.pausedReason = "";
+        botT.st.haltedDay = ""; botT.st.haltedReason = ""; botT.st.cooldownUntil = 0; botT.st.consecLosses = 0; botT.st.ipoHaltDay = "";
+        if (!botT.st.startedAt) botT.st.startedAt = now;
+        if (cfgT.strategy === "ipo") cfgT.ipoMode.enabled = true;
+        if (cfgT.execMode === "sim" && !botT.st.sim) botT.st.sim = { cash: cfgT.budget, pos: {}, stats: aiNewStats(), startedAt: now };
+        if (cfgT.execMode === "real" && botT.st.pausedReason === "reset") { botT.st.pos = {}; botT.st.budgetUsed = 0; botT.st.stats = aiNewStats(); }
+        var stLabel = cfgT.investmentStyle && AI_STYLES[cfgT.investmentStyle] ? (" · 성향 " + AI_STYLES[cfgT.investmentStyle].short) : "";
+        var sLabel = ({ balanced: "균형형", dip: "눌림목 반등형", momentum: "모멘텀 추세형", dca: "적립식 DCA", custom: "커스텀 조합", ipo: "신규 상장주 AI" })[cfgT.strategy] || cfgT.strategy;
+        var lg = aiLog(now, { side: "hold", tag: "info", code: "", name: "시스템", reason: "운용 시작 (" + (cfgT.execMode === "sim" ? "가상 시뮬레이션" : "모의계좌 실체결") + " · 전략 " + sLabel + stLabel + " · " + cfgT.intervalMin + "분 주기)" });
+        botT.log = (Array.isArray(botT.log) ? botT.log : []).concat([lg]).slice(-AI_LOG_MAX);
+        botT.st.lastEvalAt = 0;
+        botT.cfg = aiNormCfg(cfgT);
+        await aiSaveBot(id, botT);
+        await aiActiveEnsure(id, botT.cfg.intervalMin);
+      } else {
+        cfgT.on = false; botT.st.running = false; botT.st.pausedReason = "user";
+        var lg2 = aiLog(now, { side: "hold", tag: "info", code: "", name: "시스템", reason: "사용자가 AI 자동매매를 일시정지했습니다." });
+        botT.log = (Array.isArray(botT.log) ? botT.log : []).concat([lg2]).slice(-AI_LOG_MAX);
+        botT.cfg = aiNormCfg(cfgT);
+        await aiSaveBot(id, botT);
+        await aiActiveRemove(id);
+      }
+      var act2 = await aiActiveLoad();
+      return aiJ(aiStatePayload(id, botT, usr, now, act2));
+    }
+    if (actName === "analyze") {
+      var botA = await aiLoadBot(id);
+      var cfgA = botA.cfg;
+      if (body.cfg && typeof body.cfg === "object") cfgA = aiNormCfg(aiDeepMerge(botA.cfg, body.cfg));
+      if (body.applyStyle) { var stA = AI_STYLES[String(body.applyStyle)]; if (stA) cfgA = aiApplyStyle(botA.cfg, String(body.applyStyle)); }
+      var an = await aiAnalyzeInternal(id, botA, usr, now, cfgA, {});
+      return aiJ(an);
+    }
+    if (actName === "run-once") {
+      if (method !== "POST") return aiJ({ ok: false, err: "method" }, 405);
+      var botR = await aiLoadBot(id);
+      if (body.test === true) {
+        var anR = await aiAnalyzeInternal(id, botR, usr, now, botR.cfg, {});
+        anR.test = true;
+        return aiJ(anR);
+      }
+      if (!botR.cfg.on) return aiJ({ ok: false, err: "off", msg: "AI 자동매매가 꺼져 있습니다." }, 409);
+      var msR = aiMarketState(now, botR.cfg);
+      if (!msR.krOpen && !msR.usOpen) return aiJ({ ok: true, skipped: "market_closed", market: msR });
+      var resR = await aiTickUser(id, botR, usr, now, {}, store);
+      if (resR.changed) {
+        botR.st.lastEvalAt = now; botR.st.lastEvalKst = aiKst(now).toISOString().slice(5, 16).replace("T", " ");
+        await aiSaveBot(id, botR);
+        if (resR.usrChanged) { try { await usrSave(store, id, usr, false, true); try { delete _usrCache[id]; delete _usrSig[id]; } catch (e) {} } catch (e) {} }
+        if (resR.idxRemove) await aiActiveRemove(id);
+      }
+      var actR = await aiActiveLoad();
+      var payR = aiStatePayload(id, botR, usr, now, actR);
+      payR.ran = true; payR.changed = !!resR.changed; payR.trades = resR.trades; payR.logs = resR.logs.slice(-12); payR.notifs = resR.notifs; payR.skipped = resR.skipped || null;
+      return aiJ(payR);
+    }
+    if (actName === "test-notify") {
+      if (method !== "POST") return aiJ({ ok: false, err: "method" }, 405);
+      var botN = await aiLoadBot(id);
+      var kind = String(body.kind || "buy");
+      var sample = kind === "sell" ? { type: "take", code: "005930", name: "삼성전자", us: 0, qty: 2, price: 183000, pnl: 142000, roi: 6.8, fee: 1240, reason: "목표 수익률 +6% 도달 (분할익절 2단계)" }
+        : kind === "stop" ? { type: "stop", code: "005930", name: "삼성전자", us: 0, qty: 3, price: 163000, pnl: -25600, roi: -5.0, fee: 812, reason: "손절선 이탈 — 평단 대비 -5.0%" }
+        : kind === "ipo" ? { type: "ipoEntry", code: "0158J0", name: "제논", us: 0, qty: 3, price: 25300, pnl: 0, roi: null, reason: "공모가 대비 +216% · 시초가 대비 +12% 돌파 + 거래량 2.4배", pctOfBudget: 12 }
+        : kind === "ipoDetected" ? { type: "ipoDetected", code: "0158J0", name: "제논", ratio: 216, headline: "상장 첫날 +216%", body: "관망 5분 완료 · 진입 조건 감시 중 (공모가 대비 +216%)" }
+        : kind === "dailyReport" ? { type: "dailyReport", title: "[AI 일일 리포트] 오늘 3건 · 승률 67% · +142,000원", body: "누적 수익률 +2.1% · 평가손익 +38,000원" }
+        : kind === "dailyLoss" ? { type: "dailyLoss", code: "", name: "전체", reason: "일일 손실 한도 (-50,000원) 도달 — 오늘 자동매매 정지" }
+        : { type: "buy", code: "005930", name: "삼성전자", us: 0, qty: 3, price: 172400, pnl: 0, roi: null, reason: "RSI 28.4 과매도 + MA5 돌파", pctOfBudget: 15 };
+      var payN = aiFmtPush(sample, botN, botN.cfg, now);
+      var sent = null;
+      try { sent = await afPushUser(id, { title: payN.title, body: payN.body, code: payN.code || "", tag: "live-ai-test", renotify: true, level: payN.level || 2, url: "/#ai-trade" }, { urgency: "high" }); } catch (e) { sent = null; }
+      return aiJ({ ok: true, sent: !!(sent && sent.ok), result: sent || { err: "nosub" }, payload: { title: payN.title, body: payN.body, level: payN.level } });
+    }
+    return aiJ({ ok: false, err: "unknown_action", actName: actName }, 404);
+  } catch (e) {
+    return aiJ({ ok: false, err: "error", detail: String(e && e.message || e).slice(0, 160) }, 500);
+  }
+};
+ROUTES["ai-trade/state"] = aiTradeRoute;
+ROUTES["ai-trade/presets"] = aiTradeRoute;
+ROUTES["ai-trade/config"] = aiTradeRoute;
+ROUTES["ai-trade/toggle"] = aiTradeRoute;
+ROUTES["ai-trade/analyze"] = aiTradeRoute;
+ROUTES["ai-trade/run-once"] = aiTradeRoute;
+ROUTES["ai-trade/test-notify"] = aiTradeRoute;
+
+/* 테스트용 내부 심벌 */
+var __aitest = { aiDefCfg: aiDefCfg, aiNormCfg: aiNormCfg, aiApplyStyle: aiApplyStyle, aiStyles: AI_STYLES,
+  aiIndicators: aiIndicators, aiSignal: aiSignal, aiIpoEval: aiIpoEval, aiTickUser: aiTickUser, aiTick: runAiAutoTradeTick,
+  aiSummary: aiSummary, aiFmtPush: aiFmtPush, aiNotify: aiNotify, aiNormBot: aiNormalizeBot, aiNewBot: aiNewBot,
+  aiMarketState: aiMarketState, aiResolveTargets: aiResolveTargets, aiTrade: aiTrade, aiAnalyze: aiAnalyzeInternal,
+  aiInDnd: aiInDnd, aiIsStyleCustom: aiIsStyleCustom, aiTradeRoute: aiTradeRoute, aiActiveLoad: aiActiveLoad, aiStyleMeta: aiStyleMeta };
+
+export { __aitest };
 
 export {
   worker_default as default
