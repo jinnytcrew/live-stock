@@ -16247,7 +16247,8 @@ var BUNDLED_VERSION = {
     "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)",
     "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관",
     "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가",
-    "성향 최소 1개 유지 안내 · 10개 전체 선택 지원"
+    "성향 최소 1개 유지 안내 · 10개 전체 선택 지원",
+    "신규상장 탭 '직전 캔들 상승 필요' 체크가 늘 꺼져 보이고 저장 시 false 로 덮이던 버그 수정"
   ]
 };
 
@@ -20475,7 +20476,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 08:05"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩", "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리", "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON", "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부", "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)", "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관", "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가", "성향 최소 1개 유지 안내 · 10개 전체 선택 지원"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 08:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 08:05"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩", "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리", "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON", "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부", "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)", "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관", "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가", "성향 최소 1개 유지 안내 · 10개 전체 선택 지원", "신규상장 탭 '직전 캔들 상승 필요' 체크가 늘 꺼져 보이고 저장 시 false 로 덮이던 버그 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 08:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

@@ -30576,7 +30576,7 @@ function aiTabHtml(tab, cfg, S) {
         + aiFldNum('공모가 대비 진입 최대 (%)', 'ipoMode.entryMaxPct', cfg, { min: 0, max: 400, step: 10, note: '초과 시 추격 차단' })
         + aiFldNum('시초가 대비 +X% 이상', 'ipoMode.openRisePct', cfg, { min: -50, max: 400, step: 1 })
         + aiFldNum('분봉 거래량 급증 배수', 'ipoMode.volSpikeMult', cfg, { min: 0.5, max: 20, step: 0.5 })
-        + aiChk('직전 캔들 상승 필요', 'ipoMode.needPrevBarUp', P))
+        + aiChk('직전 캔들 상승 필요', 'ipoMode.needPrevBarUp', cfg))   /* [v17.8.62] P 대신 cfg — 경로가 ipoMode.* 라서 늘 미체크로 보이고 저장 시 false 로 덮이던 버그 */
       + aiGrp('자금 · 분할 · 청산 안전장치', aiFldNum('전용 예산 상한 (배정금 대비 %)', 'ipoMode.budgetPct', cfg, { min: 1, max: 100, step: 5 })
         + aiFldNum('전용 예산 고정 금액 (원)', 'ipoMode.budgetAmt', cfg, { min: 0, step: 10000, note: '0 = % 우선' })
         + aiFldNum('분할매수 (1~3회)', 'ipoMode.splitSteps', cfg, { min: 1, max: 3, step: 1 })
