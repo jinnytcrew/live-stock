@@ -12819,7 +12819,10 @@ function rankReconcile(box,tab,items){
       frag.appendChild(row);
     });
     if(!frag.childNodes||!frag.childNodes.length)return false;
-    box.appendChild(frag);            /* 행을 순서대로 다시 붙인다 — 빠진 종목은 DOM 에서 사라진다 */
+    /* 순위에서 빠진 종목의 행은 반드시 지운다 — 남겨 두면 frag 뒤가 아니라 맨 위에 그대로 남는다 */
+    const keep=new Set(plan.order);
+    prev.forEach(el=>{ if(!keep.has(el.dataset.code)){ try{el.remove();}catch(e){} } });
+    box.appendChild(frag);            /* 남은 행을 순서대로 다시 붙인다 — 빠진 종목은 DOM 에서 사라진다 */
     /* 안내 줄 — 종목 수·자동 갱신 시각(변동이 없어도 갱신 시각은 찍는다: 살아 있음의 표시) */
     const note=box.querySelector('.rank-note:not(.nxt)');
     if(note){

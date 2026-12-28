@@ -304,7 +304,10 @@ async function swrRoute(ctx2, routeName, request, build) {
       try {
         const r = await build();
         let body = null;
-        try { body = await r.clone().json(); } catch (e) { body = null; }
+        /* [v17.8.63] clone().json() 은 tee 의 다른 가지를 안 읽고 버려서, 동시 요청이 몰릴 때
+           Workers 런타임이 'Worker threw exception'(500) 을 내는 원인이 됐다(usquote·quote 실측).
+           본문을 한 번만 읽어(text) 파싱한다. */
+        try { const _t = await r.text(); body = JSON.parse(_t); } catch (e) { body = null; }
         if (body && body.ok !== false) {
           swrSet(key, { body, at: Date.now(), busy: 0 });
           if (cfg.kv && KV) {
@@ -347,8 +350,8 @@ async function swrRoute(ctx2, routeName, request, build) {
       p = (async () => {
         try {
           const r = await build();
-          let body = null;
-          try { body = await r.clone().json(); } catch (e) { body = null; }
+          let body = null, raw = "";
+          try { raw = await r.text(); body = JSON.parse(raw); } catch (e) { body = null; }
           if (body && body.ok !== false) {
             swrSet(key, { body, at: Date.now(), busy: 0 });
             if (cfg.kv && KV) {
@@ -360,7 +363,7 @@ async function swrRoute(ctx2, routeName, request, build) {
              'public, max-age=2, stale-while-revalidate=30' 헤더가 그대로 나가
              CDN·브라우저가 시세를 최대 30초 묵은 채로 재사용할 수 있었다. */
           if (body) return swrHeader(body, "miss");
-          return r;
+          return new Response(raw, { status: r.status, statusText: r.statusText, headers: r.headers });
         } finally { SWR_INFLIGHT.delete(key); }
       })();
       SWR_INFLIGHT.set(key, p);

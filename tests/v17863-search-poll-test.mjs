@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_URL = new URL('../_worker.js', import.meta.url).href;
 const APPJS = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+const WORKER_SRC = fs.readFileSync(path.join(ROOT, '_worker.js'), 'utf8');
 const FEEDJS = path.join(ROOT, 'feed.js');
 
 let pass = 0, fail = 0;
@@ -76,6 +77,8 @@ ok('A2 SWR_CFG.quote.liveFresh ≤ 3초', TA.SWR_CFG.quote.liveFresh > 0 && TA.S
   `liveFresh=${TA.SWR_CFG.quote.liveFresh}ms`);
 ok('A3 SWR_CFG.askprice.liveFresh ≤ 2초', TA.SWR_CFG.askprice.liveFresh > 0 && TA.SWR_CFG.askprice.liveFresh <= 2e3,
   `liveFresh=${TA.SWR_CFG.askprice.liveFresh}ms`);
+{ const body = WORKER_SRC.slice(WORKER_SRC.indexOf('async function swrRoute('), WORKER_SRC.indexOf('function govKV('));
+  ok('A3b SWR 응답 본문은 한 번만 읽는다(clone().json() 미사용 — Workers 500 예방)', /await r\.text\(\)/.test(body) && !/\.clone\(\)\.json\(\)/.test(body)); }
 
 async function swrCall(mod, route, search, t, build) {
   const pending = [];
@@ -263,6 +266,7 @@ function grab(src, name) {
   ok('D7 검색어 입력 중에는 순위 자동 갱신을 멈춘다', /function srchRenderSoon[\s\S]{0,260}searchAutoStop\(\)/.test(APPJS));
   ok('D8 랭크 갱신이 통째 재렌더 대신 rankReconcile 을 먼저 시도', /rankReconcile\(box,tab,items\)/.test(APPJS) && /function rankReconcile\(/.test(APPJS));
   ok('D9 새 종목 하이라이트 · 순위 변동 배지(고침) 클래스', /row\.classList\.add\('sr-new'\)/.test(APPJS) && /rk-d/.test(APPJS) && /rank-upd/.test(APPJS));
+  ok('D9b 순위에서 빠진 종목의 행은 DOM 에서 제거', /const keep=new Set\(plan\.order\)[\s\S]{0,140}el\.remove\(\)/.test(APPJS));
   ok('D10 장중 시세 기본 간격 2초 · 지수 4초', /q:\[2000,4000,8000,60000\],m:\[4000,8000,20000,120000\]/.test(APPJS));
   ok('D11 해외(v17.8.59) 4초 하한 유지', /Math\.max\(4000,base\)/.test(APPJS));
 }
