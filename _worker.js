@@ -246,7 +246,10 @@ const SWR_CFG = {
   fx:         { fresh: 60e3,  stale: 30 * 60e3,  kv: 0 },
   news:       { fresh: 90e3,  stale: 60 * 60e3,  kv: 1, kvGap: 60 * 60e3, kvTtl: 7200 },
   themes:     { fresh: 120e3, stale: 60 * 60e3,  kv: 1, kvGap: 60 * 60e3, kvTtl: 7200 },
-  popular:    { fresh: 120e3, stale: 30 * 60e3,  kv: 0 },
+  /* [v17.8.63] liveFresh/liveStale — 거래시간(krLive: 평일 08:00~20:00 KST)에는
+     이 수명으로 바꾼다. 장중 순위 목록은 5초마다 새로 받고(이전 120초),
+     시세는 2초·호가는 1.5초. 장 마감 뒤에는 종전의 긴 수명 그대로다. */
+  popular:    { fresh: 120e3, stale: 30 * 60e3,  kv: 0, liveFresh: 5e3, liveStale: 30e3 },
   usrank:     { fresh: 120e3, stale: 6 * 3600e3, kv: 1, kvGap: 60 * 60e3, kvTtl: 7200 },
   uspopular:  { fresh: 180e3, stale: 6 * 3600e3, kv: 1, kvGap: 60 * 60e3, kvTtl: 7200 },
   ipo:        { fresh: 300e3, stale: 6 * 3600e3, kv: 1, kvGap: 60 * 60e3, kvTtl: 7200 },
@@ -258,9 +261,9 @@ const SWR_CFG = {
   stocklist:  { fresh: 600e3, stale: 24 * 3600e3, kv: 0 },
   etf:        { fresh: 600e3, stale: 24 * 3600e3, kv: 0 },
   meta:       { fresh: 120e3, stale: 30 * 60e3,  kv: 0 },
-  quote:      { fresh: 5e3,   stale: 20e3,       kv: 0 },
+  quote:      { fresh: 5e3,   stale: 20e3,       kv: 0, liveFresh: 2e3, liveStale: 8e3 },
   usquote:    { fresh: 4e3,   stale: 20e3,      kv: 0 },
-  askprice:   { fresh: 4e3,   stale: 15e3,       kv: 0 },
+  askprice:   { fresh: 4e3,   stale: 15e3,       kv: 0, liveFresh: 1500, liveStale: 6e3 },
   banner:     { fresh: 60e3,  stale: 10 * 60e3,  kv: 0 },
   version:    { fresh: 60e3,  stale: 30 * 60e3,  kv: 0 },
   nxtlist:    { fresh: 120e3, stale: 12 * 3600e3, kv: 0 },
@@ -281,8 +284,15 @@ function swrHeader(body, state) {
 }
 /* 하나의 라우트 응답을 SWR 규칙으로 감싼다. build() 는 원래 핸들러를 그대로 부른다. */
 async function swrRoute(ctx2, routeName, request, build) {
-  const cfg = SWR_CFG[routeName];
-  if (!cfg) return await build();
+  const cfg0 = SWR_CFG[routeName];
+  if (!cfg0) return await build();
+  /* [v17.8.63] 장중(거래시간)에는 liveFresh/liveStale 로 수명을 바꾼다 */
+  let cfg = cfg0;
+  if (cfg0.liveFresh) {
+    let _lv = false;
+    try { _lv = krLive(); } catch (e) {}
+    if (_lv) cfg = { fresh: cfg0.liveFresh, stale: cfg0.liveStale || cfg0.stale, kv: cfg0.kv, kvGap: cfg0.kvGap, kvTtl: cfg0.kvTtl };
+  }
   let key = "swr:" + routeName + ":" + new URL(request.url).search;
   const kvKey = "swrkv:" + key.slice(4);
   const now = Date.now();
@@ -346,6 +356,10 @@ async function swrRoute(ctx2, routeName, request, build) {
               try { await KV.put(kvKey, JSON.stringify({ at: Date.now(), body }), { expirationTtl: cfg.kvTtl || 3600 }); } catch (e) {}
             }
           }
+          /* [v17.8.63] 미스 응답도 no-store 로 내보낸다 — 예전에는 핸들러의
+             'public, max-age=2, stale-while-revalidate=30' 헤더가 그대로 나가
+             CDN·브라우저가 시세를 최대 30초 묵은 채로 재사용할 수 있었다. */
+          if (body) return swrHeader(body, "miss");
           return r;
         } finally { SWR_INFLIGHT.delete(key); }
       })();
@@ -15149,9 +15163,10 @@ async function jsonUniverse(pagesPerMarket = 6) {
     const price = numOf(r.closePrice ?? r.nv);
     const rate = numOf(r.fluctuationsRatio ?? r.cr);
     const vol = numOf(r.accumulatedTradingVolume ?? r.aq);
+    const val = numOf(r.accumulatedTradingValue ?? r.av);   /* [v17.8.63] 거래대금 — 거래대금 탭 정렬에 쓴다 */
     if (!price) continue;
     seen.add(code);
-    out.push({ code, name: String(r.stockName || r.nm || "").trim() || code, price, rate, volume: vol });
+    out.push({ code, name: String(r.stockName || r.nm || "").trim() || code, price, rate, volume: vol, value: val });
   }
   return out;
 }
@@ -15275,11 +15290,62 @@ function rankSortedOK(items,kind){
   }
   return true;
 }
+var POP_MEM = { search: null, rise: null, fall: null };   /* [v17.8.63] 장중 실시간 순위 — 인스턴스 메모리 8초 캐시(KV 쓰기 0) */
+var POP_MEM_TTL = 8000;
+var POP_UNI_PAGES = 4;                                    /* 거래대금 후보: 시가총액 상위 400종 × 2시장 */
 var popular_default = async (req2) => {
   const url = new URL(req2.url);
   const type = String(url.searchParams.get("type") || "search");
   const diag = [];
   try {
+    /* ══ [v17.8.63] 장중 실시간 순위 — 8초 메모리 캐시 + KV 를 거치지 않는 직행 경로 ══
+       [사용자 제보 2026-12-28 09:23] "검색 메뉴에서 리스트가 실시간 자동 업데이트가
+       안 되는 거 같아 … 새로 생기거나 없어지는 종목들이 반영이 전혀 안 되잖아."
+       [원인] ① SWR 캐시(fresh 120초)에 갇혀 2분 묵은 목록이 나갔고 ② 상승·하락은
+         KV 90초 캐시, 거래대금(조회수)은 죽은 HTML(302)을 6초 기다린 뒤 12쪽짜리
+         시가총액 JSON(≈9초)으로 떨어졌다.
+       [고침] 거래시간(krLive)에는 KV 를 건드리지 않고 원천 JSON 을 바로 받아
+         인스턴스 메모리에 8초만 담는다(KV 쓰기 0회). 거래대금은 시가총액 상위
+         400종을 거래대금 순으로, 상승·하락은 krRankJson 4쪽을 그대로 쓴다. */
+    const _live = (() => { try { return krLive(); } catch (e) { return false; } })();
+    if (_live && (type === "search" || type === "rise" || type === "fall")) {
+      const pm = POP_MEM[type];
+      if (pm && Date.now() - pm.at < POP_MEM_TTL) {
+        return new Response(JSON.stringify({ ok: true, type, src: pm.src, n: pm.items.length, items: pm.items, diag: ["mem:" + pm.items.length] }),
+          { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      }
+      if (type === "rise" || type === "fall") {
+        let jr = null;
+        try { jr = await krRankJson(type); } catch (e) { diag.push("krj:" + String(e).slice(0, 20)); }
+        if (jr && jr.length >= 40) {
+          POP_MEM[type] = { at: Date.now(), src: "json-live", items: jr };
+          return new Response(JSON.stringify({ ok: true, type, src: "json-live", n: jr.length, items: jr, diag: ["json:" + jr.length] }),
+            { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+        }
+        diag.push("json:miss");
+      } else {
+        try {
+          const uni = await jsonUniverse(POP_UNI_PAGES);
+          if (uni.length >= 50) {
+            /* 거래대금 단위는 백만원(삼성전자 378,946 = 3,789억). 원천이 빈 종목은
+               거래량×가격을 같은 단위(÷1e6)로 환산해 비교한다 — 단위가 섞이면
+               0값 종목이 거래대금 1위로 튀어 오른다. */
+            const keyed = uni.map((x) => ({ x, k: x.value > 0 ? x.value : Math.round((x.volume || 0) * (x.price || 0) / 1e6) }))
+              .filter((o) => o.k > 0)
+              .sort((a, b) => b.k - a.k)
+              .slice(0, 200);
+            const list = keyed.map((o) => ({ code: o.x.code, name: o.x.name, price: o.x.price, rate: o.x.rate, vol: o.x.volume, value: o.k }));
+            if (list.length >= 40) {
+              POP_MEM.search = { at: Date.now(), src: "json-live", items: list };
+              return new Response(JSON.stringify({ ok: true, type, src: "json-live", n: list.length, items: list, diag: ["uni:" + uni.length] }),
+                { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+            }
+          }
+          diag.push("uni:miss");
+        } catch (e) { diag.push("uni:err " + String(e).slice(0, 30)); }
+      }
+      /* 실패하면 아래 기존 경로(캐시·스냅샷·HTML)로 계속 내려간다 */
+    }
     /* [v15.1] 상승·하락은 JSON 원천 우선 — 등락률 정렬·시장 혼합이 보장된다 */
     if (type === "rise" || type === "fall") {
       const CK = "rank:" + type + ":v2";
@@ -16237,18 +16303,17 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.62",
-  releasedAt: "2026-12-28 08:05",
+  version: "17.8.63",
+  releasedAt: "2026-12-28 09:40",
   notes: [
-    "🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩",
-    "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리",
-    "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON",
-    "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부",
-    "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)",
-    "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관",
-    "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가",
-    "성향 최소 1개 유지 안내 · 10개 전체 선택 지원",
-    "신규상장 탭 '직전 캔들 상승 필요' 체크가 늘 꺼져 보이고 저장 시 false 로 덮이던 버그 수정"
+    "종목검색 순위 실시간 자동 갱신 — 장중 8초마다 새로 받아 추가·제외·재정렬",
+    "새 종목 NEW·순위 변동 ▲n·▼n 배지와 은은한 하이라이트",
+    "스크롤·클릭 유지 — 행을 통째로 다시 그리지 않고 제자리에서 맞춤",
+    "서버 순위 캐시 장중 5초로 단축 · 거래대금 순위 9초 → 1~2초",
+    "주가 폴링 장중 2초(예산 단계별 2·4·8초) · 실패 시 자동 완화(최대 8초)",
+    "탭 숨김 시 폴링 중지 · 복귀 즉시 갱신",
+    "시세 응답 no-store — 브라우저·CDN 캐시의 30초 묵은 값 재사용 차단",
+    "자동 갱신 시각 표시 · KV 쓰기 0회 추가"
   ]
 };
 
@@ -20117,7 +20182,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.62";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.63";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20476,7 +20541,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 08:05"; BUNDLED_VERSION.notes = ["🤖 AI 자동매매 투자 성향 프리셋 중복 선택 — 여러 성향을 조합해 블렌딩", "프리셋 카드 다중 토글 — 선택 순서 배지(1·2)·체크 표시·강조 테두리", "합성 규칙 — 수치형은 평균, 지표·필터는 합집합, 신규상장 포함 시 IPO 모드 자동 ON", "조합 적용 미리보기 한 줄 요약 — 손절·익절·비중·주기·신규상장 ON 여부", "상단 요약 배지 — 복합 성향 (n개): 초단타 + 신규상장 / 커스텀 (기반: …)", "investmentStyles 배열 저장 · 기존 단일 investmentStyle 계정 자동 이관", "1분 크론이 합성된 손절·익절·비중·주기로 판단 — /api/ai-trade/preview 추가", "성향 최소 1개 유지 안내 · 10개 전체 선택 지원", "신규상장 탭 '직전 캔들 상승 필요' 체크가 늘 꺼져 보이고 저장 시 false 로 덮이던 버그 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 08:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 09:40"; BUNDLED_VERSION.notes = ["종목검색 순위 실시간 자동 갱신 — 장중 8초마다 새로 받아 추가·제외·재정렬", "새 종목 NEW·순위 변동 ▲n·▼n 배지와 은은한 하이라이트", "스크롤·클릭 유지 — 행을 통째로 다시 그리지 않고 제자리에서 맞춤", "서버 순위 캐시 장중 5초로 단축 · 거래대금 순위 9초 → 1~2초", "주가 폴링 장중 2초(예산 단계별 2·4·8초) · 실패 시 자동 완화(최대 8초)", "탭 숨김 시 폴링 중지 · 복귀 즉시 갱신", "시세 응답 no-store — 브라우저·CDN 캐시의 30초 묵은 값 재사용 차단", "자동 갱신 시각 표시 · KV 쓰기 0회 추가"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 09:40"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

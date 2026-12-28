@@ -10736,3 +10736,41 @@ html[data-theme="dark"] #view-aitrade .ai-chk{color:var(--text)}
 html[data-theme="dark"] #view-aitrade .ai-savebar{background:var(--bg)}
 html[data-theme="dark"] #view-aitrade .ai-savebar #aiDirty{color:var(--sub)}
 html[data-theme="dark"] #view-aitrade .ai-savebar #aiDirty.on{color:#ffd98f}
+
+/* ══ [v17.8.63] 종목검색 순위 자동 갱신 — 새 종목·순위 변동 하이라이트 ═══════
+   [왜] 8초마다 순위를 제자리에서 맞추면서, 무엇이 새로 들어왔고 어디로
+   움직였는지가 눈에 보여야 '실시간으로 바뀐다'가 체감된다(사용자 제보).
+   [어떻게] 새 행은 왼쪽 강조 막대 + 은은한 배경이 2.4초에 걸쳐 사라진다.
+   순위 변동은 순위 배지 옆 ▲n·▼n 칩. 모션 줄이기 설정에서는 끈다. */
+#searchResults .sr.sr-new{animation:srNewIn 2.4s ease-out both}
+@keyframes srNewIn{
+  0%{background:color-mix(in srgb,var(--brand-2,#f5a30d) 24%,transparent);
+     box-shadow:inset 3px 0 0 0 var(--brand-2,#f5a30d),0 0 0 1px color-mix(in srgb,var(--brand-2,#f5a30d) 32%,transparent)}
+  60%{background:color-mix(in srgb,var(--brand-2,#f5a30d) 10%,transparent);
+      box-shadow:inset 3px 0 0 0 var(--brand-2,#f5a30d)}
+  100%{background:transparent;box-shadow:inset 3px 0 0 0 transparent}
+}
+#searchResults .sr.sr-mv-up{animation:srMvUp 1.6s ease-out both}
+#searchResults .sr.sr-mv-dn{animation:srMvDn 1.6s ease-out both}
+@keyframes srMvUp{
+  0%{background:color-mix(in srgb,var(--up) 16%,transparent)}
+  100%{background:transparent}
+}
+@keyframes srMvDn{
+  0%{background:color-mix(in srgb,var(--down) 16%,transparent)}
+  100%{background:transparent}
+}
+.rk-d{display:inline-flex;align-items:center;font-style:normal;font-size:9.5px;font-weight:900;
+  line-height:1;letter-spacing:-.2px;margin-left:1px;border-radius:6px;padding:2px 3px;white-space:nowrap}
+.rk-d.up{color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent)}
+.rk-d.dn{color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent)}
+.rank-upd{display:inline-block;font-weight:700;color:var(--sub-2,#6b7280);font-size:10.5px}
+.rank-upd.beat{animation:rankUpdBeat .9s ease-out 1}
+@keyframes rankUpdBeat{0%{color:var(--brand-2,#f5a30d);text-shadow:0 0 8px color-mix(in srgb,var(--brand-2,#f5a30d) 45%,transparent)}100%{color:var(--sub-2,#6b7280);text-shadow:none}}
+html[data-theme="dark"] .rank-upd{color:var(--sub,#9aa4b2)}
+html[data-theme="dark"] .rank-upd.beat{animation:rankUpdBeatDark .9s ease-out 1}
+@keyframes rankUpdBeatDark{0%{color:#ffd98f;text-shadow:0 0 8px rgba(255,217,143,.45)}100%{color:var(--sub,#9aa4b2);text-shadow:none}}
+html.reduce-motion #searchResults .sr.sr-new,
+html.reduce-motion #searchResults .sr.sr-mv-up,
+html.reduce-motion #searchResults .sr.sr-mv-dn,
+html.reduce-motion .rank-upd.beat{animation:none}

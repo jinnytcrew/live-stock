@@ -1904,7 +1904,7 @@ function eaBucket(f){
   return 'error';
 }
 const EA_BUCKET_KO={nodata:'구성 미제공(해외·합성)',partial:'일부 구성종목만 확보',check:'구성종목 확인필요',error:'조회 실패'};
-import { LiveFeed } from '/feed.js?v=95';
+import { LiveFeed } from '/feed.js?v=96';
 import { BUNDLED_VERSION as __BUNDLED_VER } from '/version-info.js?v=365';   // [v2.2] 실행 중 번들의 진짜 버전
 import { stockLogo, logoProbe, logoApply, logoMark, logoMiss, logoProxies, logoProbeRelay, LOGO_SRC_NAMES, logoPlanVer } from '/logo.js?v=430';                                  // [v2.6] 종목 로고
 const $=(id)=>document.getElementById(id);
@@ -2182,7 +2182,8 @@ function applyColor(){document.documentElement.setAttribute('data-color',setting
    갱신되고, 사람이 화면에서 인지하는 변화는 3초든 1.5초든 크게 다르지 않다.
    [무엇을 얻나] 15명 기준 하루 사용률이 67% → 53% 로 내려간다.
    같은 단계에서 버티는 인원도 tier0 3명 → 7명, tier1 7명 → 12명으로 늘어난다. */
-function speedCfg(){ return {capM:2400000,capD:80000,q:[3000,5000,10000,60000],m:[5000,10000,20000,120000]}; }
+/* [v17.8.63] 장중 시세 폴링 기본 간격 3초→2초(예산 단계별 2·4·8초). 지수도 4초부터. 해외는 usQuoteIv 가 Math.max(4000, base) 로 4초 하한을 그대로 지킨다. */
+function speedCfg(){ return {capM:2400000,capD:80000,q:[2000,4000,8000,60000],m:[4000,8000,20000,120000]}; }
 applyTheme();applyColor();
 /* ══ [v9.71] 호가단위가 코스피 기준 하나뿐이었다 ═══════════════════════════
    [무엇이 잘못됐나] 2023년 호가단위 개편 이후 코스피와 코스닥의 단위가 다르다.
@@ -7889,7 +7890,7 @@ function _showView(name){
   /* [v9.81] 호가 탭을 떠나면 갱신을 멈춘다 — 안 보는 화면을 계속 부르지 않는다 */
   if(name!=='trade'){ try{ if(_obTimer){clearInterval(_obTimer);_obTimer=null;} }catch(e){} }
   /* [v9.96] 검색을 떠나면 시세 관찰도 멈춘다 — 안 보는 목록을 계속 지켜보지 않는다 */
-  if(name!=='search'){ try{ if(_usIO){_usIO.disconnect();_usIO=null;} _usIOWait.clear(); }catch(e){} }
+  if(name!=='search'){ try{ if(_usIO){_usIO.disconnect();_usIO=null;} _usIOWait.clear(); }catch(e){} try{searchAutoStop();}catch(e){} }
   if(name!=='ustrade'){ try{usChartMount(false);}catch(e){}        // [v4.57] 차트 카드 제자리로
     try{ document.querySelectorAll('#tfSeg [data-tf]').forEach(b=>{b.style.display='';}); }catch(e){} }
   // [수정] 화면별 렌더러가 예외를 던져도 탭 전환 자체는 성공하도록 격리
@@ -7924,7 +7925,7 @@ function _showView(name){
     safeRun('usAllStat',()=>{ try{renderUsAllStat();}catch(e){} });
     safeRun('searchEtf',()=>{if(!etfList)loadEtfList();});
     safeRun('searchAll',()=>{if(!stockAll&&!stockLoading)loadStockAll(()=>{if(currentView==='search')renderSearch();}).then(()=>{if(currentView==='search')renderSearch();}).catch(()=>{});});
-    safeRun('search',renderSearch);safeRun('hist',renderHist);safeRun('viewHist',renderViewHist);safeRun('short',renderSearchShortcuts);
+    safeRun('search',renderSearch);safeRun('searchAuto',()=>searchAutoKick(true));safeRun('hist',renderHist);safeRun('viewHist',renderViewHist);safeRun('short',renderSearchShortcuts);
   safeRun('histWire',()=>{const inp=$('searchInput');
     if(inp&&!inp._histWired){inp._histWired=true;
       inp.addEventListener('keydown',e=>{if(e.key==='Enter')pushHistQ(inp.value);});   /* [v10.7] addHistQ → pushHistQ */
@@ -8681,7 +8682,7 @@ function scheduleNxtPrices(){
 
 function quoteIv(){ if(!quoteShouldPoll())return 60000;
   const base=speedCfg().q[budgetTier()];
-  return nxtOnlyWindow()?Math.max(base,4000):base; }
+  return nxtOnlyWindow()?Math.max(base,3000):base; }
 function marketIv(){
   if(krxRegularOpen()||usMarketOpen())return speedCfg().m[budgetTier()];   // 주요장 — 가장 빠르게
   if(mktSecondaryOpen())return [15000,30000,60000,120000][budgetTier()];   // 보조장 — 중간 속도
@@ -12679,20 +12680,27 @@ async function rankFetch(tab){
       /* [추가] 폴백 경로(JSON)는 시세·등락률까지 함께 준다. 받은 즉시 반영해
          '순위는 떴는데 값이 비어 보이는' 구간을 없앤다. */
       hydrateRankItems(items);
-      if(items.length){rankCache[tab]=items; rankCacheSave();rankError[tab]=false;
+      if(items.length){rankCache[tab]=items;
+        /* [v17.8.63] 저장은 20초에 한 번만 — 8초마다 200종목 JSON 을 다시 쓰지 않는다 */
+        if(Date.now()-(_rankSaveAt||0)>20e3){_rankSaveAt=Date.now();rankCacheSave();}
+        rankError[tab]=false;
         /* ══ [v17.8.57] 배경에서 받아 둔 새 목록으로 화면을 갈아 끼운다 ═══════
            [증상] 상승률 탭이 기기에 저장된 어제/몇 시간 전 순서를 그대로 보여 주면서
            가격·등락률만 실시간으로 바뀌었다 — 그래서 1위가 -2.52%, 13위가 +29.98%
            처럼 순서와 값이 따로 놀았다(사용자 태블릿 캡처).
            [원인] 캐시가 있으면 즉시 그리고 새 목록은 뒤에서 받아 오는데, 받은 뒤
            다시 그리는 사람이 없었다(rankCache 만 조용히 바뀜).
-           [고침] 지금 보고 있는 탭이면 그 자리에서 다시 그린다. */
+           [고침] 지금 보고 있는 탭이면 그 자리에서 다시 그린다.
+           ══ [v17.8.63] 통째로 다시 그리지 않고, 기존 행을 재사용해 제자리에서
+           맞춘다(새 종목 추가·빠진 종목 제거·순위 재배열) — 스크롤·클릭 유지. */
         try{
           const viewTab=(searchRankTab==='거래대금')?'조회수':searchRankTab;
           if(currentView==='search' && viewTab===tab && !((($('searchInput')||{}).value||'').trim())){
             const box=$('searchResults');
-            if(box){ box.classList.remove('two-col'); box.innerHTML=rankSection();
-              bindStockClicks(box); bindRankRetry(); paintRankBox(box); }
+            if(box && !rankReconcile(box,tab,items)){
+              box.classList.remove('two-col'); box.innerHTML=rankSection();
+              bindStockClicks(box); bindRankRetry(); paintRankBox(box);
+            }
           }
         }catch(e){}
       }
@@ -12702,6 +12710,132 @@ async function rankFetch(tab){
     return rankCache[tab]||[];
   })();
   return _rankP[tab];
+}
+/* ══ [v17.8.63] 종목검색 순위 목록 — 제자리 자동 갱신(추가·제거·재정렬) ═════════
+   [사용자 제보 2026-12-28 09:23] "검색 메뉴에서 리스트가 실시간 자동 업데이트가
+   안 되는 거 같아. 새로 고침해야 바뀌고, 자동으로는 안 바뀌어서 리스트에 새로
+   생기거나 없어지는 종목들이 반영이 전혀 안 되잖아."
+   [원인] ① rankFetch 는 화면에 들어올 때 한 번뿐 — 순위를 다시 받아 오는 주기가
+     없었다 ② 시세가 올 때 paintSearchLive 는 기존 행의 가격·등락률만 갈아끼웠고
+     행의 추가·삭제·순서 변경은 하지 않았다 ③ 서버 /api/popular 캐시가 120초.
+   [고침] 화면이 보이는 동안 장중 8초(장외 90초)마다 현재 탭의 순위를 다시 받아
+     기존 DOM 행을 재사용해 제자리에서 맞춘다. 새로 들어온 종목은 NEW, 순위가
+     오르내린 종목은 ▲n·▼n 배지와 가벼운 반짝임으로 알려 준다. 스크롤 위치와
+     클릭 핸들러(행 요소)는 그대로 유지된다. */
+var _rankSaveAt=0;
+var _srchAutoT=null,_srchAutoBusy=false,_srchAutoGen=0;
+function searchRankAutoIv(){ try{ return (krPriceLive()||krxRegularOpen())?8000:90000; }catch(e){ return 90000; } }
+function searchAutoStop(){ try{ if(_srchAutoT){clearTimeout(_srchAutoT);_srchAutoT=null;} }catch(e){} _srchAutoGen++; }
+function searchRankTabKey(){ return (searchRankTab==='거래대금')?'조회수':searchRankTab; }
+function searchAutoKick(immediate){
+  searchAutoStop();
+  if(currentView!=='search')return;
+  if(searchMkt!=='kr')return;
+  if((($('searchInput')||{}).value||'').trim())return;
+  const gen=_srchAutoGen, tab=searchRankTabKey();
+  const due=Date.now()-(rankAt[tab]||0);
+  const wait=(immediate&&due>searchRankAutoIv())?0:searchRankAutoIv();
+  _srchAutoT=setTimeout(()=>{ if(gen!==_srchAutoGen)return; searchAutoTick(gen); }, wait);
+}
+async function searchAutoTick(gen){
+  _srchAutoT=null;
+  if(gen!==_srchAutoGen||currentView!=='search'||document.hidden)return;
+  if(searchMkt!=='kr')return;
+  /* 검색어를 입력 중이면 순위 갱신을 하지 않는다 — 입력 결과는 시세 폴링이 갱신한다 */
+  if((($('searchInput')||{}).value||'').trim())return;
+  const tab=searchRankTabKey();
+  if(!_srchAutoBusy){
+    _srchAutoBusy=true;
+    try{ await rankFetch(tab); }catch(e){}
+    _srchAutoBusy=false;
+  }
+  if(gen!==_srchAutoGen||currentView!=='search'||document.hidden)return;
+  _srchAutoT=setTimeout(()=>{ if(gen!==_srchAutoGen)return; searchAutoTick(gen); }, searchRankAutoIv());
+}
+try{ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ searchAutoStop(); return; }
+  if(currentView==='search')searchAutoKick(true);
+}); }catch(e){}
+/* 순위 목록의 변경 계획(순수 함수) — 화면에 보이던 코드 순서와 새 목록을 견줘
+   새로 들어온 종목(added)·빠진 종목(removed)·순위 이동(moved: 양수=상승)을 계산한다. */
+function rankDiffPlan(prevCodes,items,shownTab){
+  const sorted=viewSortedRank(items||[],shownTab).map(x=>x&&x.code).filter(Boolean);
+  const prev=new Map(); (prevCodes||[]).forEach((c,i)=>{ if(c&&!prev.has(c))prev.set(c,i); });
+  const next=new Set(sorted);
+  const added=sorted.filter(c=>!prev.has(c));
+  const removed=[...prev.keys()].filter(c=>!next.has(c));
+  const moved={};
+  sorted.forEach((c,i)=>{ if(prev.has(c)&&prev.get(c)!==i)moved[c]=prev.get(c)-i; });
+  return {order:sorted, added, removed, moved, changed: added.length>0||removed.length>0||Object.keys(moved).length>0};
+}
+/* 기존 행을 재사용해 순위 목록을 제자리에서 맞춘다. 반환: 했으면 true */
+function rankReconcile(box,tab,items){
+  try{
+    if(searchMkt!=='kr')return false;
+    if(!box||box.classList.contains('two-col'))return false;
+    const prev=[...box.querySelectorAll('.sr[data-code]')];
+    if(!prev.length)return false;
+    const plan=rankDiffPlan(prev.map(el=>el.dataset.code),items,searchRankTab);
+    if(!plan.order.length)return false;
+    const itemByCode=new Map(); (items||[]).forEach(x=>{ if(x&&x.code)itemByCode.set(x.code,x); });
+    const prevIdx=new Map(); prev.forEach((el,i)=>prevIdx.set(el.dataset.code,i));
+    const rowsByCode=new Map(prev.map(el=>[el.dataset.code,el]));
+    const frag=document.createDocumentFragment();
+    const added=[]; let changed=plan.changed;
+    plan.order.forEach((code,i)=>{
+      const x=itemByCode.get(code)||{code};
+      const st=byCode[code]||ensureStock(code,x.name||'',x.market||'');
+      const mk=(st&&st.market)||x.market||'';
+      let row=rowsByCode.get(code);
+      if(!row){
+        const tmp=document.createElement('div');
+        tmp.innerHTML=stockRow(code,x.name||code,mk,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''),i+1);
+        row=tmp.firstElementChild; if(!row)return;
+        row.classList.add('sr-new');
+        rowsByCode.set(code,row);
+        added.push(code); changed=true;
+      }
+      const rk=i+1, rkEl=row.querySelector('.rk');
+      if(rkEl){
+        if(rkEl.textContent!==String(rk)){rkEl.textContent=rk;changed=true;}
+        rkEl.classList.toggle('top',rk<=3);
+      }
+      /* 순위 변동 배지 — 새 종목은 NEW(행 반짝임), 오르면 ▲·내리면 ▼ */
+      const old=prevIdx.get(code);
+      let dEl=row.querySelector('.rk-d');
+      if(old==null){
+        if(dEl){dEl.remove();changed=true;}
+      }else if(old!==i){
+        const d=old-i;
+        if(!dEl){ dEl=document.createElement('i'); dEl.className='rk-d';
+          if(rkEl&&rkEl.parentNode)rkEl.insertAdjacentElement('afterend',dEl); }
+        dEl.className='rk-d '+(d>0?'up':'dn');
+        dEl.textContent=(d>0?'▲':'▼')+Math.abs(d);
+        row.classList.remove('sr-mv-up','sr-mv-dn');
+        void row.offsetWidth;
+        row.classList.add(d>0?'sr-mv-up':'sr-mv-dn');
+        changed=true;
+      }else if(dEl){dEl.remove();changed=true;}
+      frag.appendChild(row);
+    });
+    if(!frag.childNodes||!frag.childNodes.length)return false;
+    box.appendChild(frag);            /* 행을 순서대로 다시 붙인다 — 빠진 종목은 DOM 에서 사라진다 */
+    /* 안내 줄 — 종목 수·자동 갱신 시각(변동이 없어도 갱신 시각은 찍는다: 살아 있음의 표시) */
+    const note=box.querySelector('.rank-note:not(.nxt)');
+    if(note){
+      const cnt=note.querySelector('b'); if(cnt)cnt.textContent=String(plan.order.length);
+      let at=note.querySelector('#rankUpdAt');
+      if(!at){ at=document.createElement('span'); at.id='rankUpdAt'; at.className='rank-upd'; note.appendChild(at); }
+      const d=new Date();
+      at.textContent=' · 자동 갱신 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+      at.classList.remove('beat'); void at.offsetWidth; at.classList.add('beat');
+    }
+    if(!changed&&prev.length===plan.order.length)return true;
+    if(added.length){ try{ primeQuotes(added); }catch(e){} }
+    added.forEach(code=>{ const row=rowsByCode.get(code); if(row)try{bindStockClicks(row);}catch(e){} });
+    try{ paintRankBox(box); }catch(e){}
+    return true;
+  }catch(e){ return false; }
 }
 /* 명단 하나로 전 종목이 결정되므로, 코드 목록을 받아도 할 일은
    "명단이 아직 없으면 한 번 불러오기" 뿐이다. (기존 배치 API 호출 제거) */
@@ -14082,10 +14216,11 @@ $('searchInput').addEventListener('input',()=>{srchPage=1;if(!etfList)loadEtfLis
 let _srchTimer=null;
 function srchRenderSoon(){ if(_srchTimer)clearTimeout(_srchTimer);
   const v=(($('searchInput')||{}).value||'').trim();
-  if(!v){ _srchTimer=null; renderSearch(); return; }
+  if(!v){ _srchTimer=null; renderSearch(); try{searchAutoKick(false);}catch(e){} return; }
+  try{searchAutoStop();}catch(e){}      /* [v17.8.63] 검색어 입력 중에는 순위 자동 갱신을 멈춘다 */
   _srchTimer=setTimeout(()=>{_srchTimer=null;renderSearch();},90); }
 function syncSearchClear(){const b=$('searchClear'),i=$('searchInput');if(b&&i)b.hidden=!((i.value||'').length);}
-{const b=$('searchClear');if(b)b.onclick=()=>{const i=$('searchInput');i.value='';i.focus();renderSearch();renderHist();syncSearchClear();};}
+{const b=$('searchClear');if(b)b.onclick=()=>{const i=$('searchInput');i.value='';i.focus();renderSearch();renderHist();syncSearchClear();try{searchAutoKick(true);}catch(e){}};}
 document.querySelectorAll('#secTabs button').forEach(b=>b.onclick=()=>setSecTab(b.dataset.st));
 /* ══ [v4.40] 주도 섹터 국내/해외 전환 ══════════════════════════════════════ */
 var sectorMkt='kr';
@@ -14256,12 +14391,13 @@ async function runEtfProbe(){
 bindClick('eaStart',()=>runEtfAudit());
 bindClick('eaStop',()=>{eaRun=false;});
 bindClick('eaProbe',()=>runEtfProbe());
-document.querySelectorAll('#searchTabs button').forEach(b=>b.onclick=()=>{searchRankTab=b.dataset.rt;document.querySelectorAll('#searchTabs button').forEach(x=>x.classList.toggle('on',x===b));renderSearch();});
+document.querySelectorAll('#searchTabs button').forEach(b=>b.onclick=()=>{searchRankTab=b.dataset.rt;document.querySelectorAll('#searchTabs button').forEach(x=>x.classList.toggle('on',x===b));renderSearch();try{searchAutoKick(true);}catch(e){}});
 /* [v4.38] 국내/해외 전환 — 해외를 고르면 시세를 먼저 받아 온 뒤 순위를 그린다 */
 document.querySelectorAll('#searchMktTabs button').forEach(b=>b.onclick=()=>{
   searchMkt=b.dataset.mkt;
   document.querySelectorAll('#searchMktTabs button').forEach(x=>x.classList.toggle('on',x===b));
   renderSearch();
+  try{ if(searchMkt==='kr')searchAutoKick(true); else searchAutoStop(); }catch(e){}
   if(searchMkt==='us')usPollStart(US_UNI.map(u=>u[0]));
   if(searchMkt==='us')usEnsureQuotes(US_UNI.map(u=>u[0]),true).then(()=>{
     if(currentView==='search'&&searchMkt==='us'&&!((($('searchInput')||{}).value||'').trim())){
