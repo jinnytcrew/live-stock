@@ -1935,6 +1935,217 @@ try{ const _sf=document.getElementById('sfVer'); if(_sf)_sf.textContent='v'+APP_
 try{window.__boot&&(__boot.step(2),__boot.ver(APP_VERSION));}catch(e){}   // [v4.9] 입장화면: 버전·환경 확인
 const APP_BUILD=(()=>{try{const m=String(import.meta.url).match(/[?&]v=([\w.]+)/);return m?m[1]:'';}catch(e){return '';}})();
 
+/* ══ [v17.8.64] 서비스 점검 모드 — 클라이언트 ═══════════════════════════════════
+   [서버] 점검 ON 이면 관리자(토큰·세션)를 뺀 모든 /api/* 요청이 503 +
+          { error:'maintenance', maintenance:true, title, message, endAt } 로 막힌다.
+   [여기서 하는 일]
+     ① fetch 를 감싸 ㉠ 관리자 토큰(sessionStorage.admtok)이 있으면 모든 /api 요청에
+        x-adm-token 헤더를 붙이고 ㉡ 503 maintenance 응답을 보면 점검 화면을 띄운다.
+        ㉢ 점검 화면이 떠 있는 동안에는 일반 사용자의 API 요청을 서버에 보내지 않고
+        그 자리에서 503 을 돌려준다(백그라운드 폴링이 서버에 부담을 주지 않게).
+     ② 부팅 때 /api/maintenance 를 먼저 확인해 ON 이면 __bootMain() 을 실행하지 않고
+        전체 화면 점검 안내를 띄운다(로그인 전 게스트·무료 체험권 포함).
+     ③ 30초마다(탭이 보일 때만) 상태를 확인해, 점검 해제 시 걷거나 새로 부팅한다.
+     ④ 점검 화면 하단 [관리자 로그인] → 토큰 확인(POST /api/maintenance) → 저장 후 새로고침. */
+var __maint = { on:false, admin:false, last:null, blockedBoot:false, timer:null, busy:false };
+function __maintApiPath(u){
+  try{
+    const s = String(u || '');
+    if(s.indexOf('/api/') === 0) return s;
+    const o = location.origin;
+    if(s.indexOf(o + '/api/') === 0) return s.slice(o.length);
+  }catch(e){}
+  return '';
+}
+function __maintFake503(st){
+  const b = st || {};
+  return new Response(JSON.stringify({ ok:false, error:'maintenance', maintenance:true,
+    title: b.title || '서비스 점검 중입니다', message: b.message || '', endAt: b.endAt || '', status:503 }),
+    { status:503, headers:{ 'content-type':'application/json; charset=utf-8' } });
+}
+(function __maintFetchInit(){
+  try{
+    if(window.__maintFetchWrapped) return;
+    window.__maintFetchWrapped = true;
+    const orig = window.fetch.bind(window);
+    window.__maintOrigFetch = orig;
+    window.fetch = function(input, init){
+      let apiPath = '';
+      try{
+        if(typeof input === 'string') apiPath = __maintApiPath(input);
+        else if(input && typeof input.url === 'string') apiPath = __maintApiPath(input.url);
+      }catch(e){}
+      if(apiPath){
+        const isMaintApi = /^\/api\/maintenance(\?|$)/.test(apiPath);
+        if(!isMaintApi && __maint.on && !__maint.admin) return Promise.resolve(__maintFake503(__maint.last));
+        try{
+          const tok = (typeof admTokGet === 'function') ? admTokGet() : '';
+          if(tok){
+            if(typeof input === 'string' || (typeof URL !== 'undefined' && input instanceof URL)){
+              const h = new Headers((init && init.headers) || {});
+              if(!h.has('x-adm-token') && !h.has('authorization')) h.set('x-adm-token', tok);
+              init = Object.assign({}, init || {}, { headers: h });
+            } else if(input && input.headers){
+              const h = new Headers(input.headers);
+              if(!h.has('x-adm-token') && !h.has('authorization')) h.set('x-adm-token', tok);
+              input = new Request(input, { headers: h });
+            }
+          }
+        }catch(e){}
+      }
+      return orig(input, init).then(res => {
+        try{
+          if(res && res.status === 503){
+            res.clone().json().then(j => { if(j && j.maintenance) __maintBlocked(j); }).catch(()=>{});
+          }
+        }catch(e){}
+        return res;
+      });
+    };
+  }catch(e){}
+})();
+function __maintApplyText(st){
+  const o = $('maintOverlay'); if(!o) return;
+  const t = (st && st.title) || '서비스 점검 중입니다';
+  const m = (st && st.message) || '더 안정적인 서비스를 위해 서버를 점검하고 있습니다. 잠시 후 다시 이용해 주세요.';
+  const e = (st && st.endAt) || '';
+  try{
+    const te = $('mtOvTitle'); if(te) te.textContent = t;
+    const me = $('mtOvMsg'); if(me){ me.textContent = m; me.hidden = !m; }
+    const ee = $('mtOvEnd'); if(ee) ee.hidden = !e;
+    const et = $('mtOvEndTxt'); if(et) et.textContent = e;
+  }catch(err){}
+}
+function __maintShow(st){
+  const o = $('maintOverlay'); if(!o) return;
+  __maint.on = true; __maint.last = st || __maint.last || {};
+  try{
+    __maintApplyText(__maint.last);
+    const nt = $('mtOvNote'); if(nt) nt.textContent = '';
+    o.hidden = false;
+    document.documentElement.classList.add('maint-on');
+    document.body.classList.add('maint-on');
+    try{ window.__boot && __boot.done && __boot.done(); }catch(e2){}
+    try{ document.dispatchEvent(new CustomEvent('maintenance-mode', { detail: __maint.last })); }catch(e3){}
+  }catch(e){}
+}
+function __maintHide(){
+  const o = $('maintOverlay'); if(!o) return;
+  o.hidden = true; __maint.on = false;
+  try{ document.documentElement.classList.remove('maint-on'); document.body.classList.remove('maint-on'); }catch(e){}
+  try{ const a = $('mtOvAdm'); if(a) a.hidden = true; }catch(e){}
+}
+function __maintBlocked(j){
+  if(__maint.admin) return;
+  __maint.last = j || __maint.last;
+  if(!__maint.on) __maintShow(j || __maint.last);
+  else __maintApplyText(j || __maint.last);
+}
+async function __maintFetchStatus(){
+  const orig = window.__maintOrigFetch || window.fetch.bind(window);
+  const headers = {};
+  try{ const tok = admTokGet(); if(tok) headers['x-adm-token'] = tok; }catch(e){}
+  const r = await orig('/api/maintenance?t=' + Date.now(), { cache:'no-store', headers });
+  let j = null; try{ j = await r.json(); }catch(e){}
+  return (r && r.ok && j && j.ok) ? j : null;
+}
+async function __maintPollOnce(){
+  if(__maint.busy) return;
+  __maint.busy = true;
+  try{
+    const st = await __maintFetchStatus();
+    if(!st) return;
+    __maint.admin = !!st.admin;
+    if(st.enabled && !st.admin){
+      if(!__maint.on) __maintShow(st); else { __maint.last = st; __maintApplyText(st); }
+    }else if(__maint.on){
+      if(__maint.blockedBoot){ try{ location.reload(); }catch(e){} return; }
+      __maintHide();
+    }
+  }catch(e){} finally { __maint.busy = false; }
+}
+function __maintPollStart(){
+  if(__maint.timer) return;
+  __maint.timer = setInterval(()=>{ try{ if(document.hidden && !__maint.on) return; __maintPollOnce(); }catch(e){} }, 30000);
+  try{
+    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ try{ __maintPollOnce(); }catch(e){} } });
+  }catch(e){}
+}
+async function __maintBoot(){
+  try{
+    const st = await __maintFetchStatus();
+    __maint.admin = !!(st && st.admin);
+    if(st && st.enabled && !st.admin){
+      __maint.blockedBoot = true;
+      __maintShow(st);
+      __maintPollStart();
+      return true;
+    }
+    __maintHide();
+    __maintPollStart();
+    return false;
+  }catch(e){
+    __maintPollStart();
+    return false;
+  }
+}
+(function __maintWire(){
+  try{
+    const wire = ()=>{
+      const retry = $('mtOvRetry');
+      if(retry) retry.onclick = async () => {
+        retry.disabled = true; retry.textContent = '확인 중…';
+        const note = $('mtOvNote'); if(note) note.textContent = '';
+        try{
+          const st = await __maintFetchStatus();
+          if(st && st.enabled && !st.admin){
+            __maint.last = st; __maintApplyText(st);
+            if(note) note.textContent = '아직 점검 중입니다 · 잠시 후 다시 확인해 주세요';
+          }else if(st && !st.enabled){
+            if(__maint.blockedBoot){ try{ location.reload(); }catch(e){} return; }
+            __maintHide();
+          }else if(st && st.admin){
+            if(note) note.textContent = '관리자 권한이 확인되었습니다 — 잠시 후 새로고침됩니다';
+            setTimeout(()=>{ try{ location.reload(); }catch(e){} }, 400);
+          }else if(note) note.textContent = '상태를 확인하지 못했습니다 · 잠시 후 다시 시도해 주세요';
+        }catch(e){ if(note) note.textContent = '상태를 확인하지 못했습니다 · 네트워크를 확인해 주세요'; }
+        retry.disabled = false; retry.textContent = '다시 확인';
+      };
+      const adminBtn = $('mtOvAdmin');
+      if(adminBtn) adminBtn.onclick = () => {
+        const box = $('mtOvAdm'); if(!box) return;
+        box.hidden = !box.hidden;
+        const msg = $('mtOvAdmMsg'); if(msg) msg.textContent = '';
+        if(!box.hidden){ const ip = $('mtOvTok'); if(ip){ ip.value=''; ip.focus(); } }
+      };
+      const goAdm = async () => {
+        const ip = $('mtOvTok'); const msg = $('mtOvAdmMsg'); const b = $('mtOvAdmGo');
+        const tok = (ip && ip.value || '').trim();
+        if(!tok){ if(msg) msg.textContent = '관리자 토큰을 입력해 주세요'; return; }
+        if(b){ b.disabled = true; b.textContent = '확인 중…'; }
+        try{
+          const orig = window.__maintOrigFetch || window.fetch.bind(window);
+          const r = await orig('/api/maintenance', { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ token: tok }) });
+          let j = null; try{ j = await r.json(); }catch(e){}
+          if(r.ok && j && j.ok && j.admin){
+            admTokSet(tok);
+            if(msg) msg.textContent = '확인되었습니다 — 관리자로 접속합니다';
+            try{ location.reload(); }catch(e){}
+            return;
+          }
+          if(msg) msg.textContent = (r.status === 403) ? '관리자 토큰이 맞지 않습니다' : '확인하지 못했습니다 · 잠시 후 다시 시도해 주세요';
+        }catch(e){ if(msg) msg.textContent = '서버에 연결하지 못했습니다'; }
+        if(b){ b.disabled = false; b.textContent = '확인'; }
+      };
+      const go = $('mtOvAdmGo'); if(go) go.onclick = goAdm;
+      const ip = $('mtOvTok'); if(ip) ip.onkeydown = (e)=>{ if(e.key === 'Enter') goAdm(); };
+    };
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire, { once:true });
+    else wire();
+  }catch(e){}
+})();
+try{ window.__maint = { state: __maint, show: __maintShow, hide: __maintHide, poll: __maintPollOnce, fetchStatus: __maintFetchStatus, blocked: __maintBlocked }; }catch(e){}
+
 /* ===== [주요#2] 계정별 저장키 =====
    검색기록·최근본·정렬 같은 개인 기록이 예전엔 기기 공용 키라 계정을 바꿔도 남았다.
    이제 '키:계정ID'(게스트는 :guest)로 분리하고, 예전 공용 값은 처음 한 번 옮겨 온다. */
@@ -26716,7 +26927,7 @@ function renderAdmWork(){
     <button data-ag="user">👤 회원·데이터<i>2</i></button>
     <button data-ag="event">🎁 이벤트<i>1</i></button>
     <button data-ag="ops">📢 운영·공지<i>2</i></button>
-    <button data-ag="sys">🛠 시스템<i>3</i></button>
+    <button data-ag="sys">🛠 시스템<i>4</i></button>
   </div>
   <div class="panel adm-sec" data-ag="tier">
     <div class="as-h">이용권 코드 발급</div>
@@ -26838,6 +27049,25 @@ function renderAdmWork(){
       <button type="button" class="mc-btn" id="mtOff">점검 안내 끄기</button>
     </div>
     <div class="as-out" id="bnOut"></div>
+  </div>
+
+  <div class="panel adm-sec" data-ag="sys" id="mtmSec">
+    <div class="as-h mtm-headline">서비스 점검 모드 <span class="mtm-badge off" id="mtmBadge">확인 중…</span></div>
+    <div class="as-d">점검 모드를 켜면 <b>관리자를 뺀 모든 사용자</b>(게스트·무료 체험권 포함)의 API 요청이 서버에서 503으로 차단되고 전체 화면 점검 안내가 뜹니다. 점검 화면 하단 <b>관리자 로그인</b>으로 토큰을 넣으면 관리자는 점검 중에도 정상 사용·해제할 수 있습니다. 설정은 KV 한 키(<code>sys:maintenance</code>)에 저장됩니다.</div>
+    <div class="mtm-row">
+      <button type="button" class="mtm-switch" id="mtmSwitch" role="switch" aria-checked="false" aria-label="점검 모드 켜기/끄기"><span class="mtm-knob"></span><span class="mtm-txt">OFF</span></button>
+      <span class="mtm-state" id="mtmState">점검 모드 OFF — 정상 운영</span>
+    </div>
+    <div class="as-grid2">
+      <label>점검 제목<input id="mtmTitle" maxlength="80" placeholder="서비스 점검 중입니다" autocomplete="off"></label>
+      <label>예상 종료 시각 (선택)<input id="mtmEndAt" maxlength="60" placeholder="예: 오늘 18:00 예정" autocomplete="off"></label>
+    </div>
+    <label>안내 문구<textarea id="mtmMsg" class="as-in as-area" rows="3" maxlength="300" placeholder="예: 더 안정적인 서비스를 위해 서버를 점검하고 있습니다. 잠시 후 다시 이용해 주세요."></textarea></label>
+    <div class="as-btns">
+      <button type="button" class="mc-btn primary" id="mtmApply" style="--nc:var(--brand)">저장 · 적용</button>
+      <button type="button" class="mc-btn" id="mtmReload">현재 설정 불러오기</button>
+    </div>
+    <div class="as-out" id="mtmOut"></div>
   </div>
 
   <div class="panel adm-sec" data-ag="sys">
@@ -26984,7 +27214,11 @@ function renderAdmWork(){
   const sv=$('admSave'); if(sv)sv.onclick=saveAdminNotice;
   const ld=$('admLoad'); if(ld)ld.onclick=loadAdminCurrent;
   const lo=$('admLogout');
-  if(lo)lo.onclick=()=>{ admTokSet(''); toast('ok','관리자에서 나왔습니다',''); renderAdminView(); };
+  if(lo)lo.onclick=()=>{
+    /* [v17.8.64] 관리자 세션 쿠키도 함께 지운다(HttpOnly 라 서버에 요청해야 함) */
+    try{ fetch('/api/maintenance',{method:'POST',headers:{'content-type':'application/json','x-adm-token':admTokGet()},body:JSON.stringify({action:'logout',token:admTokGet()})}).catch(()=>{}); }catch(e){}
+    admTokSet(''); toast('ok','관리자에서 나왔습니다',''); renderAdminView();
+  };
 }
 /* ── [v15.1] 관리자 확장 도구 배선 ───────────────────────────────────────── */
 function wireAdmTools(){
@@ -27116,9 +27350,11 @@ function wireAdmTools(){
   ];
   const mdLabel=(k)=>{ const x=MD_SCOPES.find(s=>s[0]===k); return x?x[1]:k; };
   const mdActName=(a)=>({mreset:'계좌 초기화',mholding:'보유 수정',morder:'미체결 취소',macct:'보안·상태',
-    mnick:'닉네임 변경',mexport:'데이터 내보내기',mimport:'데이터 가져오기',mbulk:'일괄 초기화'})[a]||a||'작업';
+    mnick:'닉네임 변경',mexport:'데이터 내보내기',mimport:'데이터 가져오기',mbulk:'일괄 초기화',
+    maint:'점검 모드'})[a]||a||'작업';
   const mdOpName=(op)=>({unlock:'로그인 잠금 해제',suspend:'계정 정지',unsuspend:'정지 해제',resetpin:'PIN 초기화',
-    cancel:'주문 취소',cancelall:'주문 일괄 취소',set:'보유 수정',del:'보유 삭제'})[op]||op||'';
+    cancel:'주문 취소',cancelall:'주문 일괄 취소',set:'보유 수정',del:'보유 삭제',
+    on:'ON · 일반 접속 차단',off:'OFF · 정상 운영'})[op]||op||'';
   const mdScopesHtml=(pfx)=>MD_SCOPES.map(([k,l])=>{
     const ic=String(l).split(' ')[0];
     return `<label class="md-ck"><input type="checkbox" data-scope="${k}"><span>${esc(String(l).replace(/^\S+\s/,''))}</span></label>`;
@@ -27505,7 +27741,7 @@ function wireAdmTools(){
   const mdAuditDraw=(j)=>{
     const items=(j&&j.items)||[];
     out('mdAuditOut', items.length? items.slice(0,30).map(x=>`<div class="ud-log"><span class="num">${mdTime(x.at)}</span>
-        <b>${esc(mdActName(x.act))}</b><span class="md-au-id">${esc(x.id==='*'?'여러 회원':'@'+x.id)}</span>
+        <b>${esc(mdActName(x.act))}</b><span class="md-au-id">${esc(x.id==='*'?'여러 회원':x.id==='sys'?'시스템':'@'+x.id)}</span>
         ${x.name?'<i>'+esc(x.name)+'</i>':''}${x.scopes&&x.scopes.length?`<i>${esc(x.scopes.map(mdLabel).join(' · '))}</i>`:''}
         ${x.op?`<i>${esc(mdOpName(x.op))}</i>`:''}${x.n!=null&&x.act==='mbulk'?`<i>${x.n}/${x.total}명</i>`:''}${x.memo?`<span class="ud-memo-t">${esc(x.memo)}</span>`:''}</div>`).join('')
       : '<span>기록이 없습니다</span>');
@@ -27516,6 +27752,72 @@ function wireAdmTools(){
     catch(e){ out('mdAuditOut','<b class="bad">서버 연결 실패</b>'); }
     finally{ busy(mdAudit,false,'감사 로그 새로고침'); }
   };
+
+  /* ══ [v17.8.64] 서비스 점검 모드 배선 (관리자 → 시스템 탭) ══════════════════
+     서버: GET /api/maintenance(공개 상태) · POST /api/maintenance {token, action:'set', enabled,
+     title, message, endAt}. 토큰은 admCall 과 같이 본문 + fetch 래퍼가 붙이는 x-adm-token 헤더로
+     보낸다. 스위치는 초안 상태만 바꾸고 [저장 · 적용]을 눌 때 서버에 반영한다(켜기 전 확인 모달). */
+  let mtmOn = false;
+  const mtmBadgePaint = (enabled)=>{
+    const b = $('mtmBadge'); if(!b) return;
+    b.textContent = enabled ? '점검 중 · 일반 접속 차단' : '정상 운영';
+    b.classList.toggle('on', !!enabled);
+    b.classList.toggle('off', !enabled);
+  };
+  const mtmSync = ()=>{
+    const sw = $('mtmSwitch'); if(!sw) return;
+    sw.classList.toggle('on', !!mtmOn);
+    sw.setAttribute('aria-checked', mtmOn ? 'true' : 'false');
+    const tx = sw.querySelector('.mtm-txt'); if(tx) tx.textContent = mtmOn ? 'ON' : 'OFF';
+    const stEl = $('mtmState');
+    if(stEl) stEl.textContent = mtmOn ? '점검 모드 ON — 저장 · 적용을 누르면 차단됩니다' : '점검 모드 OFF — 정상 운영';
+  };
+  const mtmFill = (j)=>{
+    if(!j) return;
+    const on = !!j.enabled;
+    mtmOn = on; mtmBadgePaint(on); mtmSync();
+    const cf = j.config || {};
+    const t = $('mtmTitle'); if(t) t.value = cf.title || j.title || '서비스 점검 중입니다';
+    const m = $('mtmMsg'); if(m) m.value = cf.message || j.message || '';
+    const e = $('mtmEndAt'); if(e) e.value = cf.endAt || j.endAt || '';
+  };
+  const mtmLoad = async (say)=>{
+    try{
+      const r = await fetch('/api/maintenance?t=' + Date.now(), { cache:'no-store' });
+      const j = await r.json();
+      if(j && j.ok){ mtmFill(j); if(say) out('mtmOut','현재 점검 설정을 불러왔습니다'); }
+      else if(say) out('mtmOut','<b class="bad">상태를 불러오지 못했습니다</b>');
+    }catch(e){ if(say) out('mtmOut','<b class="bad">서버 연결 실패</b>'); }
+  };
+  const mtmSw = $('mtmSwitch'); if(mtmSw) mtmSw.onclick = ()=>{ mtmOn = !mtmOn; mtmSync(); };
+  const mtmGo = $('mtmApply'); if(mtmGo) mtmGo.onclick = async ()=>{
+    const title = ($('mtmTitle').value || '').trim() || '서비스 점검 중입니다';
+    const message = ($('mtmMsg').value || '').trim();
+    const endAt = ($('mtmEndAt').value || '').trim();
+    if(mtmOn){
+      const okGo = await askConfirm('점검 모드 켜기', '관리자를 제외한 모든 사용자(게스트·무료 체험권 포함)의 접속이 차단됩니다. 계속할까요?', { okLabel:'점검 모드 켜기', danger:true });
+      if(!okGo) return;
+    }
+    busy(mtmGo, true, '저장 · 적용');
+    try{
+      const r = await fetch('/api/maintenance', { method:'POST', headers:{ 'content-type':'application/json' },
+        body: JSON.stringify({ token: admTokGet(), action:'set', enabled: mtmOn, title, message, endAt }) });
+      const j = await r.json();
+      if(j && j.ok){
+        mtmOn = !!j.enabled; mtmBadgePaint(mtmOn); mtmSync();
+        if(j.config){ const t=$('mtmTitle'); if(t && !t.value.trim()) t.value = j.config.title || title; }
+        out('mtmOut', j.enabled
+          ? '<b class="bad">점검 모드가 켜졌습니다</b> — 관리자 외 접속이 차단됩니다 · 감사 로그에 기록되었습니다'
+          : '<b>정상 운영으로 돌아왔습니다</b> — 점검 모드가 꺼졌습니다 · 감사 로그에 기록되었습니다');
+        toast(j.enabled ? 'warn' : 'ok', j.enabled ? '점검 모드 ON' : '점검 모드 OFF', j.enabled ? '관리자 외 접속이 차단됩니다' : '정상 운영 중입니다');
+      }else{
+        out('mtmOut','<b class="bad">'+esc((j && (j.msg || j.err)) || ('적용하지 못했습니다 (' + r.status + ')'))+'</b>');
+      }
+    }catch(e){ out('mtmOut','<b class="bad">서버 연결 실패</b>'); }
+    finally{ busy(mtmGo, false, '저장 · 적용'); }
+  };
+  const mtmRe = $('mtmReload'); if(mtmRe) mtmRe.onclick = ()=>mtmLoad(true);
+  try{ mtmSync(); mtmLoad(false); }catch(e){}
 
   /* ── [v17.8.48] 무료 체험권 코드 관리 배선 ─────────────────────────────────── */
   const trialAdm=async(o)=>{ const r=await fetch('/api/trial/admin',{method:'POST',
@@ -30203,8 +30505,14 @@ try{
     clearErrs:()=>{ try{ _errLog.length=0; }catch(e){} }
   };
 }catch(e){}
-try{ __bootMain(); }
-catch(e){ try{ reportErr('boot',e); }catch(_){ }
+/* [v17.8.64] 점검 모드면 __bootMain() 을 실행하지 않고 전체 화면 점검 안내를 띄운다.
+   (점검 OFF 이거나 관리자로 확인되면 그대로 정상 부팅한다) */
+try{
+  const __runBootMain = () => { try{ __bootMain(); }catch(e){ try{ reportErr('boot',e); }catch(_){ } try{ window.__boot&&__boot.done(); }catch(_){ } } };
+  if(typeof __maintBoot === 'function'){
+    __maintBoot().then((blocked)=>{ if(!blocked) __runBootMain(); }).catch(()=>{ __runBootMain(); });
+  }else{ __runBootMain(); }
+}catch(e){ try{ reportErr('boot',e); }catch(_){ }
   try{ window.__boot&&__boot.done(); }catch(_){ }   // 오류가 나도 입장화면은 반드시 걷는다
 }
 

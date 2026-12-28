@@ -124,6 +124,9 @@ function kvEssential(key) {
   if (/^live-accounts:|^live-social:|^live-clans?:/.test(k)) return true;
   /* 이벤트 참여 기록·제출물·첨부는 사용자가 만든 것이다(evt:list 는 관리자가 만든 목록) */
   if (/^evt:(list|join|subs|file):?/.test(k)) return true;
+  /* [v17.8.64] 서비스 점검 모드(sys:maintenance)는 관리자가 켜고 끄는 운영 상태다 —
+     캐시로 취급되면 30분 간격·예산에 걸려 점검 ON/OFF 가 조용히 누락된다. */
+  if (k === "sys:maintenance") return true;
   /* [주의] 'code' 를 통째로 넣으면 k200nf:code 같은 캐시까지 필수로 잡힌다.
      클랜 초대코드(code:XXXX)는 위의 live-clans 접두사에서 이미 걸린다. */
   return /(^|:)(acc|usr|usrlog|fr|clan|cpn|msg|sub|subs|push|pushst|gsub|mail|adm|version|job|signal)(:|$)/.test(k);
@@ -16306,17 +16309,17 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.63",
-  releasedAt: "2026-12-28 09:40",
+  version: "17.8.64",
+  releasedAt: "2026-12-28 16:50",
   notes: [
-    "종목검색 순위 실시간 자동 갱신 — 장중 8초마다 새로 받아 추가·제외·재정렬",
-    "새 종목 NEW·순위 변동 ▲n·▼n 배지와 은은한 하이라이트",
-    "스크롤·클릭 유지 — 행을 통째로 다시 그리지 않고 제자리에서 맞춤",
-    "서버 순위 캐시 장중 5초로 단축 · 거래대금 순위 9초 → 1~2초",
-    "주가 폴링 장중 2초(예산 단계별 2·4·8초) · 실패 시 자동 완화(최대 8초)",
-    "탭 숨김 시 폴링 중지 · 복귀 즉시 갱신",
-    "시세 응답 no-store — 브라우저·CDN 캐시의 30초 묵은 값 재사용 차단",
-    "자동 갱신 시각 표시 · KV 쓰기 0회 추가"
+    "🛠 관리자 점검 모드 — 관리자 메뉴에서 ON/OFF·제목·안내 문구·예상 종료 시각 설정",
+    "점검 ON 시 관리자(토큰·세션)를 뺀 모든 사용자·체험권 API 요청을 서버에서 503 차단",
+    "전체 화면 점검 안내 오버레이 — 제목·안내 문구·예상 종료 시각·다시 확인",
+    "점검 화면 하단 관리자 로그인 — 점검 중에도 토큰으로 접속해 해제 가능",
+    "관리자 세션 쿠키(HMAC 서명 12시간) · x-adm-token 헤더 자동 첨부",
+    "KV 단일 키 sys:maintenance + 인스턴스 메모리 12초 캐시 · 일반 요청 KV 쓰기 0회",
+    "점검 중 1분 크론(자동체결·AI 자동매매) 건너뛰기 — 오체결 방지",
+    "점검 ON/OFF 변경은 관리자 감사 로그(adm:audit)에 기록",
   ]
 };
 
@@ -20147,12 +20150,207 @@ async function usrankdiag_default(req2,ctx2){
 ROUTES["usrankdiag"]=usrankdiag_default;
 ROUTES["usdiag"]=usdiag_default;
 
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v17.8.64] 서비스 점검 모드 — 관리자 외 접속 차단
+   ─────────────────────────────────────────────────────────────────────────────
+   · 저장: KV 단일 키 sys:maintenance 하나뿐이다(필수 데이터 — 캐시 예산·간격 무관).
+   · 일반 요청은 읽기만 한다. 인스턴스 메모리 캐시(12초)로 KV 읽기를 줄이고,
+     관리자가 바꾸면 그 인스턴스는 즉시 새 값을 쓴다(다른 인스턴스는 최대 12초 지연).
+   · 점검 ON 이면 /api/* 요청 중 /api/maintenance 를 뺀 전부를 503 으로 막는다.
+     예외: 관리자 토큰 헤더(x-adm-token · Authorization: Bearer) 또는 관리자 세션 쿠키.
+   · 관리자 세션 쿠키는 NXT_ADMIN_TOKEN 으로 서명한 HMAC(12시간)이라 값을 위조할 수 없다.
+   · 정적 자산(index.html·app.js·app.css·sw.js·manifest)은 /api/* 가 아니라 그대로 내려간다 —
+     점검 안내 화면 표시와 관리자 로그인 복귀가 항상 가능해야 하기 때문이다. */
+var MAINT_KEY = "sys:maintenance";
+var MAINT_TTL = 12000;
+var MAINT_DEFAULT_TITLE = "서비스 점검 중입니다";
+var MAINT_DEFAULT_MSG = "더 안정적인 서비스를 위해 서버를 점검하고 있습니다. 잠시 후 다시 이용해 주세요.";
+var MAINT_ADM_COOKIE = "lva_adm";
+var MAINT_CACHE = { v: null, at: 0, busy: null };
+function maintDefault() { return { on: false, title: MAINT_DEFAULT_TITLE, message: MAINT_DEFAULT_MSG, endAt: "", at: 0 }; }
+function maintNorm(raw) {
+  if (!raw || typeof raw !== "object") return maintDefault();
+  const title = String(raw.title == null ? "" : raw.title).trim().slice(0, 80) || MAINT_DEFAULT_TITLE;
+  const message = String(raw.message == null ? "" : raw.message).trim().slice(0, 300);
+  const endAt = String(raw.endAt == null ? "" : raw.endAt).trim().slice(0, 60);
+  return { on: !!raw.on, title: title, message: message, endAt: endAt, at: +raw.at || 0 };
+}
+function maintInvalidate() { MAINT_CACHE.v = null; MAINT_CACHE.at = 0; MAINT_CACHE.busy = null; }
+async function maintLoad(force) {
+  const now = Date.now();
+  if (!force && MAINT_CACHE.v && now - MAINT_CACHE.at < MAINT_TTL) return MAINT_CACHE.v;
+  if (MAINT_CACHE.busy) return MAINT_CACHE.busy;
+  MAINT_CACHE.busy = (async () => {
+    try {
+      let raw = null;
+      if (KV) raw = await KV.get(MAINT_KEY, "json");
+      const st = maintNorm(raw);
+      MAINT_CACHE.v = st; MAINT_CACHE.at = Date.now();
+      return st;
+    } catch (e) {
+      /* KV 를 못 읽으면 마지막으로 알던 상태를 유지한다(점검 중이었다면 계속 차단) */
+      if (MAINT_CACHE.v) return MAINT_CACHE.v;
+      return maintDefault();
+    } finally { MAINT_CACHE.busy = null; }
+  })();
+  return MAINT_CACHE.busy;
+}
+function maintPublic(st, admin) {
+  const out = { ok: true, enabled: !!st.on, updatedAt: st.at || 0, ver: typeof APP_VER !== "undefined" ? APP_VER : "?" };
+  if (st.on || admin) { out.title = st.title; out.message = st.message; out.endAt = st.endAt; }
+  if (admin) {
+    out.admin = true;
+    out.config = { title: st.title, message: st.message, endAt: st.endAt };
+  }
+  return out;
+}
+function maintB64Url(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function maintSessSign(exp) {
+  const tok = envGet("NXT_ADMIN_TOKEN");
+  if (!tok) return "";
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", enc.encode(String(tok)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const sig = await crypto.subtle.sign("HMAC", key, enc.encode("lva-adm-sess:" + exp));
+    return exp + "." + maintB64Url(new Uint8Array(sig));
+  } catch (e) { return ""; }
+}
+function maintEq(a, b) {
+  a = String(a || ""); b = String(b || "");
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function maintCookieGet(req2) {
+  try {
+    const raw = req2.headers.get("cookie") || "";
+    for (const part of raw.split(";")) {
+      const i = part.indexOf("=");
+      if (i < 0) continue;
+      if (part.slice(0, i).trim() === MAINT_ADM_COOKIE) return part.slice(i + 1).trim();
+    }
+  } catch (e) {}
+  return "";
+}
+async function maintSessMake() {
+  const exp = Date.now() + 12 * 3600e3;
+  const v = await maintSessSign(exp);
+  return v ? (MAINT_ADM_COOKIE + "=" + v + "; Path=/; Max-Age=43200; HttpOnly; Secure; SameSite=Lax") : "";
+}
+async function maintSessOk(req2) {
+  const v = maintCookieGet(req2);
+  if (!v) return false;
+  const m = /^(\d{10,16})\.([A-Za-z0-9_-]{20,})$/.exec(v);
+  if (!m) return false;
+  if (+m[1] <= Date.now()) return false;
+  const want = await maintSessSign(m[1]);
+  return !!want && maintEq(want, v);
+}
+function maintTokenOf(req2, body) {
+  try {
+    const h = req2.headers.get("x-adm-token") || "";
+    if (h) return h.trim();
+    const a = req2.headers.get("authorization") || "";
+    const mm = /^Bearer\s+(.+)$/i.exec(a);
+    if (mm) return mm[1].trim();
+  } catch (e) {}
+  if (body && body.token != null) return String(body.token).trim();
+  return "";
+}
+async function maintRequestAdmin(req2) {
+  const tok = maintTokenOf(req2, null);
+  if (tok && admOk(tok)) return true;
+  try { if (await maintSessOk(req2)) return true; } catch (e) {}
+  return false;
+}
+async function maintGate(request) {
+  const st = await maintLoad(false);
+  if (!st.on) return null;
+  if (await maintRequestAdmin(request)) return null;
+  return new Response(JSON.stringify({
+    ok: false, error: "maintenance", maintenance: true,
+    title: st.title, message: st.message, endAt: st.endAt, status: 503
+  }), { status: 503, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "retry-after": "60",
+    "access-control-allow-origin": "*"
+  } });
+}
+async function maintAuditPush(entry) {
+  try {
+    if (!KV) return;
+    let list = [];
+    try { list = (await KV.get("adm:audit", "json")) || []; } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    list.unshift(Object.assign({ at: Date.now() }, entry));
+    await KV.put("adm:audit", JSON.stringify(list.slice(0, 60)));
+  } catch (e) {}
+}
+var maintenance_default = async (req2) => {
+  const J = (o, st, extra) => {
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" };
+    if (extra && extra.cookie) headers["set-cookie"] = extra.cookie;
+    return new Response(JSON.stringify(o), { status: st || 200, headers: headers });
+  };
+  const method = String(req2.method || "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD") {
+    const st = await maintLoad(false);
+    const adm = await maintRequestAdmin(req2);
+    return J(maintPublic(st, adm));
+  }
+  if (method !== "POST") return J({ ok: false, error: "method" }, 405);
+  let body = {}; try { body = await req2.json(); } catch (e) { body = {}; }
+  if (!body || typeof body !== "object") body = {};
+  const tok = maintTokenOf(req2, body);
+  const tokOk = !!tok && admOk(tok);
+  const ok = tokOk || await maintSessOk(req2);
+  if (!ok) return J({ ok: false, err: "forbidden", error: "forbidden" }, 403);
+  const action = String(body.action || body.act || "").toLowerCase();
+  if (action === "logout") {
+    return J({ ok: true, loggedOut: 1 }, 200, { cookie: MAINT_ADM_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" });
+  }
+  const cookie = tokOk ? await maintSessMake() : "";
+  const extra = cookie ? { cookie: cookie } : null;
+  if (action === "set" || action === "save" || action === "toggle" || typeof body.enabled !== "undefined" || typeof body.on !== "undefined") {
+    const cur = await maintLoad(true);
+    const wantOn = typeof body.enabled !== "undefined" ? !!body.enabled : (typeof body.on !== "undefined" ? !!body.on : !cur.on);
+    const title = (body.title != null ? String(body.title) : cur.title).trim().slice(0, 80) || MAINT_DEFAULT_TITLE;
+    const message = (body.message != null ? String(body.message) : cur.message).trim().slice(0, 300);
+    const endAt = (body.endAt != null ? String(body.endAt) : cur.endAt).trim().slice(0, 60);
+    const next = { on: wantOn, title: title, message: message, endAt: endAt, at: Date.now() };
+    if (KV) {
+      try { await KV.put(MAINT_KEY, JSON.stringify(next)); }
+      catch (e) { return J({ ok: false, err: "store", error: "store" }, 500); }
+    }
+    MAINT_CACHE.v = next; MAINT_CACHE.at = Date.now();
+    await maintAuditPush({ act: "maint", id: "sys", op: wantOn ? "on" : "off", on: wantOn, memo: title + (endAt ? " · " + endAt : "") });
+    const pub = maintPublic(next, true);
+    return J(Object.assign({ ok: true, saved: true }, pub), 200, extra);
+  }
+  /* 기본 POST — 관리자 토큰 확인(점검 화면의 관리자 로그인) + 현재 설정 반환 */
+  const st = await maintLoad(true);
+  return J(Object.assign({ ok: true, verified: true }, maintPublic(st, true)), 200, extra);
+};
+ROUTES["maintenance"] = maintenance_default;
 
 async function onRequest(ctx) {
   const { request, env, waitUntil } = ctx;
   setEnv(env);
   const url = new URL(request.url);
   const name = url.pathname.replace(/^\/api\//, "").replace(/\/+$/, "");
+  /* [v17.8.64] 점검 모드 — 관리자 외 모든 API 요청을 서버에서 503 으로 막는다.
+     /api/maintenance 는 점검 상태 조회·관리자 로그인·해제를 위해 예외다. */
+  if (name !== "maintenance") {
+    let blocked = null;
+    try { blocked = await maintGate(request); } catch (e) { blocked = null; }
+    if (blocked) return blocked;
+  }
   const h = ROUTES[name];
   if (!h) {
     return new Response(JSON.stringify({ ok: false, error: "unknown endpoint", name }), {
@@ -20185,12 +20383,19 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.63";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "17.8.64";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
     const job = (async () => {
       const _t = event && event.scheduledTime ? +event.scheduledTime : Date.now();
+      /* [v17.8.64] 점검 모드 ON 이면 1분 크론(자동체결·AI 자동매매·프리마켓 수집)을 건너뛴다 —
+         점검 중 오체결을 막기 위해 일반 사용자 거래도 멈춘 상태를 유지한다. */
+      try {
+        setEnv(env);
+        const _mt = await maintLoad(false);
+        if (_mt && _mt.on) { console.log("[maint] cron skip — maintenance ON"); return null; }
+      } catch (e) {}
       /* [v17.8.41] 같은 크론에서 NXT 프리마켓 1분봉도 함께 모은다(08:00~08:50 에만 동작) */
       try { setEnv(env); await nxtPremarketTick(_t); } catch (e) { }
       /* 기존 미체결 주문 체결 크론 — AI 자동매매보다 먼저 끝내 같은 유저 원장을 동시에 덮지 않는다 */
@@ -20544,7 +20749,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 09:40"; BUNDLED_VERSION.notes = ["종목검색 순위 실시간 자동 갱신 — 장중 8초마다 새로 받아 추가·제외·재정렬", "새 종목 NEW·순위 변동 ▲n·▼n 배지와 은은한 하이라이트", "스크롤·클릭 유지 — 행을 통째로 다시 그리지 않고 제자리에서 맞춤", "서버 순위 캐시 장중 5초로 단축 · 거래대금 순위 9초 → 1~2초", "주가 폴링 장중 2초(예산 단계별 2·4·8초) · 실패 시 자동 완화(최대 8초)", "탭 숨김 시 폴링 중지 · 복귀 즉시 갱신", "시세 응답 no-store — 브라우저·CDN 캐시의 30초 묵은 값 재사용 차단", "자동 갱신 시각 표시 · KV 쓰기 0회 추가"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 09:40"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 16:50"; BUNDLED_VERSION.notes = ["🛠 관리자 점검 모드 — 관리자 메뉴에서 ON/OFF·제목·안내 문구·예상 종료 시각 설정", "점검 ON 시 관리자(토큰·세션)를 뺀 모든 사용자·체험권 API 요청을 서버에서 503 차단", "전체 화면 점검 안내 오버레이 — 제목·안내 문구·예상 종료 시각·다시 확인", "점검 화면 하단 관리자 로그인 — 점검 중에도 토큰으로 접속해 해제 가능", "관리자 세션 쿠키(HMAC 서명 12시간) · x-adm-token 헤더 자동 첨부", "KV 단일 키 sys:maintenance + 인스턴스 메모리 12초 캐시 · 일반 요청 KV 쓰기 0회", "점검 중 1분 크론(자동체결·AI 자동매매) 건너뛰기 — 오체결 방지", "점검 ON/OFF 변경은 관리자 감사 로그(adm:audit)에 기록"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 16:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
@@ -23609,4 +23814,5 @@ export {
    0쓰기', '예산 소진 시 캐시 0쓰기', '사용자 데이터는 예산과 무관'을 직접
    검사할 수 있도록 내부 심벌을 함께 내보낸다(런타임 동작에는 영향이 없다). */
 export const __kvtest = { setEnv, govKV, kvGovStat, KVGOV, KVW, swrRoute, SWR_CFG, kvEssential,
-  afUsPhaseAt, afUsExpireAt, afUsNextFireAt, afUsFireAt, afExpandedDay, afLimitBand, afPickQuote };
+  afUsPhaseAt, afUsExpireAt, afUsNextFireAt, afUsFireAt, afExpandedDay, afLimitBand, afPickQuote,
+  maintLoad, maintInvalidate, MAINT_CACHE, maintSessSign, MAINT_KEY };
