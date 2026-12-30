@@ -16309,17 +16309,19 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "17.8.64",
-  releasedAt: "2026-12-28 16:50",
+  version: "18.0.0",
+  releasedAt: "2026-12-30 21:20",
   notes: [
-    "🛠 관리자 점검 모드 — 관리자 메뉴에서 ON/OFF·제목·안내 문구·예상 종료 시각 설정",
-    "점검 ON 시 관리자(토큰·세션)를 뺀 모든 사용자·체험권 API 요청을 서버에서 503 차단",
-    "전체 화면 점검 안내 오버레이 — 제목·안내 문구·예상 종료 시각·다시 확인",
-    "점검 화면 하단 관리자 로그인 — 점검 중에도 토큰으로 접속해 해제 가능",
-    "관리자 세션 쿠키(HMAC 서명 12시간) · x-adm-token 헤더 자동 첨부",
-    "KV 단일 키 sys:maintenance + 인스턴스 메모리 12초 캐시 · 일반 요청 KV 쓰기 0회",
-    "점검 중 1분 크론(자동체결·AI 자동매매) 건너뛰기 — 오체결 방지",
-    "점검 ON/OFF 변경은 관리자 감사 로그(adm:audit)에 기록",
+    "🎨 전면 민트 리뉴얼 — 대표색 민트 팔레트(라이트 #00A88A · 다크 #2EE5C2)",
+    "Apple풍 라운드 카드(20~28px)·헤어라인 보더·프로스티드 글래스 헤더·바텀시트",
+    "Samsung One UI — 상단 Viewing / 하단 엄지 Interaction · 하단 플로팅 캡슐 내비",
+    "전체 메뉴 바텀시트 — 기존 17개 메뉴를 2열 타일로 한 화면에 정리",
+    "홈 히어로·AI 브리핑·주문 헤더·해외·이벤트 히어로를 민트 그라데이션으로 통일",
+    "로그인·PIN 키패드·설정·프로필·점검 오버레이·서비스 점검 화면까지 민트 디자인",
+    "AI 자동매매 7탭·투자 성향 중복 선택 카드·조합 미리보기 민트 테마 적용",
+    "라이트·다크 양쪽 완성 · 모든 숫자 tabular-nums · 터치 타깃 44px 이상",
+    "상승 빨강 / 하락 파랑 등락 색상은 그대로 유지",
+    "데이터·체결·AI 로직·API 계약 변경 없음 · KV 추가 쓰기 0회"
   ]
 };
 
@@ -20383,7 +20385,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "17.8.64";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.0";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20749,7 +20751,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-28 16:50"; BUNDLED_VERSION.notes = ["🛠 관리자 점검 모드 — 관리자 메뉴에서 ON/OFF·제목·안내 문구·예상 종료 시각 설정", "점검 ON 시 관리자(토큰·세션)를 뺀 모든 사용자·체험권 API 요청을 서버에서 503 차단", "전체 화면 점검 안내 오버레이 — 제목·안내 문구·예상 종료 시각·다시 확인", "점검 화면 하단 관리자 로그인 — 점검 중에도 토큰으로 접속해 해제 가능", "관리자 세션 쿠키(HMAC 서명 12시간) · x-adm-token 헤더 자동 첨부", "KV 단일 키 sys:maintenance + 인스턴스 메모리 12초 캐시 · 일반 요청 KV 쓰기 0회", "점검 중 1분 크론(자동체결·AI 자동매매) 건너뛰기 — 오체결 방지", "점검 ON/OFF 변경은 관리자 감사 로그(adm:audit)에 기록"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-28 16:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-30 21:20"; BUNDLED_VERSION.notes = ["🎨 전면 민트 리뉴얼 — 대표색 민트 팔레트(라이트 #00A88A · 다크 #2EE5C2)", "Apple풍 라운드 카드(20~28px)·헤어라인 보더·프로스티드 글래스 헤더·바텀시트", "Samsung One UI — 상단 Viewing / 하단 엄지 Interaction · 하단 플로팅 캡슐 내비", "전체 메뉴 바텀시트 — 기존 17개 메뉴를 2열 타일로 한 화면에 정리", "홈 히어로·AI 브리핑·주문 헤더·해외·이벤트 히어로를 민트 그라데이션으로 통일", "로그인·PIN 키패드·설정·프로필·점검 오버레이·서비스 점검 화면까지 민트 디자인", "AI 자동매매 7탭·투자 성향 중복 선택 카드·조합 미리보기 민트 테마 적용", "라이트·다크 양쪽 완성 · 모든 숫자 tabular-nums · 터치 타깃 44px 이상", "상승 빨강 / 하락 파랑 등락 색상은 그대로 유지", "데이터·체결·AI 로직·API 계약 변경 없음 · KV 추가 쓰기 0회"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-30 21:20"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

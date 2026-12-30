@@ -2367,7 +2367,7 @@ function applyTheme(){
 function syncThemeColor(){
   try{
     const dark=document.documentElement.getAttribute('data-theme')==='dark';
-    const c=dark?'#0f1420':'#f6f8fb';
+    const c=dark?'#070B0C':'#F1F5F5';
     document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',c));
   }catch(e){}
 }
@@ -31485,4 +31485,61 @@ window.addEventListener('hashchange', () => { try { if (location.hash === '#ai-t
 try {
   if (location.hash === '#ai-trade') setTimeout(() => { try { showView('aitrade'); } catch (e) {} }, 1400);
 } catch (e) {}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v18.0 · MINT RENEWAL] — One UI 인터랙션 보강 (시각 전용 · 데이터/로직 무변경)
+   ──────────────────────────────────────────────────────────────────────────────
+   ① 전체 메뉴 바텀시트: #mainNav.open 에 맞춰 body.menu-open(스크림·스크롤 잠금),
+      바깥(스크림)을 누르면 닫는다. 닫기는 기존 메뉴 코드와 같은 방식(class 제거).
+   ② 하단 캡슐 내비: 5개 직행 탭(홈·종목검색·관심종목·MY 자산·거래/주문)에 없는
+      화면(ETF·AI·클랜 등)을 볼 때는 [메뉴] 버튼이 활성 표시를 대신한다.
+   ③ 바텀시트/모달이 열려 있는 동안 뒤 화면이 스크롤되지 않게 한다(기존 locked 와 무관).
+   ══════════════════════════════════════════════════════════════════════════════ */
+try {
+  const navEl = document.getElementById('mainNav');
+  const menuBtn = document.getElementById('mobileMenuToggle');
+  const closeMenu = () => {
+    try {
+      if (!navEl || !navEl.classList.contains('open')) return;
+      navEl.classList.remove('open');
+      document.body.classList.remove('menu-open');
+      if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+    } catch (e) { }
+  };
+  if (navEl) {
+    const syncMenu = () => { document.body.classList.toggle('menu-open', navEl.classList.contains('open')); };
+    try { new MutationObserver(syncMenu).observe(navEl, { attributes: true, attributeFilter: ['class'] }); } catch (e) { }
+    syncMenu();
+    /* 스크림(헤더 바깥) 터치로 닫기 */
+    document.addEventListener('click', (e) => {
+      if (!navEl.classList.contains('open')) return;
+      if (e.target.closest('#mainNav') || e.target.closest('#mobileMenuToggle') || e.target.closest('#navToggle')) return;
+      closeMenu();
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  }
+  /* ② 캡슐 내비 활성 표시 — 현재 화면이 캡슐 탭이 아니면 [메뉴]를 강조 */
+  const capsuleTabs = ['home', 'search', 'watch', 'account', 'trade'];
+  let lastViewName = '';
+  const paintHub = () => {
+    try {
+      const bar = document.getElementById('tabbar');
+      if (!bar) return;
+      const anyOn = !!bar.querySelector('button[data-bv].on');
+      bar.classList.toggle('hub-on', !anyOn);
+    } catch (e) { }
+  };
+  /* showView 는 .on 을 동기로 바꾼다 → 옵저버로 바로 반응 */
+  try {
+    const bar = document.getElementById('tabbar');
+    if (bar) new MutationObserver(paintHub).observe(bar, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  } catch (e) { }
+  paintHub();
+  /* ③ 캡슐 탭을 누른 뒤 맨 위로 부드럽게 */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#tabbar button[data-bv], #mainNav button[data-view]');
+    if (!b) return;
+    requestAnimationFrame(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { } });
+  });
+} catch (e) { }
 

@@ -8,15 +8,15 @@
   <!-- [v9.71] 입장 화면이 낮 하늘이므로 상단 막대도 하늘색에서 시작한다.
        예전 값(#101a2e)이라 화면 맨 위에 남색 띠가 남아 '밤하늘'처럼 보였다.
        앱이 뜬 뒤에는 app.js 가 테마에 맞는 색으로 바꾼다. -->
-  <meta name="theme-color" content="#7cc0f0">
+  <meta name="theme-color" content="#072521">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0">
 <meta name="description" content="실시간 시세로 연습하는 국내·해외 주식 모의투자 — 미국 주식·ETF, 실시간 환전, 관심종목 폴더, AI 브리핑, 추천주, NXT 프리마켓까지">
 <!-- [v9.71] 미디어 조건이 붙은 이 두 줄이 위의 기본값을 덮어써서, 기기가 다크
      모드면 로딩 중에도 상단이 #0f1420(남색)으로 칠해졌다. 로딩 동안에는 두 경우
      모두 하늘색으로 맞추고, 앱 진입 후 테마 반영은 app.js 가 맡는다. -->
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#7cc0f0">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#7cc0f0">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#072521">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#072521">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
@@ -26,7 +26,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-v17-8-1.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=17.8.1">
 <link rel="apple-touch-icon" href="/icon-192-v17-8-1.png">
-<link rel="stylesheet" href="/app.css?v=711">
+<link rel="stylesheet" href="/app.css?v=801">
 <!-- ══ [v17.8.53] 앱 코드(app.js 2MB)를 여기서 먼저 받기 시작한다 ═══════════
      [무엇이 문제였나] 이 태그가 문서 맨 끝에 있어서, 브라우저는 130KB 짜리
      HTML 을 다 읽은 뒤에야 2MB 번들을 달라고 했다. 그동안 입장 화면은 첫
@@ -34,7 +34,7 @@
      사용자에게는 "8%에서 멈춘 화면"으로 보였다.
      [고침] head 에 둔다. type="module" 은 원래부터 지연 실행(파싱 후)이라
      실행 시점은 그대로이고, 받기 시작하는 시점만 앞당겨진다. -->
-<script type="module" src="/app.js?v=731" id="appBootScript"></script>
+<script type="module" src="/app.js?v=801" id="appBootScript"></script>
 </head>
 <body>
 
@@ -65,8 +65,8 @@
   min-width:100vw;min-height:100vh;min-height:100dvh;
   padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right))
           max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
-  background:#0d1b2e;
-  color:#e8eef6;
+  background:radial-gradient(120% 90% at 50% 0%,#0F3B34 0%,#062420 55%,#03110F 100%);
+  color:#e8f5f2;
   font-family:Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
   transition:opacity .45s ease}
 /* ══ [v14.0] 로그인 전 — 입장 화면을 배경으로 두고 그 위에 로그인 창 ═══════════
@@ -81,7 +81,7 @@ body.needs-auth #authGate{z-index:2000001}
 
 /* ── 위: 버전 ─────────────────────────────────────────────────────────── */
 .bg-top{justify-self:end;min-width:0}
-.bg-ver{font-size:11px;font-weight:800;color:#7d93ad;letter-spacing:.2px}
+.bg-ver{font-size:11px;font-weight:800;color:rgba(170,225,215,.62);letter-spacing:.2px;padding:4px 10px;border-radius:999px;border:1px solid rgba(46,229,194,.24);background:rgba(46,229,194,.08)}
 
 /* ── 가운데: 로고 (남는 공간 전부, 정중앙) ────────────────────────────── */
 .bg-core{min-width:0;min-height:0;display:grid;place-items:center;gap:0}
@@ -89,16 +89,16 @@ body.needs-auth #authGate{z-index:2000001}
   min-width:0;max-width:100%}
 .bg-mark{width:clamp(72px,19vw,120px);height:clamp(72px,19vw,120px);flex:0 0 auto;
   border-radius:clamp(18px,4.6vw,30px);
-  background:linear-gradient(145deg,#ffc247,#f5a30d 60%,#e07c05);
+  background:linear-gradient(145deg,#3AEBCB,#12C8A8 48%,#00856E);
   display:grid;place-items:center;line-height:1;
   font-size:clamp(40px,10.5vw,66px);font-weight:900;color:#fff;
-  box-shadow:0 14px 34px rgba(0,0,0,.42)}
+  box-shadow:0 18px 44px rgba(0,168,138,.42),inset 0 2px 0 rgba(255,255,255,.32)}
 .bg-name{display:flex;align-items:baseline;justify-content:center;gap:.28em;
   font-size:clamp(26px,7.2vw,46px);font-weight:900;letter-spacing:-1.2px;
   white-space:nowrap;min-width:0;max-width:100%;line-height:1.1}
 .bg-name b{color:#fff}
-.bg-name i{font-style:normal;color:#ffb020}
-.bg-slogan{font-size:clamp(11px,3.1vw,15px);font-weight:700;color:#8fa8c4;
+.bg-name i{font-style:normal;color:#2EE5C2}
+.bg-slogan{font-size:clamp(11px,3.1vw,15px);font-weight:700;color:#8DC7BC;
   letter-spacing:-.2px;white-space:nowrap;max-width:100%;
   overflow:hidden;text-overflow:ellipsis;text-align:center}
 
@@ -108,9 +108,9 @@ body.needs-auth #authGate{z-index:2000001}
 /* [v10.5] 진행 영역이 작아 보였다 — 폭·글자·막대를 함께 키운다 */
 .bg-prog{width:100%;max-width:560px;min-width:0}
 .bg-prow{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;min-width:0}
-.bg-msg{flex:1 1 auto;min-width:0;font-size:clamp(14px,3.6vw,17px);font-weight:800;color:#dbe7f4;
+.bg-msg{flex:1 1 auto;min-width:0;font-size:clamp(14px,3.6vw,17px);font-weight:800;color:#e3f4f0;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bg-pct{flex:0 0 auto;font-size:clamp(14px,3.6vw,17px);font-weight:900;color:#ffb020;
+.bg-pct{flex:0 0 auto;font-size:clamp(14px,3.6vw,17px);font-weight:900;color:#2EE5C2;
   font-variant-numeric:tabular-nums}
 .bg-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
 /* ══ [v12.0] 막대가 숫자를 한참 뒤따라오던 이유 ═══════════════════════════════
@@ -120,23 +120,23 @@ body.needs-auth #authGate{z-index:2000001}
    숫자와 막대가 다른 말을 하면 둘 다 못 믿게 된다.
    [고침] 전환을 없앤다. 값 자체를 매 프레임 부드럽게 올리고 있으므로
    (tick 의 pace 계산) CSS 전환이 없어도 움직임은 그대로 매끄럽다. */
-.bg-fill{height:100%;width:0;border-radius:99px;background:#ffb020}
-.bg-legal{font-size:clamp(10.5px,2.6vw,12px);line-height:1.7;color:#6b8299;text-align:center;
+.bg-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#12C8A8,#4EEDD0);box-shadow:0 0 14px rgba(46,229,194,.5)}
+.bg-legal{font-size:clamp(10.5px,2.6vw,12px);line-height:1.7;color:#6f9d94;text-align:center;
   max-width:560px;min-width:0}
 /* ══ [v17.8.53] 앱 코드를 받지 못했을 때의 복구 안내 ═════════════════════════
    예전에는 이 경우에도 그냥 8% 화면이 남았다. 이제는 이유와 함께 다시 시도할
    수 있는 버튼을 같은 자리에 보여 준다. */
 .bg-fix{display:none;width:100%;max-width:560px;min-width:0;
   flex-direction:column;align-items:center;gap:9px;text-align:center;
-  border:1px solid rgba(255,176,32,.38);background:rgba(255,176,32,.09);
-  border-radius:14px;padding:13px 15px}
+  border:1px solid rgba(46,229,194,.32);background:rgba(46,229,194,.10);
+  border-radius:18px;padding:13px 15px}
 .bg-fix.on{display:flex}
-.bg-fixt{font-size:clamp(12.5px,3.1vw,14px);font-weight:900;color:#ffd88a;line-height:1.45;word-break:break-word}
-.bg-fixd{font-size:clamp(10.5px,2.6vw,12px);font-weight:600;color:#9fb4c9;line-height:1.55;word-break:break-word}
+.bg-fixt{font-size:clamp(12.5px,3.1vw,14px);font-weight:900;color:#c9fff3;line-height:1.45;word-break:break-word}
+.bg-fixd{font-size:clamp(10.5px,2.6vw,12px);font-weight:600;color:#9cc9c0;line-height:1.55;word-break:break-word}
 .bg-fixrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:2px}
 .bg-fixbtn{appearance:none;border:0;border-radius:10px;padding:9px 15px;font-family:inherit;
-  font-size:clamp(11.5px,2.8vw,13px);font-weight:900;background:#ffb020;color:#20180a;cursor:pointer}
-.bg-fixbtn.ghost{background:rgba(255,255,255,.12);color:#dbe7f4}
+  font-size:clamp(11.5px,2.8vw,13px);font-weight:900;background:linear-gradient(180deg,#3AEBCB,#1DD1AF);color:#04231e;border-radius:12px;cursor:pointer}
+.bg-fixbtn.ghost{background:rgba(255,255,255,.10);color:#d6f1eb}
 
 /* 세로가 아주 짧으면(가로 모드 등) 간격만 줄인다 */
 @media (max-height:560px){
@@ -272,9 +272,9 @@ body.needs-auth #authGate{z-index:2000001}
        ② app.js 를 받지 못하면 스스로 두 번 더 받아 본다
        ③ 그래도 안 되면 이유와 [다시 시도]를 같은 자리에 보여 준다
        ④ rAF 가 멈춰도 판단이 이어지게 setInterval 감시를 따로 둔다 */
-  var APP_JS_KEY = '731';
+  var APP_JS_KEY = '801';
   var started = false, tries = 0, failNote = '', waitNote = '', fixShown = false;
-  try{ document.getElementById('bgVerBadge').textContent = 'v17.8.64'; }catch(e){}
+  try{ document.getElementById('bgVerBadge').textContent = 'v18.0.0'; }catch(e){}
 
   function showFix(title){
     if(fixShown) return;

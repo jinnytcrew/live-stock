@@ -1,0 +1,369 @@
+#!/usr/bin/env node
+/* ══════════════════════════════════════════════════════════════════════════════
+   mint-shots.mjs — 로컬 mock 하네스로 리뉴얼 화면을 캡처·검사한다.
+   사용법: node tests/mint-shots.mjs <outDir> <mode> [prefix]
+     mode: full | home | quick | maint | auth
+   ══════════════════════════════════════════════════════════════════════════════ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 8487;
+const OUT = process.argv[2] || '/workspace/screenshots/live-stock-mint';
+const MODE = process.argv[3] || 'full';
+const PREFIX = process.argv[4] || 'mint';
+fs.mkdirSync(OUT, { recursive: true });
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const srv = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  const f = path.join(ROOT, p);
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('nf'); }
+  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+/* ── 종목 데이터 ─────────────────────────────────────────────── */
+const STOCKS = [
+  ['005930', '삼성전자', 182400, 183700, 'KOSPI'],
+  ['000660', 'SK하이닉스', 1163000, 1178000, 'KOSPI'],
+  ['035420', 'NAVER', 231500, 229000, 'KOSPI'],
+  ['005380', '현대차', 253000, 250500, 'KOSPI'],
+  ['035720', '카카오', 45250, 44800, 'KOSPI'],
+  ['068270', '셀트리온', 191500, 189000, 'KOSPI'],
+  ['005490', 'POSCO홀딩스', 341000, 344500, 'KOSPI'],
+  ['000270', '기아', 118500, 117000, 'KOSPI'],
+  ['006400', '삼성SDI', 356000, 352000, 'KOSPI'],
+  ['051910', 'LG화학', 402000, 398000, 'KOSPI'],
+  ['012330', '현대모비스', 246500, 244000, 'KOSPI'],
+  ['207940', '삼성바이오로직스', 812000, 805000, 'KOSPI'],
+  ['247540', '에코프로비엠', 168000, 172000, 'KOSDAQ'],
+  ['196170', '알테오젠', 312000, 305000, 'KOSDAQ'],
+  ['028300', 'HLB', 78500, 72000, 'KOSDAQ'],
+  ['263750', '펄어비스', 41200, 40500, 'KOSDAQ'],
+  ['122630', 'KODEX 레버리지', 54695, 55400, 'KOSPI'],
+  ['069500', 'KODEX 200', 81080, 81500, 'KOSPI'],
+];
+const NAME = Object.fromEntries(STOCKS.map(s => [s[0], s[1]]));
+const MKT = Object.fromEntries(STOCKS.map(s => [s[0], s[4]]));
+const QUOTES = {};
+STOCKS.forEach(([code, name, px, prev, mkt]) => {
+  QUOTES[code] = { code, name, price: px, prevClose: prev, open: Math.round(prev * 1.002), high: Math.round(Math.max(px, prev) * 1.012), low: Math.round(Math.min(px, prev) * 0.992), volume: 920000 + (px % 7000) * 13, value: px * 920000, market: mkt };
+});
+const HOLD = [
+  { code: '005930', qty: 120, avg: 172000, plan: { stop: 165000, target: 205000, horizon: 'swing', autoStop: 1, autoTake: 1, why: '장기' } },
+  { code: '000660', qty: 8, avg: 1015000, plan: { stop: 950000, target: 1300000, horizon: 'swing', autoStop: 1, autoTake: 1, why: 'AI 반도체' } },
+  { code: '035420', qty: 45, avg: 218000, plan: { stop: 205000, target: 260000, horizon: 'swing' } },
+  { code: '068270', qty: 30, avg: 186500, plan: { stop: 175000, target: 220000, horizon: 'long' } },
+];
+const USER = {
+  name: '한연우', email: 'jinnytcrew@gmail.com', cash: 8420000, usdCash: 3250.5, usdSettling: [], watchlist: ['005930', '000660', '035420', '247540', '196170'],
+  acctType: 'general', acctActive: 'a1', acctList: [{ id: 'a1', type: 'general', name: '일반' }, { id: 'a2', type: 'isa', name: 'ISA' }],
+  acctBooks: { a1: { cash: 8420000, usdCash: 3250.5, usdSettling: [], holdings: HOLD, tradeLog: [] } },
+  holdings: HOLD, tradeLog: [], bookOrders: [], sendLog: [],
+  watchFolders: [{ id: 'f1', name: '관심', codes: ['005930', '000660', '035420'] }, { id: 'f2', name: '반도체', codes: ['247540', '196170'] }],
+  equityHist: Array.from({ length: 20 }, (_, i) => ({ d: '2026-12-' + String(i + 1).padStart(2, '0'), v: 24000000 + i * 180000 })),
+};
+
+function candles(n, base) {
+  const out = []; let px = base || 170000;
+  for (let i = 0; i < n; i++) {
+    const d = new Date(Date.now() - (n - i) * 86400000);
+    px = Math.round(px * (1 + Math.sin(i / 6) * 0.011 + 0.0009));
+    out.push({ d: d.toISOString().slice(0, 10), t: d.getTime(), o: px - 400, h: px + 900, l: px - 1100, c: px, v: 300000 + (i % 9) * 40000 });
+  }
+  return out;
+}
+const CANDLES = candles(260, 160000);
+function intraday(n, base) {
+  const out = []; let px = base;
+  const t0 = Date.now() - n * 60000;
+  for (let i = 0; i < n; i++) { px = Math.round(px * (1 + Math.sin(i / 9) * 0.0022)); out.push({ d: new Date(t0 + i * 60000).toISOString(), t: t0 + i * 60000, o: px - 50, h: px + 80, l: px - 70, c: px, v: 12000 + (i % 7) * 2500 }); }
+  return out;
+}
+const histSeries = (base, n = 30, amp = 0.004) => Array.from({ length: n }, (_, i) => Math.round(base * (1 + Math.sin(i / 4) * amp + (i - n / 2) * 0.0004) * 100) / 100);
+const INDICES = [
+  { key: 'KOSPI', name: '코스피', price: 2685.42, change: 16.55, rate: 0.62, tag: '국내', history: histSeries(2650, 30) },
+  { key: 'KOSDAQ', name: '코스닥', price: 872.15, change: -3.58, rate: -0.41, tag: '국내', history: histSeries(880, 30) },
+  { key: 'NASDAQ', name: '나스닥', price: 20145.3, change: 219.2, rate: 1.10, tag: '해외', history: histSeries(19800, 30) },
+  { key: 'SP500', name: 'S&P 500', price: 6120.4, change: 31.7, rate: 0.52, tag: '해외', history: histSeries(6050, 30) },
+  { key: 'DOW', name: '다우존스', price: 44210.7, change: -80.3, rate: -0.18, tag: '해외', history: histSeries(44300, 30) },
+  { key: 'NIKKEI', name: '닛케이 225', price: 39420.1, change: 152.4, rate: 0.39, tag: '해외', history: histSeries(39100, 30) },
+];
+const CRYPTO = [
+  { key: 'BTC', name: '비트코인', price: 131420000, change: 1850000, rate: 1.43, tag: '가상자산', history: histSeries(129000000, 30) },
+  { key: 'ETH', name: '이더리움', price: 4820000, change: -31000, rate: -0.64, tag: '가상자산', history: histSeries(4870000, 30) },
+];
+const rankItems = (kind) => STOCKS.filter(s => !/KODEX/.test(s[1])).map(([code, name, px, prev, mkt], i) => {
+  let rate;
+  if (kind === 'rise') rate = 29.8 - i * 1.7; else if (kind === 'fall') rate = -(29.4 - i * 1.6); else rate = ((px % 37) - 18) * 0.18;
+  const p = kind === 'search' ? px : Math.round(prev * (1 + rate / 100));
+  return { code, name, price: p, rate: +rate.toFixed(2), vol: 120000 + (i * 7331) % 90000, value: Math.round(px * (300 + i * 41) / 100) * 100, market: mkt };
+});
+const NEWS = [
+  ['한국경제', '코스피, 외국인·기관 쌍끌이 매수에 2,680선 회복… 반도체 강세', 12],
+  ['연합뉴스', '삼성전자, 4분기 HBM 출하 확대 전망… 증권가 목표주가 상향', 28],
+  ['매일경제', '美 나스닥 사상 최고치 경신… AI 관련주 일제히 강세', 44],
+  ['서울경제', '원/달러 환율 1,470원선 등락… 수출 기업 실적 기대감', 71],
+  ['파이낸셜뉴스', '코스닥 바이오주 차별화… 알테오젠·HLB 거래량 급증', 95],
+  ['SBS Biz', '내년 1분기 실적 시즌 앞두고 밸류업 기대 커지는 저PBR주', 130],
+  ['한국경제', 'SK하이닉스 HBM4 양산 준비 순항… "고객사 인증 마무리 단계"', 165],
+  ['연합뉴스', '기관, 유가증권시장서 5거래일 연속 순매수', 190],
+  ['매일경제', 'IPO 시장 활기… 내년 상반기 대어 상장 줄줄이 예정', 220],
+  ['서울경제', '개인 투자자, 미국 주식 직접 투자 사상 최대', 260],
+];
+const newsItems = (top) => NEWS.slice(0, top || 10).map(([press, t, minsAgo], i) => ({ press, t, url: 'https://example.com/news/' + i, time: Date.now() - minsAgo * 60000 }));
+const THEMES = [
+  { name: '반도체', rate: 2.84, up: 38, down: 9, leaders: [{ code: '005930', name: '삼성전자' }, { code: '000660', name: 'SK하이닉스' }], no: 1 },
+  { name: '2차전지', rate: 1.62, up: 24, down: 12, leaders: [{ code: '006400', name: '삼성SDI' }, { code: '051910', name: 'LG화학' }], no: 2 },
+  { name: '바이오', rate: 1.15, up: 31, down: 17, leaders: [{ code: '196170', name: '알테오젠' }, { code: '028300', name: 'HLB' }], no: 3 },
+  { name: '인터넷', rate: 0.54, up: 12, down: 8, leaders: [{ code: '035420', name: 'NAVER' }, { code: '035720', name: '카카오' }], no: 4 },
+  { name: '자동차', rate: -0.32, up: 9, down: 14, leaders: [{ code: '005380', name: '현대차' }, { code: '000270', name: '기아' }], no: 5 },
+  { name: '화학', rate: -0.78, up: 5, down: 19, leaders: [{ code: '051910', name: 'LG화학' }], no: 6 },
+  { name: '게임', rate: -1.24, up: 3, down: 16, leaders: [{ code: '263750', name: '펄어비스' }], no: 7 },
+  { name: '은행', rate: 0.91, up: 11, down: 2, leaders: [], no: 8 },
+];
+const ETF_LIST = [
+  { code: '069500', name: 'KODEX 200', price: 81080, rate: -0.51, aum: 91200, issuer: '삼성' },
+  { code: '122630', name: 'KODEX 레버리지', price: 54695, rate: -1.25, aum: 28400, issuer: '삼성' },
+  { code: '360750', name: 'TIGER 미국S&P500', price: 21350, rate: 0.72, aum: 41200, issuer: '미래에셋' },
+  { code: '133690', name: 'TIGER 미국나스닥100', price: 158200, rate: 1.18, aum: 19800, issuer: '미래에셋' },
+  { code: '305720', name: 'KODEX 2차전지산업', price: 12840, rate: 1.92, aum: 9800, issuer: '삼성' },
+  { code: '102110', name: 'TIGER 200', price: 40850, rate: -0.44, aum: 22400, issuer: '미래에셋' },
+];
+const US_LIST = [
+  ['NVDA', '엔비디아', 187.42, 183.1], ['AAPL', '애플', 258.9, 256.2], ['MSFT', '마이크로소프트', 512.3, 508.1],
+  ['TSLA', '테슬라', 442.7, 450.2], ['AMZN', '아마존', 231.5, 228.9], ['GOOGL', '알파벳', 198.2, 195.4],
+  ['META', '메타', 612.4, 601.3], ['PLTR', '팔란티어', 84.2, 80.5], ['SOFI', '소파이', 28.4, 27.1], ['NFLX', '넷플릭스', 1120.5, 1102.7],
+];
+let MAINT = false;
+
+/* _worker.js 의 aiDefCfg/aiDefNotify/aiDefIpo 를 그대로 실행해 기본 설정을 만든다 */
+function buildAiState() {
+  try {
+    const src = fs.readFileSync(path.join(ROOT, '_worker.js'), 'utf8');
+    const grab = (name) => {
+      const i = src.indexOf('function ' + name + '(');
+      let j = src.indexOf('{', i), d = 0, k = j;
+      for (; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) { k++; break; } } }
+      return src.slice(i, k);
+    };
+    const fn = new Function(grab('aiDefNotify') + '\n' + grab('aiDefIpo') + '\n' + grab('aiDefCfg') + '\nreturn aiDefCfg();');
+    const cfg = fn();
+    cfg.on = false; cfg.investmentStyles = ['swing', 'dividend'] ; cfg.styleCustom = false;
+    const styles = [['scalp', '⚡ 초단타 (스캘핑)', '초단타', '매우 높음', '수 분 ~ 당일', '5분 주기 · 이평 3/10 · 손절 -1.5% / 익절 +2.5%'], ['daytrade', '🔥 단타 (데이트레이딩)', '단타', '높음', '당일', '5분 주기 · 이평 5/15 · 손절 -3% / 익절 +5%'], ['swing', '🌊 단기 스윙 (2~7일)', '스윙', '보통', '2 ~ 7일', '15분 주기 · 이평 5/20 · 손절 -5% / 익절 +10%'], ['midterm', '📈 중기 추세 (수주~수개월)', '중기', '보통', '수 주 ~ 수개월', '30분 주기 · 이평 20/60 · 손절 -8% / 익절 +20%'], ['longterm', '🌳 장타 (가치·우량주)', '장타', '낮음', '수개월 ~ 1년+', '30분 주기 · 장기 보유 · 손절 -12% / 익절 +35%'], ['dca', '💰 적립식 장기 (DCA)', '적립식', '낮음', '장기', '분할 적립 · 손절 없음 · 익절 +25%'], ['defensive', '🛡️ 초보·방어형 (안정)', '방어형', '낮음', '수일 ~ 수주', '30분 주기 · RSI 25/65 · 손절 -3% / 익절 +4%'], ['growth', '🚀 공격·성장주형', '성장주', '높음', '수일 ~ 수주', '15분 주기 · 거래량 급증 · 손절 -7% / 익절 +15%'], ['diprev', '🎯 변동성 역발상 (눌림목)', '역발상', '보통', '2 ~ 10일', '15분 주기 · RSI 25/60 · 손절 -4.5% / 익절 +8%'], ['ipo', '🎪 신규 상장주 특화 (IPO)', '신규상장', '매우 높음', '당일', '신규 상장 당일 · 공모가 대비 · 타임컷 14:30']].map(([key, label, short, risk, hold, desc]) => ({ key, label, short, risk, hold, desc }));
+    const st = { running: false, pausedReason: 'user', lastEvalAt: Date.now() - 90000, lastEvalKst: '2026-12-30 20:50', lastAction: '관망 — 조건 미충족', startedAt: 0, dayKey: '', dayTrades: 0, dayRealized: 0, haltedDay: '', haltedReason: '', consecLosses: 0, cooldownUntil: 0, budgetUsed: 0, reportDay: '', ipoHaltDay: '', simCash: 1000000 };
+    const log = [
+      { at: Date.now() - 180000, kind: 'eval', msg: '신호 평가 — 매수 조건 충족 종목 없음 (점수 최고 52점)' },
+      { at: Date.now() - 360000, kind: 'eval', msg: '신호 평가 — 삼성전자 52점 · SK하이닉스 48점' },
+    ];
+    return { ok: true, ver: APP_VER, now: Date.now(), kstNow: '2026-12-30 20:50', bot: { cfg, st, log, summary: { mode: 'sim', budget: cfg.budget, cash: 1000000, invested: 0, value: 0, unrealizedPnl: 0, realizedPnl: 0, equity: 1000000, cumReturnPct: 0, dayTrades: 0, maxDailyTrades: cfg.maxDailyTrades, dayRealized: 0, wins: 0, losses: 0, winRate: null, openPositions: 0, maxPositions: cfg.maxPositions, positions: [], haltedDay: '', haltedReason: '', consecLosses: 0, cooldownUntil: 0, lastEvalAt: st.lastEvalAt, lastEvalKst: st.lastEvalKst, budgetUsed: 0, ipoHaltDay: '' } }, account: { cash: USER.cash, usdCash: USER.usdCash, holdings: HOLD.map(h => ({ code: h.code, name: NAME[h.code] || h.code, qty: h.qty, avg: h.avg, us: 0 })), watchlist: USER.watchlist, acctActive: 'a1' }, styles, defaults: cfg, market: { kr: 'open', us: 'closed', label: '장 마감' }, active: false };
+  } catch (e) { return { ok: false, err: String(e).slice(0, 80) }; }
+}
+let AI_STATE = null;
+function aiState() { if (!AI_STATE) AI_STATE = buildAiState(); return AI_STATE; }
+
+const APP_VER = (fs.readFileSync(path.join(ROOT, 'version-info.js'), 'utf8').match(/version:\s*'([^']+)'/) || [])[1] || '17.8.64';
+
+function apiBody(url, method) {
+  const u = new URL(url, 'http://x');
+  const p = u.pathname.replace(/^\/api\//, '');
+  const q = u.searchParams;
+  const J = (o) => o;
+  if (p === 'maintenance') return MAINT ? { ok: true, enabled: true, title: '서비스 점검&업데이트 중', message: '더 나은 서비스를 위해 대규모 업데이트를 진행합니다.\n업데이트 기간 동안 접속이 차단되오니 양해바랍니다.', endAt: '미정', ver: APP_VER } : { ok: true, enabled: false, ver: APP_VER };
+  if (MAINT) return { ok: false, error: 'maintenance', maintenance: true, status: 503 };
+  if (p === 'market') return { ok: true, indices: INDICES, crypto: CRYPTO, fx: [] };
+  if (p === 'fx') return { ok: true, open: true, at: Date.now(), fx: [{ key: 'USD', price: 1472.5, change: 3.2, rate: 0.22, history: histSeries(1470, 30) }, { key: 'JPY', price: 9.42, change: -0.03, rate: -0.32, history: histSeries(9.4, 30) }, { key: 'EUR', price: 1598.4, change: 2.1, rate: 0.13, history: histSeries(1595, 30) }] };
+  if (p === 'fxall') return { ok: true, rates: { KRW: 1472.5, USD: 1, JPY: 0.00642, EUR: 0.000921, CNY: 0.00494 } };
+  if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
+  if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => QUOTES[c]).filter(Boolean) }; }
+  if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
+  if (p === 'askprice') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = []; for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); } return { ok: true, code, prevClose: qq.prevClose, totalSell: 44000, totalBuy: 38000, sell, buy, bestAsk: sell[9].p, bestBid: buy[0].p, spread: 100, levels: 10, at: Date.now() }; }
+  if (p === 'news') { if (q.get('code')) return { ok: true, items: newsItems(8).map(x => ({ ...x, t: '[' + (NAME[q.get('code')] || '종목') + '] ' + x.t })) }; return { ok: true, titles: NEWS.map(x => x[1]), items: newsItems(10) }; }
+  if (p === 'investors') { if (q.get('code')) return { ok: true, investors: { foreign: 182000000000, inst: 94000000000, personal: -276000000000 } }; return { ok: true, kospi: { foreign: 182000000000, inst: 94000000000, personal: -276000000000 }, kosdaq: { foreign: -31000000000, inst: 22000000000, personal: 9000000000 } }; }
+  if (p === 'themes') return { ok: true, items: THEMES };
+  if (p === 'calendar') return { ok: true, events: [] };
+  if (p === 'ipo') return { ok: true, items: [] };
+  if (p === 'etflist') return { ok: true, items: [
+    { code: '069500', name: 'KODEX 200', brand: 'KODEX', tab: '국내 시장지수', tabCode: 'KINDEX', price: 81080, changeRate: -0.51, m3: 4.2, marketSum: 91200, lev: 1 },
+    { code: '122630', name: 'KODEX 레버리지', brand: 'KODEX', tab: '국내 시장지수', tabCode: 'KINDEX', price: 54695, changeRate: -1.25, m3: 11.8, marketSum: 28400, lev: 2 },
+    { code: '360750', name: 'TIGER 미국S&P500', brand: 'TIGER', tab: '해외 주식', tabCode: 'OVERSEAS', price: 21350, changeRate: 0.72, m3: 6.4, marketSum: 41200, lev: 1 },
+    { code: '133690', name: 'TIGER 미국나스닥100', brand: 'TIGER', tab: '해외 주식', tabCode: 'OVERSEAS', price: 158200, changeRate: 1.18, m3: 9.1, marketSum: 19800, lev: 1 },
+    { code: '305720', name: 'KODEX 2차전지산업', brand: 'KODEX', tab: '국내 업종·테마', tabCode: 'THEME', price: 12840, changeRate: 1.92, m3: -5.3, marketSum: 9800, lev: 1 },
+    { code: '102110', name: 'TIGER 200', brand: 'TIGER', tab: '국내 시장지수', tabCode: 'KINDEX', price: 40850, changeRate: -0.44, m3: 4.1, marketSum: 22400, lev: 1 },
+    { code: '152100', name: 'KODEX 레버리지(합성)', brand: 'KODEX', tab: '국내 파생', tabCode: 'DERIV', price: 31200, changeRate: 2.35, m3: 15.2, marketSum: 14200, lev: 2 }
+  ] };
+  if (p === 'etf') { const c = q.get('code'); return { ok: true, etf: ETF_LIST.find(e => e.code === c) || ETF_LIST[0], holdings: [], nav: 81080, aum: 91200, fee: 0.15, trace: 0.08 }; }
+  if (p === 'usrank' || p === 'uspopular') return { ok: true, items: US_LIST.map(([t, n, px, prev], i) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev, rate: +(((px - prev) / prev) * 100).toFixed(2), vol: 12000000 + i * 3000000, value: px * (5e6 + i * 2e6) })) };
+  if (p === 'usall') return { ok: true, items: US_LIST.map(([t, n, px]) => ({ ticker: t, reu: t, name: n, price: px })) };
+  if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach(c => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; out[c] = { price: f[2], prevClose: f[3], open: f[3], high: f[2] * 1.01, low: f[3] * 0.99, volume: 12000000, rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
+  if (p === 'uscandle') return { ok: true, candles: candles(260, 150) };
+  if (p === 'ussearch') return { ok: true, items: US_LIST.map(([t, n, px, prev]) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev })) };
+  if (p === 'usinfo') return { ok: true };
+  if (p === 'meta') return { ok: true, items: [] };
+  if (p === 'stocklist') return { ok: true, items: STOCKS.map(([code, name, px, prev, mkt]) => ({ code, name, market: mkt, price: px, prevClose: prev })) };
+  if (p === 'search') return { ok: true, items: STOCKS.slice(0, 6).map(([code, name, px, prev, mkt]) => ({ code, name, market: mkt, price: px })) };
+  if (p === 'picks') return { ok: true, items: rankItems('rise').slice(0, 6) };
+  if (p === 'banner') return { ok: true, items: [] };
+  if (p === 'push') return { ok: true };
+  if (p === 'coupon') return { ok: true, items: [] };
+  if (p === 'accounts') return { ok: true, stored: 'kept', rv: 0, user: USER };
+  if (p === 'version') return { ok: true, version: APP_VER, notes: [], releasedAt: '2026-12-30 21:00' };
+  if (p === 'clan') return { ok: true };
+  if (p === 'friends') return { ok: true, items: [] };
+  if (p === 'ai-trade') return { ok: true };
+  if (p.startsWith('ai-trade/')) return aiState();
+  if (p === 'fundamentals') return { ok: true, summary: { code: q.get('code') }, per: 12.4, pbr: 1.3, eps: 14200, bps: 138000, div: 2.1, cap: 109000000000000, high52: 192000, low52: 141000 };
+  if (p === 'nxtlist') return { ok: true, list: [], asOf: '2026-12-30' };
+  if (p === 'nxtrefresh') return { ok: true };
+  return { ok: true, items: [], datas: [], candles: [], list: [] };
+}
+
+/* ── 측정 ─────────────────────────────────────────────────── */
+const SCAN = () => {
+  const out = { docW: document.documentElement.scrollWidth, winW: window.innerWidth, over: [] };
+  const vw = window.innerWidth;
+  const els = document.querySelectorAll('body *');
+  for (const el of els) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position === 'fixed' && el.closest('#bootGate')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.right > vw + 1.5 || r.left < -1.5) {
+      // 스크롤 컨테이너 안쪽 요소는 제외
+      let p = el.parentElement, scroller = false;
+      while (p && p !== document.body) { const pc = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(pc.overflowX)) { scroller = true; break; } p = p.parentElement; }
+      if (!scroller) out.over.push({ c: (el.className && String(el.className).slice(0, 40)) || el.tagName, id: el.id || '', l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top) });
+    }
+  }
+  out.over = out.over.slice(0, 12);
+  return out;
+};
+
+const main = async () => {
+  const { chromium } = await import('playwright');
+  await new Promise(r => srv.listen(PORT, '127.0.0.1', r));
+  const br = await chromium.launch();
+  const errors = [];
+  const report = {};
+  const mkCtx = async (vp, opt = {}) => {
+    const mobile = vp.width < 600;
+    const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: opt.dsf || (mobile ? 2 : 1), isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
+    const pg = await ctx.newPage();
+    pg.on('pageerror', e => errors.push('[pageerror] ' + String(e.message || e).slice(0, 160)));
+    pg.on('console', m => { if (m.type() === 'error') { const t = m.text(); if (!/Failed to load resource|net::ERR|401|404/.test(t)) errors.push('[console] ' + t.slice(0, 160)); } });
+    await pg.route('**/*', r => {
+      const u = r.request().url();
+      if (/\/api\//.test(u)) {
+        if (process.env.MINT_DEBUG) console.log('  API', r.request().method(), u.replace('http://127.0.0.1:' + PORT, ''));
+        const b = apiBody(u, r.request().method());
+        const st = b && b.maintenance ? 503 : 200;
+        return r.fulfill({ status: st, contentType: 'application/json; charset=utf-8', body: JSON.stringify(b) });
+      }
+      if (/^https?:\/\/(?!127\.0\.0\.1)/.test(u)) return r.continue();
+      return r.continue();
+    });
+    if (opt.auth !== false) await pg.addInitScript(([user, theme]) => {
+      localStorage.setItem('session', JSON.stringify('tester'));
+      localStorage.setItem('accounts', JSON.stringify({ tester: { pass: 'x', name: '한연우', email: 'jinnytcrew@gmail.com' } }));
+      localStorage.setItem('user:tester', JSON.stringify(user));
+      localStorage.setItem('settings', JSON.stringify({ orderPass: false, realHours: false, theme: theme }));
+      localStorage.setItem('permOnboard1', '1');
+      try { sessionStorage.setItem('permBanHide', '1'); sessionStorage.setItem('updGateSkip', '1'); } catch (e) { }
+    }, [USER, opt.theme || 'light']);
+    return { ctx, pg };
+  };
+  const boot = async (pg, theme) => {
+    await pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await pg.waitForFunction(() => !!(window.__diag && window.__diag.showView), null, { timeout: 30000 }).catch(() => { });
+    await pg.waitForTimeout(1500);
+    await pg.evaluate(() => {
+      try {
+        document.querySelectorAll('.overlay:not(#authGate):not(#maintOverlay)').forEach(o => { o.hidden = true; o.style.display = ''; });
+        const ug = document.getElementById('updGate'); if (ug) ug.style.display = 'none';
+        document.querySelectorAll('#permGate,#permBanner,#updGate').forEach(o => o.remove());
+        const tw = document.getElementById('toastWrap'); if (tw) tw.innerHTML = '';
+        const bg = document.getElementById('bootGate'); if (bg) bg.style.display = 'none';
+        document.body.classList.remove('locked', 'booting', 'needs-auth');
+      } catch (e) { }
+    });
+    await pg.waitForTimeout(300);
+  };
+  const shot = async (pg, name, full = false) => {
+    await pg.evaluate(() => { document.querySelectorAll('#updGate,#permGate,#permBanner').forEach(o => o.remove()); });
+    const scan = await pg.evaluate(SCAN);
+    report[name] = scan;
+    await pg.screenshot({ path: path.join(OUT, name + '.png'), fullPage: full });
+    console.log('shot', name, 'over=' + scan.over.length + (scan.over.length ? ' ' + JSON.stringify(scan.over.slice(0, 3)) : ''));
+  };
+  const view = async (pg, v, wait = 700) => { await pg.evaluate((vv) => window.__diag.showView(vv), v); await pg.waitForTimeout(wait); };
+
+  if (MODE === 'auth' || MODE === 'full') {
+    const { ctx, pg } = await mkCtx({ width: 390, height: 844 });
+    await pg.addInitScript(() => { localStorage.clear(); localStorage.setItem('settings', JSON.stringify({ theme: 'light' })); });
+    await pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await pg.waitForTimeout(4500);
+    await pg.screenshot({ path: path.join(OUT, PREFIX + '-auth-mobile-light.png') }); console.log('shot auth');
+    await ctx.close();
+  }
+  if (MODE === 'maint' || MODE === 'full') {
+    MAINT = true;
+    for (const [nm, vp, theme] of [['maint-mobile-light', { width: 390, height: 844 }, 'light'], ['maint-mobile-dark', { width: 390, height: 844 }, 'dark'], ['maint-desktop-light', { width: 1280, height: 800 }, 'light']]) {
+      const { ctx, pg } = await mkCtx(vp, { auth: false });
+      await pg.addInitScript((t) => { try { window.__THEME = t; localStorage.setItem('settings', JSON.stringify({ theme: t })); } catch (e) { } }, theme);
+      await pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+      await pg.waitForTimeout(3500);
+      await pg.screenshot({ path: path.join(OUT, PREFIX + '-' + nm + '.png') }); console.log('shot', nm);
+      await ctx.close();
+    }
+    MAINT = false;
+  }
+
+  if (MODE === 'full' || MODE === 'home' || MODE === 'quick') {
+    for (const [tag, vp, theme] of [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['d1280-dark', { width: 1280, height: 800 }, 'dark']]) {
+      if (MODE === 'quick' && !/m390/.test(tag)) continue;
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      if (MODE === 'home' || MODE === 'quick') { await view(pg, 'home', 1500); await shot(pg, `${PREFIX}-home-${tag}`, false); await ctx.close(); continue; }
+      const pfx = `${PREFIX}-${tag}`;
+      await view(pg, 'home', 1800); await shot(pg, `${pfx}-01-home`);
+      if (theme === 'light') await shot(pg, `${pfx}-01-home-full`, true);
+      await view(pg, 'search', 1800); await shot(pg, `${pfx}-02-search`);
+      await view(pg, 'watch', 900); await shot(pg, `${pfx}-03-watch`);
+      await view(pg, 'account', 1200); await shot(pg, `${pfx}-04-account`);
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } }); await pg.waitForTimeout(2200); await shot(pg, `${pfx}-05-trade`);
+      await view(pg, 'trade', 400);
+      await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); }); await pg.waitForTimeout(1500); await shot(pg, `${pfx}-06-order`);
+      await view(pg, 'aitrade', 1200); await shot(pg, `${pfx}-07-aitrade`);
+      await view(pg, 'etf', 1200); await shot(pg, `${pfx}-08-etf`);
+      await view(pg, 'us', 1200); await shot(pg, `${pfx}-09-us`);
+      await view(pg, 'pro', 1200); await shot(pg, `${pfx}-10-pro`);
+      await view(pg, 'sector', 1200); await shot(pg, `${pfx}-11-sector`);
+      await view(pg, 'folio', 1200); await shot(pg, `${pfx}-12-folio`);
+      await view(pg, 'clan', 900); await shot(pg, `${pfx}-13-clan`);
+      await view(pg, 'friend', 900); await shot(pg, `${pfx}-14-friend`);
+      await view(pg, 'tier', 900); await shot(pg, `${pfx}-15-tier`);
+      await view(pg, 'event', 900); await shot(pg, `${pfx}-16-event`);
+      await view(pg, 'mydata', 900); await shot(pg, `${pfx}-17-mydata`);
+      await view(pg, 'admin', 800); await shot(pg, `${pfx}-18-admin`);
+      // menu sheet
+      await view(pg, 'home', 500);
+      await pg.evaluate(() => { const m = document.getElementById('mobileMenuToggle') || document.getElementById('navToggle'); if (m) m.click(); }); await pg.waitForTimeout(700); await shot(pg, `${pfx}-19-menu`);
+      await pg.evaluate(() => { const m = document.getElementById('mobileMenuToggle') || document.getElementById('navToggle'); if (m) m.click(); }); await pg.waitForTimeout(400);
+      // settings
+      await pg.evaluate(() => { const g = document.getElementById('setGear'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-20-settings`);
+      await pg.evaluate(() => { const g = document.getElementById('setClose'); if (g) g.click(); }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { const g = document.getElementById('profileBtn'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-21-profile`);
+      await ctx.close();
+    }
+  }
+  await br.close(); srv.close();
+  fs.writeFileSync(path.join(OUT, PREFIX + '-report.json'), JSON.stringify({ report, errors }, null, 1));
+  if (errors.length) console.log('ERRORS:\n' + [...new Set(errors)].slice(0, 15).join('\n'));
+  console.log('done →', OUT);
+};
+main().catch(e => { console.error(e); process.exit(2); });
