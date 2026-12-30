@@ -16309,19 +16309,17 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.0",
-  releasedAt: "2026-12-30 21:20",
+  version: "18.0.1",
+  releasedAt: "2026-12-30 21:50",
   notes: [
-    "🎨 전면 민트 리뉴얼 — 대표색 민트 팔레트(라이트 #00A88A · 다크 #2EE5C2)",
-    "Apple풍 라운드 카드(20~28px)·헤어라인 보더·프로스티드 글래스 헤더·바텀시트",
-    "Samsung One UI — 상단 Viewing / 하단 엄지 Interaction · 하단 플로팅 캡슐 내비",
-    "전체 메뉴 바텀시트 — 기존 17개 메뉴를 2열 타일로 한 화면에 정리",
-    "홈 히어로·AI 브리핑·주문 헤더·해외·이벤트 히어로를 민트 그라데이션으로 통일",
-    "로그인·PIN 키패드·설정·프로필·점검 오버레이·서비스 점검 화면까지 민트 디자인",
-    "AI 자동매매 7탭·투자 성향 중복 선택 카드·조합 미리보기 민트 테마 적용",
-    "라이트·다크 양쪽 완성 · 모든 숫자 tabular-nums · 터치 타깃 44px 이상",
-    "상승 빨강 / 하락 파랑 등락 색상은 그대로 유지",
-    "데이터·체결·AI 로직·API 계약 변경 없음 · KV 추가 쓰기 0회"
+    "🎨 딥 민트 히어로 위 상승(빨강)·하락(파랑) 대비 보강 — 흰색 반투명 캡슐 + 고대비 잉크",
+    "홈 총자산 히어로 — 평가손익·수익률을 캡슐 배지로(라이트·다크 4.5:1 이상)",
+    "주문 화면 히어로 — 현재가·전일 대비를 흰 캡슐 카드로 정리(상승 빨강 · 하락 파랑)",
+    "해외 주식 히어로 — 시장 폭 ▲/▼ 카운트 캡슐화 · 캡션·수신 문구 밝기 보정",
+    "이벤트 히어로 — 통계 숫자 텍스트 그라데이션을 밝은 단색으로 · 꼬리말 메타 대비 보강",
+    "다크 모드 하락 색을 파랑(--down #4f8cff)으로 복원 — 온도·시장폭·체결강도·매물대 바 통일",
+    "CSS 전용 패치 · JS/데이터/체결/API 계약 변경 없음 · KV 추가 쓰기 0회",
+    "점검 모드(sys:maintenance) 미변경 · 버전 18.0.1 · 캐시 키 802"
   ]
 };
 
@@ -20385,7 +20383,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.0";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.1";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20751,7 +20749,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-30 21:20"; BUNDLED_VERSION.notes = ["🎨 전면 민트 리뉴얼 — 대표색 민트 팔레트(라이트 #00A88A · 다크 #2EE5C2)", "Apple풍 라운드 카드(20~28px)·헤어라인 보더·프로스티드 글래스 헤더·바텀시트", "Samsung One UI — 상단 Viewing / 하단 엄지 Interaction · 하단 플로팅 캡슐 내비", "전체 메뉴 바텀시트 — 기존 17개 메뉴를 2열 타일로 한 화면에 정리", "홈 히어로·AI 브리핑·주문 헤더·해외·이벤트 히어로를 민트 그라데이션으로 통일", "로그인·PIN 키패드·설정·프로필·점검 오버레이·서비스 점검 화면까지 민트 디자인", "AI 자동매매 7탭·투자 성향 중복 선택 카드·조합 미리보기 민트 테마 적용", "라이트·다크 양쪽 완성 · 모든 숫자 tabular-nums · 터치 타깃 44px 이상", "상승 빨강 / 하락 파랑 등락 색상은 그대로 유지", "데이터·체결·AI 로직·API 계약 변경 없음 · KV 추가 쓰기 0회"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-30 21:20"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-30 21:50"; BUNDLED_VERSION.notes = ["🎨 딥 민트 히어로 위 상승(빨강)·하락(파랑) 대비 보강 — 흰색 반투명 캡슐 + 고대비 잉크", "홈 총자산 히어로 — 평가손익·수익률을 캡슐 배지로(라이트·다크 4.5:1 이상)", "주문 화면 히어로 — 현재가·전일 대비를 흰 캡슐 카드로 정리(상승 빨강 · 하락 파랑)", "해외 주식 히어로 — 시장 폭 ▲/▼ 카운트 캡슐화 · 캡션·수신 문구 밝기 보정", "이벤트 히어로 — 통계 숫자 텍스트 그라데이션을 밝은 단색으로 · 꼬리말 메타 대비 보강", "다크 모드 하락 색을 파랑(--down #4f8cff)으로 복원 — 온도·시장폭·체결강도·매물대 바 통일", "CSS 전용 패치 · JS/데이터/체결/API 계약 변경 없음 · KV 추가 쓰기 0회", "점검 모드(sys:maintenance) 미변경 · 버전 18.0.1 · 캐시 키 802"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-30 21:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

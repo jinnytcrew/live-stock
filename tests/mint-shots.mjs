@@ -199,7 +199,7 @@ function apiBody(url, method) {
   if (p === 'etf') { const c = q.get('code'); return { ok: true, etf: ETF_LIST.find(e => e.code === c) || ETF_LIST[0], holdings: [], nav: 81080, aum: 91200, fee: 0.15, trace: 0.08 }; }
   if (p === 'usrank' || p === 'uspopular') return { ok: true, items: US_LIST.map(([t, n, px, prev], i) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev, rate: +(((px - prev) / prev) * 100).toFixed(2), vol: 12000000 + i * 3000000, value: px * (5e6 + i * 2e6) })) };
   if (p === 'usall') return { ok: true, items: US_LIST.map(([t, n, px]) => ({ ticker: t, reu: t, name: n, price: px })) };
-  if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach(c => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; out[c] = { price: f[2], prevClose: f[3], open: f[3], high: f[2] * 1.01, low: f[3] * 0.99, volume: 12000000, rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
+  if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach(c => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; out[c] = { price: f[2], prev: f[3], prevClose: f[3], open: f[3], high: f[2] * 1.01, low: f[3] * 0.99, volume: 12000000, rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
   if (p === 'uscandle') return { ok: true, candles: candles(260, 150) };
   if (p === 'ussearch') return { ok: true, items: US_LIST.map(([t, n, px, prev]) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev })) };
   if (p === 'usinfo') return { ok: true };
@@ -358,6 +358,67 @@ const main = async () => {
       await pg.evaluate(() => { const g = document.getElementById('setGear'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-20-settings`);
       await pg.evaluate(() => { const g = document.getElementById('setClose'); if (g) g.click(); }); await pg.waitForTimeout(400);
       await pg.evaluate(() => { const g = document.getElementById('profileBtn'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-21-profile`);
+      await ctx.close();
+    }
+  }
+  /* [v18.0.1] 딥 민트 히어로 대비 전수 점검 — 히어로 컨테이너 안 글자색과 그라데이션 양 끝 스톱의
+     대비를 계산해 WCAG 기준(본문 4.5 / 큰 글자 3.0) 미달만 보고한다. 보이는 화면만 검사한다. */
+  if (MODE === 'contrast') {
+    const HERO_SEL = '.hero-assets,.order-workspace-head,.order-form-aside,.uz-hero,.evt-hero,.site-foot';
+    const SCAN_HERO = (sel) => {
+      const P = (s) => { const m = s && s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const a = m[1].split(',').map(x => +x.trim()); return { r: a[0], g: a[1], b: a[2], a: a.length > 3 ? a[3] : 1 }; };
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const L = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+      const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const mix = (fg, bg) => { const a = fg.a; return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 }; };
+      const stopsOf = (cs) => { const bg = cs.backgroundImage || ''; const out = []; const re = /rgba?\([^)]+\)/g; let m; while ((m = re.exec(bg))) { const c = P(m[0]); if (c) out.push(c); } return out; };
+      const res = [];
+      document.querySelectorAll(sel).forEach(host => {
+        if (host.closest('[hidden]')) return;
+        const hr = host.getBoundingClientRect(); if (!hr.width || !hr.height) return;
+        const hcs = getComputedStyle(host);
+        let stops = stopsOf(hcs); if (!stops.length) { const bc = P(hcs.backgroundColor); stops = [bc && bc.a > 0.5 ? bc : { r: 255, g: 255, b: 255, a: 1 }]; }
+        if (!stops.some(s => L(s) < 0.4)) return;   /* 밝은 패널은 딥 민트 히어로가 아니다 */
+        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+        let n; const seen = new Set();
+        while ((n = walker.nextNode())) {
+          if (!n.textContent.trim()) continue;
+          const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
+          if (el.closest('[hidden]')) continue;
+          const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+          const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+          const col = P(cs.color); if (!col) continue;
+          const layers = []; let p = el;
+          while (p && p !== host.parentElement) { const pc = getComputedStyle(p); const bc = P(pc.backgroundColor); if (bc && bc.a > 0) layers.push(bc); if (p === host) break; p = p.parentElement; }
+          const fs = parseFloat(cs.fontSize), fw = +cs.fontWeight || 400;
+          const large = fs >= 24 || (fs >= 18.66 && fw >= 700);
+          const need = large ? 3 : 4.5;
+          let minCr = 99, worst = null;
+          stops.forEach(st => {
+            let bg = { ...st, a: 1 };
+            for (let i = layers.length - 1; i >= 0; i--) bg = mix(layers[i], bg);
+            const fg = mix(col, bg);
+            const c = cr(fg, bg); if (c < minCr) { minCr = c; worst = st; }
+          });
+          if (minCr < need + 0.05) res.push({ t: (n.textContent || '').trim().slice(0, 22), c: (el.className && String(el.className).slice(0, 28)) || el.tagName, id: el.id || '', col: cs.color, bg: layers.length ? layers[0] : null, fs, fw, cr: +minCr.toFixed(2), need, host: (host.className || host.tagName).slice(0, 18), worst: 'rgb(' + Math.round(worst.r) + ',' + Math.round(worst.g) + ',' + Math.round(worst.b) + ')' });
+        }
+      });
+      return res;
+    };
+    for (const [tag, vp, theme] of [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['d1280-dark', { width: 1280, height: 800 }, 'dark']]) {
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      const out = {};
+      await view(pg, 'home', 1500); out.home = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } }); await pg.waitForTimeout(2000);
+      await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); }); await pg.waitForTimeout(1500);
+      out.order = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      await view(pg, 'us', 2600); out.us = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      await view(pg, 'event', 1000); out.event = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      await view(pg, 'account', 1200); out.account = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      await view(pg, 'aitrade', 1300); out.aitrade = await pg.evaluate(SCAN_HERO, HERO_SEL);
+      console.log('CONTRAST ' + tag);
+      for (const [k, arr] of Object.entries(out)) for (const x of arr) console.log('  [' + k + '] ' + JSON.stringify(x));
       await ctx.close();
     }
   }

@@ -661,7 +661,7 @@
   html[data-theme="dark"]{
     --bg:#0d1117;--panel:#161b22;--border:#2a313c;--border-soft:#20262f;
     --text:#e6edf3;--sub:#9aa5b4;--sub-2:#6e7885;
-    --up:#ff5a6a;--up-bg:#2b171a;--down:#17B99C;--down-bg:#14203a;--flat:#8a95a5;
+    --up:#ff5a6a;--up-bg:#2b171a;--down:#4f8cff;--down-bg:#14203a;--flat:#8a95a5;
     --brand:#05080e;--shadow:0 1px 2px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.55);
   }
   html[data-theme="dark"] .sw{background:#39414d}
@@ -887,7 +887,7 @@
   .th-val{font-size:42px;font-weight:800;letter-spacing:-1px}
   .th-val i{font-size:18px;font-style:normal;color:var(--sub-2)}
   .th-lb{font-size:18px;font-weight:800;color:var(--amber-2)}
-  .th-bar{height:12px;border-radius:99px;background:linear-gradient(90deg,#17B99C,#e9eef5,#f5384e);margin:12px 0;position:relative}
+  .th-bar{height:12px;border-radius:99px;background:linear-gradient(90deg,#4f8cff,#e9eef5,#f5384e);margin:12px 0;position:relative}
   .th-bar i{position:absolute;top:-3px;width:6px;height:18px;background:var(--text);border-radius:3px;transform:translateX(-50%)}
   .th-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
   .th-grid div{background:var(--bg);border:1px solid var(--border-soft);border-radius:10px;padding:11px 13px}
@@ -914,7 +914,7 @@
   .rg-l b{font-size:14px;font-weight:800} .rg-l span{display:block;font-size:11.5px;color:var(--sub);font-weight:600;margin-top:2px}
   .rg-r{display:grid;grid-template-columns:1fr 34px;align-items:center;gap:8px}
   .rgb{height:8px;background:var(--border-soft);border-radius:99px;overflow:hidden}
-  .rgb i{display:block;height:100%;background:linear-gradient(90deg,#17B99C,var(--amber),#f5384e);border-radius:99px}
+  .rgb i{display:block;height:100%;background:linear-gradient(90deg,#4f8cff,var(--amber),#f5384e);border-radius:99px}
   .rg-r em{font-style:normal;text-align:right;font-weight:800;font-size:13px}
   .rg-n{grid-column:1/-1;font-size:11.5px;color:var(--sub-2);line-height:1.55;border-top:1px solid var(--border-soft);padding-top:8px}
   .sg-n u{display:block;text-decoration:none;font-size:11px;color:var(--sub);font-weight:700;margin-top:3px}
@@ -3465,7 +3465,7 @@ html[data-theme="dark"] .mkt-tabs button.on{background:linear-gradient(135deg,#3
 .uss-bar{height:7px;border-radius:99px;background:var(--border-soft);overflow:hidden;margin-bottom:9px}
 .uss-bar i{display:block;height:100%;border-radius:99px}
 .uss-bar i.up{background:linear-gradient(90deg,#ff9a8b,#e5484d)}
-.uss-bar i.down{background:linear-gradient(90deg,#9ec5ff,#00A88A)}
+.uss-bar i.down{background:linear-gradient(90deg,#9ec5ff,#2f7ae5)}
 .uss-m{font-size:11.5px;color:var(--sub-2);font-weight:700;line-height:1.9}
 .uss-t{display:inline-block;background:var(--border-soft);border-radius:7px;padding:2px 8px;margin:0 3px 3px 0;
   cursor:pointer;color:var(--fg);font-weight:700}
@@ -5246,14 +5246,14 @@ html[data-theme="dark"] .vp-lgd .sw.up{background:rgba(248,113,113,.75)}
 .vp-split{margin-bottom:11px}
 .vp-bar{display:flex;height:11px;border-radius:99px;overflow:hidden;background:var(--border-soft)}
 .vp-bar i{display:block;height:100%}
-.vp-bar .d{background:linear-gradient(90deg,#008F75,#5CEBD3)}
+.vp-bar .d{background:linear-gradient(90deg,#2563eb,#60a5fa)}
 .vp-bar .o{background:linear-gradient(90deg,#fb7185,#e5443b)}
 .vp-bar-lg{display:flex;justify-content:space-between;gap:12px;margin-top:7px}
 .vp-bar-lg span{font-size:11px;font-weight:700;color:var(--sub);line-height:1.4}
 .vp-bar-lg span.o{text-align:right}
 .vp-bar-lg b{display:block;font-size:15px;font-weight:900;letter-spacing:-.4px}
-.vp-bar-lg .d b{color:#008F75}.vp-bar-lg .o b{color:var(--up)}
-html[data-theme="dark"] .vp-bar-lg .d b{color:#5CEBD3}
+.vp-bar-lg .d b{color:#2563eb}.vp-bar-lg .o b{color:var(--up)}
+html[data-theme="dark"] .vp-bar-lg .d b{color:#60a5fa}
 .vp-bar-lg i{display:block;font-style:normal;font-size:10px;font-weight:600;color:var(--sub-2);margin-top:1px}
 
 /* 자세한 수치 — 접어 둔다 */
@@ -11632,3 +11632,75 @@ html[data-theme="dark"] .wl-mini.on,html[data-theme="dark"] .afx-g.on,html[data-
 .pf-presets button{border-radius:999px;font-weight:700}
 html[data-theme="dark"] .mkt-tabs button.on{background:linear-gradient(180deg,#3AEBCB,var(--mint-strong))!important;color:#04231E!important;border-color:transparent!important}
 html[data-theme="dark"] .sub-nav button.on,html[data-theme="dark"] .mkt-tabs button.on,html[data-theme="dark"] .scr-run,html[data-theme="dark"] .ai-toggle,html[data-theme="dark"] .pf-go,html[data-theme="dark"] .evt-tabs button.on,html[data-theme="dark"] .evt-go,html[data-theme="dark"] .thm-sorts button.on,html[data-theme="dark"] .etf-chips button.on,html[data-theme="dark"] .idx-chips button.on,html[data-theme="dark"] .main-nav button.on{color:#04231E!important}
+
+/* ══ 19. [v18.0.1] 딥 민트 히어로 위 상승(빨강)·하락(파랑) 대비 보강 ─────────
+   딥 민트 그라데이션(#28D6B4→#04574A 라이트 · #16B596→#043A31 다크) 위에서
+   원색 상승(#f5384e)·하락(#2f74ff)은 대비가 1.0~1.3:1 밖에 안 돼 읽히지 않았다.
+   등락 숫자는 흰색 반투명 캡슐(--hero-pill) 위에 고대비 상승·하락 잉크를 얹어
+   그라데이션 밝기와 무관하게 WCAG AA(4.5:1 이상)를 확보한다.
+   상승=빨강·하락=파랑 의미는 그대로 유지한다. */
+:root{--hero-up:#C2132B;--hero-down:#1650D8;--hero-flat:#3E4E52;--hero-pill:rgba(255,255,255,.94);--hero-pill-b:rgba(255,255,255,.72)}
+html[data-theme="dark"]{--hero-up:#C2132B;--hero-down:#1650D8;--hero-flat:#3E4E52;--hero-pill:rgba(255,255,255,.92);--hero-pill-b:rgba(255,255,255,.62)}
+
+/* 홈 — 총자산 히어로: 평가손익·수익률 */
+#view-home .hero-assets .row b.up,
+#view-home .hero-assets .row b.down,
+#view-home .hero-assets .row b.flat,
+.hero-duo .hero-assets .row b.up,
+.hero-duo .hero-assets .row b.down,
+.hero-duo .hero-assets .row b.flat{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:1px 8px 0;margin-left:2px;border-radius:999px;
+  background:var(--hero-pill);border:1px solid var(--hero-pill-b);
+  box-shadow:0 4px 12px rgba(2,40,32,.18),inset 0 1px 0 rgba(255,255,255,.9);
+  font-weight:800;letter-spacing:-.2px;line-height:1.5;
+  -webkit-text-fill-color:currentColor;text-shadow:none!important;
+}
+#view-home .hero-assets .row b.up,.hero-duo .hero-assets .row b.up{color:var(--hero-up)!important}
+#view-home .hero-assets .row b.down,.hero-duo .hero-assets .row b.down{color:var(--hero-down)!important}
+#view-home .hero-assets .row b.flat,.hero-duo .hero-assets .row b.flat{color:var(--hero-flat)!important}
+
+/* 주문 화면 — 딥 민트 히어로: 현재가·전일 대비 */
+.stock-order-screen .order-stock-quote{
+  width:fit-content;max-width:100%;
+  padding:8px 16px 7px;border-radius:22px;
+  background:var(--hero-pill);border:1px solid var(--hero-pill-b);
+  box-shadow:0 10px 26px rgba(2,40,32,.22),inset 0 1px 0 rgba(255,255,255,.9);
+}
+.stock-order-screen .order-stock-quote strong{text-shadow:none!important}
+.stock-order-screen .order-stock-quote strong.up{color:var(--hero-up)!important}
+.stock-order-screen .order-stock-quote strong.down{color:var(--hero-down)!important}
+.stock-order-screen .order-stock-quote strong.flat{color:var(--hero-flat)!important}
+.stock-order-screen #orderStockChange{color:#3D4D51!important}
+.stock-order-screen #orderStockChange.up{color:var(--hero-up)!important}
+.stock-order-screen #orderStockChange.down{color:var(--hero-down)!important}
+.stock-order-screen #orderStockChange.flat{color:var(--hero-flat)!important}
+@media (max-width:768px){
+  .stock-order-screen .order-stock-quote{padding:6px 13px 5px;border-radius:18px}
+  .stock-order-screen .order-stock-quote strong{font-size:26px}
+}
+
+/* 해외 주식 — 미국 증시 히어로: 시장 폭 상승▲/하락▼ 카운트 · 캡션 */
+.uz-hero .uz-hf-l b.up,.uz-hero .uz-hf-l b.dn{
+  display:inline-flex;align-items:center;
+  padding:1px 7px 0;border-radius:999px;margin-right:2px;
+  background:var(--hero-pill);border:1px solid var(--hero-pill-b);
+  box-shadow:0 3px 10px rgba(2,40,32,.18);
+  font-weight:900;letter-spacing:-.1px;
+}
+.uz-hero .uz-hf-l b.up{color:var(--hero-up)!important}
+.uz-hero .uz-hf-l b.dn{color:var(--hero-down)!important}
+.uz-hero .uz-hf-l{color:rgba(255,255,255,.88)}
+.uz-hero .uz-hf-l em{color:rgba(255,255,255,.82)}
+.uz-hero .uz-hf-wait{color:rgba(255,255,255,.86)}
+.uz-hero .uz-breadth i.up{background:#FFD2D8}
+.uz-hero .uz-breadth i.dn{background:#CFE0FF}
+html[data-theme="dark"] .uz-hero .uz-breadth i.up{background:#FFD2D8!important}
+html[data-theme="dark"] .uz-hero .uz-breadth i.dn{background:#CFE0FF!important}
+
+/* 이벤트 히어로 — 통계 숫자(민트로 끝나는 텍스트 그라데이션 → 민트 위 소멸)를 밝은 단색으로 */
+.evt-hero .eh-s b{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;
+  color:#FFF4D6!important;-webkit-text-fill-color:#FFF4D6!important;text-shadow:0 1px 12px rgba(2,40,32,.35)}
+
+/* 딥 민트 꼬리말 — 저작권·버전 메타 대비 보강 */
+.site-foot .sf-meta{color:rgba(200,228,222,.8);border-top-color:rgba(255,255,255,.10)}
