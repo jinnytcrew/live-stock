@@ -335,7 +335,7 @@ const main = async () => {
       await view(pg, 'search', 1800); await shot(pg, `${pfx}-02-search`);
       await view(pg, 'watch', 900); await shot(pg, `${pfx}-03-watch`);
       await view(pg, 'account', 1200); await shot(pg, `${pfx}-04-account`);
-      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } }); await pg.waitForTimeout(2200); await shot(pg, `${pfx}-05-trade`);
+      await pg.evaluate((c) => { try { window.__diag.openTrade(c); } catch (e) { } }, process.env.MINT_CODE || '005930'); await pg.waitForTimeout(2200); await shot(pg, `${pfx}-05-trade`);
       await view(pg, 'trade', 400);
       await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); }); await pg.waitForTimeout(1500); await shot(pg, `${pfx}-06-order`);
       await view(pg, 'aitrade', 1200); await shot(pg, `${pfx}-07-aitrade`);
@@ -410,7 +410,7 @@ const main = async () => {
       await boot(pg, theme);
       const out = {};
       await view(pg, 'home', 1500); out.home = await pg.evaluate(SCAN_HERO, HERO_SEL);
-      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } }); await pg.waitForTimeout(2000);
+      await pg.evaluate((c) => { try { window.__diag.openTrade(c); } catch (e) { } }, process.env.MINT_CODE || '005930'); await pg.waitForTimeout(2000);
       await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); }); await pg.waitForTimeout(1500);
       out.order = await pg.evaluate(SCAN_HERO, HERO_SEL);
       await view(pg, 'us', 2600); out.us = await pg.evaluate(SCAN_HERO, HERO_SEL);
