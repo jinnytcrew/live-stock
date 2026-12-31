@@ -9258,15 +9258,20 @@ const _tzF={}, _tzC={};
 function nowTz(tz){
   const now=Date.now(), c=_tzC[tz];
   if(c&&now-c.at<250)return c.v;
-  try{const f=_tzF[tz]||(_tzF[tz]=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}));
+  try{const f=_tzF[tz]||(_tzF[tz]=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}));
     const p=f.formatToParts(new Date());
     const o={};p.forEach(x=>o[x.type]=x.value);const wd={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6}[o.weekday];
     const h=parseInt(o.hour)%24,mi=parseInt(o.minute),se=parseInt(o.second||'0');
-    const v={wd,hm:h*60+mi,hms:h*3600+mi*60+se};
+    const v={wd,hm:h*60+mi,hms:h*3600+mi*60+se,iso:o.year+'-'+o.month+'-'+o.day};
     _tzC[tz]={at:now,v};
-    return v;}catch(e){return {wd:0,hm:0,hms:0};}
+    return v;}catch(e){return {wd:0,hm:0,hms:0,iso:''};}
 }
-function tzDateIso(tz){try{return new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}catch(e){return '';}}
+/* ══ [v18.0.3] tzDateIso — 호출마다 new Intl.DateTimeFormat 을 만들던 것을 nowTz 캐시로 통합
+   [무엇이 문제였나] 종목 목록 100행을 그리면 행마다 nxtCapability·mktBadgeHtml →
+   krShift/krSpecialLabel/isKrTradingDay 가 tzDateIso 를 불러, Intl.DateTimeFormat
+   객체를 수백 개 새로 만들었다(실측: 검색 화면 열기 클릭 한 번에 JS 550ms 중 500ms).
+   [고침] nowTz 의 같은 250ms 캐시 결과에서 날짜(iso)까지 꺼내 쓴다 — 생성 비용 0. */
+function tzDateIso(tz){try{return nowTz(tz).iso||'';}catch(e){return '';}}
 function isKrTradingDay(){const t=nowTz('Asia/Seoul');if(t.wd===0||t.wd===6)return false;return !KR_HOLIDAYS[tzDateIso('Asia/Seoul')];}
 function isUsTradingDay(){const t=nowTz('America/New_York');if(t.wd===0||t.wd===6)return false;return !US_HOLIDAYS[tzDateIso('America/New_York')];}
 /* ══════════ [v3.8] 국내 주식 거래시간 통합 모델 ══════════════════════════
@@ -13304,10 +13309,38 @@ function srchRows(){
   const key=(stockAll?stockAll.length:0)+'/'+(etfList?etfList.length:0);
   if(_srchIdx&&_srchIdxKey===key)return _srchIdx;
   const rows=[];
-  (stockAll||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:x.market||'',kind:'',tag:''}); });
-  (etfList||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:'',kind:'ETF',tag:''}); });
+  /* [v18.0.3] 정규화 이름(_n)·소문자 코드(_c)를 인덱스 만들 때 한 번만 계산해 둔다 —
+     타이핑마다 전 종목(3,600여 건)의 이름을 정규식으로 다시 정리하던 비용 제거. */
+  (stockAll||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:x.market||'',kind:'',tag:'',_n:srchNorm(x.name),_c:String(x.code).toLowerCase()}); });
+  (etfList||[]).forEach(x=>{ if(x&&x.code&&x.name)rows.push({code:String(x.code),name:String(x.name),market:'',kind:'ETF',tag:'',_n:srchNorm(x.name),_c:String(x.code).toLowerCase()}); });
   _srchIdx=rows; _srchIdxKey=key;
   return rows;
+}
+/* srchScore 와 같은 판정을 미리 정규화해 둔 행(_n/_c)에 대해 수행한다 */
+function srchScoreRow(x,q,qn){
+  if(!qn)return 9;
+  const n=x._n||'';
+  if(n===qn)return 0;
+  if(n.startsWith(qn))return 1;
+  if(n.indexOf(qn)>=0){
+    const spaced=(x._sp!==undefined)?x._sp:(x._sp=String(x.name||'').toLowerCase().replace(/[^0-9a-z가-힣ㄱ-ㅎ]+/g,' '));
+    const qraw=String(q||'').toLowerCase().trim().replace(/\s+/g,' ');
+    if(qraw){
+      const at=spaced.indexOf(qraw);
+      if(at>=0){
+        const before=at===0?' ':spaced[at-1];
+        const after=spaced[at+qraw.length]||' ';
+        if(before===' '&&after===' ')return 2;
+      }
+    }
+    return 3;
+  }
+  const c=x._c||'';
+  if(c&&c===qn)return 1;
+  if(c&&c.startsWith(qn))return 4;
+  if(c&&c.indexOf(qn)>=0)return 5;
+  if(/^[ㄱ-ㅎ]{2,}$/.test(String(q||''))){ try{ if(choOf(x.name).includes(q))return 6; }catch(e){} }
+  return 9;
 }
 function stockRow(code,name,market,tag,rank,hl){
   const s=byCode[code];
@@ -13450,7 +13483,10 @@ function srCandlePaint(code){
     cv.style.display='';
     const dprF=Math.min(2,window.devicePixelRatio||1);
     const WF=cv.clientWidth||26, HF=cv.clientHeight||44;
-    cv.width=WF*dprF; cv.height=HF*dprF;
+    /* [v18.0.3] 크기가 그대로면 캔버스 속성(width/height)을 다시 쓰지 않는다 —
+       쓸 때마다 버퍼를 새로 잡고 레이아웃이 흔들렸다(시세 갱신마다 행 수만큼). */
+    if(cv.width!==Math.round(WF*dprF))cv.width=Math.round(WF*dprF);
+    if(cv.height!==Math.round(HF*dprF))cv.height=Math.round(HF*dprF);
     const xf=cv.getContext('2d'); if(!xf)return;
     xf.setTransform(dprF,0,0,dprF,0,0); xf.clearRect(0,0,WF,HF);
     const bwF=Math.max(6,Math.min(10,Math.round(WF*0.52)));
@@ -13470,7 +13506,8 @@ function srCandlePaint(code){
 
   const dpr=Math.min(2,window.devicePixelRatio||1);
   const W=cv.clientWidth||26, H=cv.clientHeight||44;
-  cv.width=W*dpr; cv.height=H*dpr;
+  if(cv.width!==Math.round(W*dpr))cv.width=Math.round(W*dpr);
+  if(cv.height!==Math.round(H*dpr))cv.height=Math.round(H*dpr);
   const x=cv.getContext('2d'); if(!x)return;
   x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,H);
 
@@ -14236,15 +14273,42 @@ function rankSection(){
      국내는 내부적으로 '조회수' 경로를 쓰지만, 탭 이름이 '거래대금'인데
      목록 위에 '조회수 상위'라고 적히면 어느 쪽이 맞는지 알 수 없게 된다. */
   const shownTab=searchRankTab;
+  /* [v18.0.3] 이 HTML 이 어떤 데이터로 만들어졌는지 표시 — 같은 데이터면 화면을 다시 열 때
+     innerHTML 을 통째로 다시 만들지 않고 그대로 재사용한다(DOM·스크롤·캔버스 유지). */
+  try{ window.__rankHtmlKey=searchMkt+'|'+tab+'|'+(rankAt[tab]||0)+'|'+(rankStale[tab]?1:0)+'|'+items.length+'|'+items[0].code+'|'+items[items.length-1].code; }catch(e){}
   return nxtNote+`<div class="rank-note">${shownTab} 상위 <b>${items.length}</b>종목 · 네이버 금융 기준${rankStale[tab]?' · <b>마지막 거래일 기준</b> (개장 후 자동 갱신)':''}${fillNote}</div>`
     +items.map((x,i)=>stockRow(x.code,x.name,(byCode[x.code]&&byCode[x.code].market)||'','',i+1)).join('');
+}
+/* [v18.0.3] 검색 렌더 코얼레싱 — 시세 도착·원격 자동완성·전 종목 로드가 거의 같은 순간에
+   각자 renderSearch() 를 불러 같은 목록을 2~4번 다시 만들었다. 한 프레임에 한 번만 그린다. */
+let _srchSoonRaf=0;
+function renderSearchSoon(){
+  if(_srchSoonRaf)return;
+  _srchSoonRaf=requestAnimationFrame(()=>{ _srchSoonRaf=0; try{ if(currentView==='search')renderSearch(); }catch(e){} });
 }
 function renderSearch(){
   const q=($('searchInput').value||'').trim();
   const ql=q.toLowerCase().replace(/\s+/g,'');
   /* [v4.38] 시장 탭은 '순위'를 나누는 장치다. 검색어를 넣으면 국내·해외를 함께 보여 주므로 감춘다. */
   {const mt=$('searchMktTabs'); if(mt)mt.hidden=!!q;}
-  if(!q){ $('searchResults').classList.remove('two-col');$('searchResults').innerHTML=rankSection(); bindStockClicks($('searchResults')); bindRankRetry(); paintRankBox($('searchResults')); return; }
+  if(!q){
+    const box=$('searchResults'); box.classList.remove('two-col');
+    /* [v18.0.3] 같은 순위 데이터로 이미 그려 둔 목록이 있으면 통째로 다시 만들지 않는다.
+       (다른 화면에 갔다 돌아올 때마다 100행 innerHTML 을 다시 파싱·레이아웃하던 비용 제거) */
+    const tabK=(searchRankTab==='거래대금')?'조회수':searchRankTab;
+    if(searchMkt!=='us'&&box._rankKey&&box._rankKey===window.__rankHtmlKey&&(rankAt[tabK]||0)&&box.querySelector('.sr[data-code]')){
+      bindRankRetry();
+      if(searchMkt==='us')paintRankBox(box);
+      return;
+    }
+    const html=rankSection();
+    box.innerHTML=html;
+    box._rankKey=(searchMkt!=='us'&&rankAt[tabK])?(window.__rankHtmlKey||''):'';
+    bindStockClicks(box); bindRankRetry();
+    if(searchMkt==='us')paintRankBox(box);      /* kr 목록은 bindStockClicks 가 srCandlesPaint 를 이미 부른다 */
+    return;
+  }
+  try{ const _sb=$('searchResults'); if(_sb)_sb._rankKey=''; }catch(e){}   /* [v18.0.3] 검색 결과로 바뀌면 순위 목록 재사용 표시를 지운다 */
   /* [v4.28] 해외(미국) 매치 — 티커·한글·영문 어느 쪽으로든 걸리면 국내 결과 위에 얹는다 */
   /* [v4.74] 내장 → 전 종목 목록 → 원격 순으로 넓혀 간다 */
   const usSeen=new Set();
@@ -14257,18 +14321,19 @@ function renderSearch(){
     usRegister({t:x.t,sfx:(usMeta[x.t]&&usMeta[x.t].sfx)||x.sfx||null,kr:'',en:x.en,etf:x.etf});
     usSeen.add(x.t); usHit.push([x.t]);
   });
-  usAllLoad(()=>{ if(currentView==='search'&&($('searchInput').value||'').trim()===q)renderSearch(); });
+  usAllLoad(()=>{ if(currentView==='search'&&($('searchInput').value||'').trim()===q)renderSearchSoon(); });
   usSearchRemote(q,(items)=>{ if(!items||!items.length)return;
-    setTimeout(()=>{ if(currentView==='search'&&($('searchInput').value||'').trim()===q)renderSearch(); },0); });
-  // (1) 내장 종목
-  const local=STOCKS.filter(([n,c])=>srchScore(n,c,q)<9)
-    .map(([n,c,t])=>({code:c,name:n,market:(byCode[c]&&byCode[c].market)||'',kind:'',tag:t,sc:srchScore(n,c,q)}));
+    setTimeout(()=>{ if(currentView==='search'&&($('searchInput').value||'').trim()===q)renderSearchSoon(); },0); });
+  // (1) 내장 종목 — 점수는 한 번만 계산한다(예전엔 filter·map 에서 두 번)
+  const qnS=srchNorm(q);
+  const local=[];
+  STOCKS.forEach(([n,c,t])=>{ const sc=srchScore(n,c,q); if(sc<9)local.push({code:c,name:n,market:(byCode[c]&&byCode[c].market)||'',kind:'',tag:t,sc}); });
   /* (2) 전 종목 + ETF — '포함'만 되면 모두 즐겨찾는다(정규화 인덱스) */
   const allHit=[];
-  srchRows().forEach(x=>{ const sc=srchScore(x.name,x.code,q); if(sc<9)allHit.push({code:x.code,name:x.name,market:x.market,kind:x.kind,tag:x.tag,sc}); });
+  srchRows().forEach(x=>{ const sc=srchScoreRow(x,q,qnS); if(sc<9)allHit.push({code:x.code,name:x.name,market:x.market,kind:x.kind,tag:x.tag,sc}); });
   // (3) 원격 자동완성(주식 등) — 로컬 목록에 없는 종목(ETN·신규상장) 보충용
   if(remoteCache[q]===undefined){remoteCache[q]=null;
-    fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{remoteCache[q]=j.items||[];renderSearch();}).catch(()=>{remoteCache[q]=[];});}
+    fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{remoteCache[q]=j.items||[];renderSearchSoon();}).catch(()=>{remoteCache[q]=[];});}
   const rem=(remoteCache[q]||[]).map(x=>({code:x.code,name:x.name,market:x.market||'',kind:x.kind||'',tag:'',sc:Math.min(srchScore(x.name,x.code,q),7)}));
   // 병합(코드 기준 중복 제거) — 점수가 낮은(더 정확한) 쪽을 남긴다
   const map=new Map();
@@ -14309,7 +14374,7 @@ function renderSearch(){
      if(x.market==='US'||usMeta[t])usTicks.push(t); else krCodes.push(x.code);
    });
    const repaint=()=>{ if(currentView==='search'&&(($('searchInput')||{}).value||'').trim()===_q){
-     window.__sfq=_q; renderSearch(); } };
+     window.__sfq=_q; renderSearchSoon(); } };
    primeQuotes(krCodes).then(()=>{ if(window.__sfq!==_q)repaint(); });
    if(usTicks.length){
      /* 아직 시세가 없는 것만 요청한다 — 이미 받아 둔 종목까지 다시 부르지 않는다 */

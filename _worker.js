@@ -16309,17 +16309,17 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.2",
-  releasedAt: "2026-12-31 18:50",
+  version: "18.0.3",
+  releasedAt: "2026-12-31 20:10",
   notes: [
-    "🎨 v18.0.2 전면 리뉴얼 — Apple 레이아웃 · One UI UX · 연한 파스텔 민트 디자인 시스템",
-    "좌측 프로스티드 글래스 레일(데스크톱) · 그룹드 카드 드로어 + 프로필 헤더 + 타일 그리드 + 유틸 바(모바일)",
-    "종목 상세 — Apple Stocks 히어로(로고·명·코드·큰 현재가·등락 알약 배지·툴바) + 알약 세그먼트 탭 + 넓은 차트 카드",
-    "주문·호가 — 모던 호가 카드(잔량 바 240ms) · 큰 숫자 스텝퍼 · 엄지 퀵칩 · 라운드 매수/매도 CTA",
-    "홈 — MY 관심종목·인기 티커 제거 · 인사말 아래 컴팩트 내 계좌 현황 · 캡슐 내비 흰 줄 제거",
-    "연한 민트 톤 전면 — #E9FBF5/#D6F6EB/#C4F1E2 · 차콜 잉크 #0F2923 · 상승 빨강 · 하락 파랑",
-    "MTS 숫자 틱 — 배경 박스 없이 숫자만(색 짚기+2px 롤) · 뷰/드로어/모달 전환 모션 · 움직임 줄이기 존중",
-    "기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 803"
+    "⚡ v18.0.3 성능 — 클릭·탭·종목검색 전환·사이드바 개폐 렉 제거",
+    "종목 검색 목록 렌더 550ms → 30ms — 행마다 Intl 날짜 포맷을 새로 만들던 계산을 캐시로 통합",
+    "검색 순위 — 같은 데이터면 DOM 재사용 · 검색어 결과는 한 프레임에 한 번만 렌더 · 입력마다 이름 정규화 반복 제거",
+    "검색 목록 100행 — 화면 밖 행 content-visibility 적용(옛 .srow 규칙이 .sr 로 바뀌며 빠져 있던 것 복구)",
+    "드로어·스크림·탭바·헤더·스티키 탭·토스트의 backdrop-filter 블러 전면 제거 → 불투명 파스텔 민트 서피스",
+    "버튼 전역 transition 에서 box-shadow 제거 · 드로어 200ms·뷰 전환 160ms translate3d 모션",
+    "홈 치비 로봇 — SVG 내부 무한 애니메이션을 바깥 svg 합성 transform 으로 옮겨 유휴 메인스레드 점유 제거",
+    "디자인·기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 804"
   ]
 };
 
@@ -20383,7 +20383,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.2";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.3";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20749,7 +20749,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-31 18:50"; BUNDLED_VERSION.notes = ["🎨 v18.0.2 전면 리뉴얼 — Apple 레이아웃 · One UI UX · 연한 파스텔 민트 디자인 시스템","좌측 프로스티드 글래스 레일(데스크톱) · 그룹드 카드 드로어 + 프로필 헤더 + 타일 그리드 + 유틸 바(모바일)","종목 상세 — Apple Stocks 히어로(로고·명·코드·큰 현재가·등락 알약 배지·툴바) + 알약 세그먼트 탭 + 넓은 차트 카드","주문·호가 — 모던 호가 카드(잔량 바 240ms) · 큰 숫자 스텝퍼 · 엄지 퀵칩 · 라운드 매수/매도 CTA","홈 — MY 관심종목·인기 티커 제거 · 인사말 아래 컴팩트 내 계좌 현황 · 캡슐 내비 흰 줄 제거","연한 민트 톤 전면 — #E9FBF5/#D6F6EB/#C4F1E2 · 차콜 잉크 #0F2923 · 상승 빨강 · 하락 파랑","MTS 숫자 틱 — 배경 박스 없이 숫자만(색 짚기+2px 롤) · 뷰/드로어/모달 전환 모션 · 움직임 줄이기 존중","기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 803"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-31 18:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-31 20:10"; BUNDLED_VERSION.notes = ["⚡ v18.0.3 성능 — 클릭·탭·종목검색 전환·사이드바 개폐 렉 제거","종목 검색 목록 렌더 550ms → 30ms — 행마다 Intl 날짜 포맷을 새로 만들던 계산을 캐시로 통합","검색 순위 — 같은 데이터면 DOM 재사용 · 검색어 결과는 한 프레임에 한 번만 렌더 · 입력마다 이름 정규화 반복 제거","검색 목록 100행 — 화면 밖 행 content-visibility 적용(옛 .srow 규칙이 .sr 로 바뀌며 빠져 있던 것 복구)","드로어·스크림·탭바·헤더·스티키 탭·토스트의 backdrop-filter 블러 전면 제거 → 불투명 파스텔 민트 서피스","버튼 전역 transition 에서 box-shadow 제거 · 드로어 200ms·뷰 전환 160ms translate3d 모션","홈 치비 로봇 — SVG 내부 무한 애니메이션을 바깥 svg 합성 transform 으로 옮겨 유휴 메인스레드 점유 제거","디자인·기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 804"];; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-31 20:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
