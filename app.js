@@ -31543,3 +31543,50 @@ try {
   });
 } catch (e) { }
 
+
+/* ══ [v18.0.2] 전체 메뉴 드로어/레일 — 프로필 헤더·유틸리티 바 배선 ──────────
+   · 프로필 헤더 이름·아바타는 헤더 userchip(#uName/#uAv)을 그대로 따라간다(옵저버).
+   · 테마 버튼: settings.theme 을 light/dark 로 전환(설정 모달과 같은 경로).
+   · 로그아웃: 프로필 모달의 기존 #pmLogout 로직을 그대로 실행한다.
+   데이터·API 계약 변경 없음. */
+try {
+  const uN = $('uName'), uA = $('uAv'), mN = $('mnName'), mA = $('mnAv');
+  const syncMn = () => {
+    try {
+      if (mN && uN) mN.textContent = String(uN.textContent || '게스트').trim() || '게스트';
+      if (mA && uA) { mA.textContent = String(uA.textContent || '?').trim() || '?'; if (uA.style && uA.style.background) mA.style.background = uA.style.background; }
+    } catch (e) { }
+  };
+  if (uN && window.MutationObserver) new MutationObserver(syncMn).observe(uN, { childList: true, characterData: true, subtree: true });
+  if (uA && window.MutationObserver) new MutationObserver(syncMn).observe(uA, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  syncMn();
+
+  const mt = $('mnTheme');
+  const paintMnTheme = () => {
+    try {
+      if (!mt) return;
+      const dk = document.documentElement.getAttribute('data-theme') === 'dark';
+      const sp = mt.querySelector('span'), ic = mt.querySelector('.mn-ic');
+      if (sp) sp.textContent = dk ? '라이트 모드' : '다크 모드';
+      if (ic) ic.textContent = dk ? '☀️' : '🌙';
+    } catch (e) { }
+  };
+  if (mt) mt.onclick = () => {
+    try {
+      const dk = document.documentElement.getAttribute('data-theme') === 'dark';
+      settings.theme = dk ? 'light' : 'dark';
+      try { saveSettings(); } catch (e) { }
+      try { applyTheme(); } catch (e) { }
+      try { refreshColors(); } catch (e) { }
+      try { renderSettingsUI(); } catch (e) { }
+      paintMnTheme();
+    } catch (e) { }
+  };
+  if (window.MutationObserver) new MutationObserver(paintMnTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  paintMnTheme();
+
+  const ml = $('mnLogout');
+  if (ml) ml.onclick = () => { try { const b = $('pmLogout'); if (b) b.click(); } catch (e) { } };
+  const mp = $('mnProfileGo');
+  if (mp) mp.onclick = () => { try { const nav = $('mainNav'); if (nav) nav.classList.remove('open'); document.body.classList.remove('menu-open'); const b = $('profileBtn'); if (b) b.click(); } catch (e) { } };
+} catch (e) { }

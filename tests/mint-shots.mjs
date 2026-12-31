@@ -293,7 +293,7 @@ const main = async () => {
     await pg.waitForTimeout(300);
   };
   const shot = async (pg, name, full = false) => {
-    await pg.evaluate(() => { document.querySelectorAll('#updGate,#permGate,#permBanner').forEach(o => o.remove()); });
+    await pg.evaluate(() => { document.querySelectorAll('#updGate,#permGate,#permBanner').forEach(o => o.remove()); const tw = document.getElementById('toastWrap'); if (tw) tw.innerHTML = ''; });
     const scan = await pg.evaluate(SCAN);
     report[name] = scan;
     await pg.screenshot({ path: path.join(OUT, name + '.png'), fullPage: full });
@@ -336,6 +336,14 @@ const main = async () => {
       await view(pg, 'watch', 900); await shot(pg, `${pfx}-03-watch`);
       await view(pg, 'account', 1200); await shot(pg, `${pfx}-04-account`);
       await pg.evaluate((c) => { try { window.__diag.openTrade(c); } catch (e) { } }, process.env.MINT_CODE || '005930'); await pg.waitForTimeout(2200); await shot(pg, `${pfx}-05-trade`);
+      /* [v18.0.2] 종목 상세 — 차트 탭·호가 탭 캡처(알약 세그먼트·모던 호가 카드 검증) */
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="chart"]'); if (b) b.click(); }); await pg.waitForTimeout(1600);
+      console.log('scroll chart', await pg.evaluate(() => { const t = document.querySelector('#stockDetailScreen .info-tabs'); if (!t) return 'no-tabs'; const r = t.getBoundingClientRect(); window.scrollTo(0, Math.max(0, window.scrollY + r.top - 70)); return { y: Math.round(window.scrollY), top: Math.round(r.top), docH: document.documentElement.scrollHeight }; })); await pg.waitForTimeout(700);
+      await pg.evaluate(() => { const t = document.querySelector('#stockDetailScreen .info-tabs'); if (t) { const r = t.getBoundingClientRect(); window.scrollTo(0, Math.max(0, window.scrollY + r.top - 70)); } }); await pg.waitForTimeout(300); await shot(pg, `${pfx}-05b-trade-chart`);
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="asking"]'); if (b) b.click(); }); await pg.waitForTimeout(1900);
+      console.log('scroll asking', await pg.evaluate(() => { const t = document.querySelector('#stockDetailScreen .info-tabs'); if (!t) return 'no-tabs'; const r = t.getBoundingClientRect(); window.scrollTo(0, Math.max(0, window.scrollY + r.top - 70)); return { y: Math.round(window.scrollY), top: Math.round(r.top) }; })); await pg.waitForTimeout(500); await shot(pg, `${pfx}-05c-trade-asking`);
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="summary"]'); if (b) b.click(); }); await pg.waitForTimeout(600);
+      await pg.evaluate(() => window.scrollTo(0, 0));
       await view(pg, 'trade', 400);
       await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); }); await pg.waitForTimeout(1500); await shot(pg, `${pfx}-06-order`);
       await view(pg, 'aitrade', 1200); await shot(pg, `${pfx}-07-aitrade`);
@@ -378,7 +386,10 @@ const main = async () => {
         const hr = host.getBoundingClientRect(); if (!hr.width || !hr.height) return;
         const hcs = getComputedStyle(host);
         let stops = stopsOf(hcs); if (!stops.length) { const bc = P(hcs.backgroundColor); stops = [bc && bc.a > 0.5 ? bc : { r: 255, g: 255, b: 255, a: 1 }]; }
-        if (!stops.some(s => L(s) < 0.4)) return;   /* 밝은 패널은 딥 민트 히어로가 아니다 */
+        /* [v18.0.2] 연한 파스텔 민트 히어로까지 전수 점검 — 밝은 히어로를 건너뛰던 조건을 없애고,
+           반투명 스톱(다크 틴트)은 페이지 기본 배경 위에 합성해 실제 보이는 색으로 대비를 잰다. */
+        const baseBg = document.documentElement.getAttribute('data-theme') === 'dark' ? { r: 6, g: 10, b: 11, a: 1 } : { r: 241, g: 245, b: 245, a: 1 };
+        stops = stops.map(s => (s.a < 1 ? mix(s, baseBg) : s));
         const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
         let n; const seen = new Set();
         while ((n = walker.nextNode())) {
