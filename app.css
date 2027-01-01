@@ -14822,3 +14822,74 @@ html[data-theme="dark"] .g2-fo-hero{background:radial-gradient(120% 130% at 100%
 /* ② 고급 서비스 '실시간 급등주 예측' 툴바 — [다시 스캔] 이 가로 스크롤 밖으로 잘려
    '다시 스…'로 보이던 문제. 위 #view-pro .pro-head-r 규칙을 flex-wrap:wrap 으로
    바꿔 모든 버튼이 한 화면 안에 들어오게 했다(overflow visible). */
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v18.2.3] 모바일(900px 미만) 보유 종목 — 카드형 · 좌우 스크롤 0px
+   ──────────────────────────────────────────────────────────────────────────────
+   [요청] "보유 종목의 모든 데이터를 좌우 스크롤 안 해도 한 눈에 다 보이도록"
+   [이전] 640px 미만은 9열 표를 730px 폭으로 두고 가로 스크롤(첫 열 고정)이었다.
+          현재가·평가금액·수익률이 화면 밖에 있어 '좌우로 밀면 …' 안내가 필요했다.
+   [지금] 900px 미만은 표를 숨기고 카드 목록(#holdCards)을 보여 준다.
+          · 상단: [로고] 종목명 + 시장·코드  /  평가금액(굵게) + 평가손익(+수익률%)
+          · 하단: 수량 | 평단 | 현재가 | 비중  4칸 균등 그리드(라벨 위, 숫자 아래)
+          · 맨 아래 3px 슬림 비중 바
+          900px 이상(데스크톱)은 기존 9열 표 그대로.
+   ══════════════════════════════════════════════════════════════════════════════ */
+.hold-cards{display:none}
+@media (max-width:899px){
+  /* 안내문은 모바일에서 절대 뜨지 않는다 · 표는 비었을 때(is-empty)만 남긴다 */
+  .hold-scroll-tip{display:none!important}
+  .hold-wrap:not(.is-empty){display:none!important}
+  .hold-cards{display:flex;flex-direction:column;gap:10px}
+
+  .hcard{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--border);
+    border-radius:20px;box-shadow:var(--lift);padding:13px 14px 15px;cursor:pointer;
+    transition:transform .12s ease,box-shadow .16s ease;max-width:100%}
+  .hcard:active{transform:scale(.985);box-shadow:var(--shadow-h)}
+  html[data-theme="dark"] .hcard{background:var(--panel);border-color:var(--border)}
+
+  .hc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0}
+  .hc-l{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto}
+  .hc-l .lgo{flex:0 0 auto}
+  .hc-id{min-width:0;flex:1 1 auto}
+  .hc-nm{display:flex;flex-wrap:wrap;align-items:center;min-width:0}
+  .hc-nm .nm{font-size:14px;font-weight:800;line-height:1.32;letter-spacing:-.35px;color:var(--text);
+    overflow-wrap:anywhere;word-break:break-word}
+  .hc-nm .mkt-tag{margin-left:5px}
+  .hc-id .cd{display:block;font-size:10.5px;font-weight:600;color:var(--sub-2);margin-top:1px;
+    letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .hc-r{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+  .hc-ev{font-size:15.5px;font-weight:900;letter-spacing:-.45px;line-height:1.2;color:var(--text);
+    white-space:nowrap}
+  .hc-pl{font-size:12px;font-weight:800;line-height:1.25;letter-spacing:-.2px;white-space:nowrap}
+  .hc-pl span{font-weight:800}
+
+  .hc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+    margin-top:11px;padding-top:9px;border-top:1px solid var(--border-soft)}
+  .hc-c{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+  .hc-c i{font-style:normal;font-size:10.5px;font-weight:700;color:var(--sub);letter-spacing:-.1px;
+    line-height:1.3;white-space:nowrap}
+  .hc-c b{font-size:clamp(11.5px,3.25vw,14px);font-weight:800;letter-spacing:-.35px;line-height:1.3;
+    color:var(--text);white-space:nowrap;max-width:100%}
+  .hc-c b.up{color:var(--up)!important}
+  .hc-c b.down{color:var(--down)!important}
+  .hc-c b.flat{color:var(--flat)!important}
+
+  /* 맨 아래 3px 슬림 비중 바 — 카드 모서리에 맞춰 잘린다(overflow:hidden) */
+  .hc-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--border-soft)}
+  .hc-bar i{display:block;height:100%;border-radius:0 99px 99px 0;
+    background:linear-gradient(90deg,#5CEBD3,#00A887);transition:width .3s ease}
+  html[data-theme="dark"] .hc-bar{background:rgba(255,255,255,.06)}
+  html[data-theme="dark"] .hc-bar i{background:linear-gradient(90deg,#4EEDD0,#1DD1AF)}
+
+  /* 아주 좁은 폰(360px 이하) — 여백만 살짝 줄여 숫자 칸을 넓힌다 */
+  @media (max-width:374px){
+    .hcard{padding:12px 12px 14px;border-radius:18px}
+    .hc-l{gap:8px}
+    .hc-nm .nm{font-size:13.5px}
+    .hc-ev{font-size:15px}
+    .hc-pl{font-size:11.5px}
+    .hc-grid{gap:4px}
+  }
+}

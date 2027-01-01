@@ -1,12 +1,12 @@
 var BUNDLED_VERSION = {
-  version: "18.2.2",
-  releasedAt: "2027-01-01 22:55",
+  version: "18.2.3",
+  releasedAt: "2027-01-01 23:15",
   notes: [
-    "🐛 v18.2.2 — 토스트 중복 스택 수정 · '권한 허용 완료' 1회만 · 체크(✓) 아이콘",
-    "전역 toast() 중복 차단 — 같은 제목+본문이 떠 있으면 새로 쌓지 않고 유지 시간만 연장 · 4초 내 재표시 무시 · 동시 노출 최대 3개",
-    "'권한 허용 완료' 중복 호출 원인 제거 — 초기 상태·권한 감시(1.2초 폴링+onchange)·요청 응답·버튼 클릭이 겹쳐 finish() 가 2~3번 불리던 것을 1회 가드로 차단",
-    "권한 허용 완료 토스트 타입 buy(빨간 ▲) → ok(초록 ✓)",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 813 · SW v10.79"
+    "📊 v18.2.3 — 모바일 보유 종목 카드형 리뉴얼 · 좌우 스크롤 0px · 모든 값 한눈에",
+    "900px 미만 보유 종목 — 9열 가로 스크롤 표 → 카드형(상단 종목·평가금액·평가손익(+수익률) · 하단 수량·평단·현재가·비중 4칸 균등 · 맨 아래 3px 비중 바)",
+    "'좌우로 밀면 평단·평가금액·비중·봉까지 보입니다 →' 안내문 모바일 숨김",
+    "행 클릭(종목 상세·해외 openUS)·시세 틱 모션 그대로 · 데스크톱(900px 이상) 기존 넓은 표 유지",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 814 · SW v10.80"
   ]
 };
 
@@ -20391,7 +20391,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.2";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.3";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20488,9 +20488,9 @@ var worker_default = {
         prefer_related_applications: false,
         description: "\uC2E4\uC2DC\uAC04 \uC2DC\uC138\uB85C \uC5F0\uC2B5\uD558\uB294 \uAD6D\uB0B4\u00B7\uD574\uC678 \uC8FC\uC2DD \uBAA8\uC758\uD22C\uC790 \u00B7 v" + APP_VER,
         icons: [
-          { src: "/icon-192-v17-8-1.png?v=813", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "/icon-512-v17-8-1.png?v=813", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "/icon-maskable-512-v17-8-1.png?v=813", sizes: "512x512", type: "image/png", purpose: "maskable" }
+          { src: "/icon-192-v17-8-1.png?v=814", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icon-512-v17-8-1.png?v=814", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icon-maskable-512-v17-8-1.png?v=814", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       }, null, 2);
       return new Response(body, { headers: {
@@ -20757,7 +20757,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 22:55"; BUNDLED_VERSION.notes = ["🐛 v18.2.2 — 토스트 중복 스택 수정 · '권한 허용 완료' 1회만 · 체크(✓) 아이콘", "전역 toast() 중복 차단 — 같은 제목+본문이 떠 있으면 새로 쌓지 않고 유지 시간만 연장 · 4초 내 재표시 무시 · 동시 노출 최대 3개", "'권한 허용 완료' 중복 호출 원인 제거 — 초기 상태·권한 감시(1.2초 폴링+onchange)·요청 응답·버튼 클릭이 겹쳐 finish() 가 2~3번 불리던 것을 1회 가드로 차단", "권한 허용 완료 토스트 타입 buy(빨간 ▲) → ok(초록 ✓)", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 813 · SW v10.79"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 22:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 23:15"; BUNDLED_VERSION.notes = ["📊 v18.2.3 — 모바일 보유 종목 카드형 리뉴얼 · 좌우 스크롤 0px · 모든 값 한눈에", "900px 미만 보유 종목 — 9열 가로 스크롤 표 → 카드형(상단 종목·평가금액·평가손익(+수익률) · 하단 수량·평단·현재가·비중 4칸 균등 · 맨 아래 3px 비중 바)", "'좌우로 밀면 평단·평가금액·비중·봉까지 보입니다 →' 안내문 모바일 숨김", "행 클릭(종목 상세·해외 openUS)·시세 틱 모션 그대로 · 데스크톱(900px 이상) 기존 넓은 표 유지", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 814 · SW v10.80"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 23:15"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

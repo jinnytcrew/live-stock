@@ -19302,6 +19302,8 @@ function holdTipFit(){
   try{
     const tip=$('holdTip'),wrap=document.querySelector('.hold-wrap');
     if(!tip||!wrap)return;
+    /* [v18.2.3] 900px 미만은 카드형이라 좌우 스크롤이 없다 — 안내를 띄우지 않는다 */
+    if(window.innerWidth<900){ tip.hidden=true; return; }
     const tbl=wrap.querySelector('table');
     const over=!!tbl&&wrap.scrollWidth>wrap.clientWidth+2;
     tip.hidden=!over;
@@ -19314,8 +19316,10 @@ function renderHoldings(){
   safeRun('h:prime',nmPrime);                 /* [v17.8.46] 이름 모르는 보유 종목은 먼저 묻는다 */
   const totEval=holdings.reduce((a,h)=>a+hEvalKRW(h),0)||1;
   const hc=$('holdCount');if(hc)hc.textContent=holdings.length?`· ${holdings.length}종목 · 평가 ${KRW(totEval)}원`:'';
+  const _hCards=$('holdCards');
   safeRun('h:rows',()=>{
-  $('holdBody').innerHTML=holdings.length? holdings.map(h=>{const s=byCode[h.code]||{price:null,prevClose:null,market:''},price=livePx(h.code,h.avg)??h.avg;
+  const _rows=[],_cards=[];
+  holdings.forEach(h=>{const s=byCode[h.code]||{price:null,prevClose:null,market:''},price=livePx(h.code,h.avg)??h.avg;
     /* [v17.8.46] 이름 자리에 코드를 절대 넣지 않는다 — 모르면 '—', 도착하면 다시 그린다 */
     const nm=h.us?((usMeta[h.code]||{}).kr||h.code):nmText(h.code);
     /* [v4.28] 해외 보유: 단가는 $, 평가·손익은 원화 환산 */
@@ -19328,16 +19332,39 @@ function renderHoldings(){
        삽입되는 순간 애니메이션이 돌므로 다시 그려도 끊기지 않는다. */
     const _tPx=tkMem('h:'+h.code+':px',price), _tEv=tkMem('h:'+h.code+':ev',evalAmt),
           _tPl=tkMem('h:'+h.code+':pl',pnl), _tRt=tkMem('h:'+h.code+':rt',Math.round(rate*100)/100);
-    return `<tr data-code="${h.code}" ${h.us?'data-usopen="1"':''}><td><div class="td-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="td-t"><span class="nm">${nm}</span>${h.us?'<span class="mkt-tag nxt" style="background:#1d3f8f">🇺🇸 미국</span>':mktTag(h.code,s.market)}<br><span class="cd num">${h.us?h.code:codeLine(h.code,s.market)}</span></div></div></td>
+    _rows.push(`<tr data-code="${h.code}" ${h.us?'data-usopen="1"':''}><td><div class="td-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="td-t"><span class="nm">${nm}</span>${h.us?'<span class="mkt-tag nxt" style="background:#1d3f8f">🇺🇸 미국</span>':mktTag(h.code,s.market)}<br><span class="cd num">${h.us?h.code:codeLine(h.code,s.market)}</span></div></div></td>
       <td class="num">${h.us?fmtQty(h.qty):KRW(h.qty)}</td><td class="num">${P(h.avg)}</td>
       <td class="num ${s.price!=null?dirOf(s.price-s.prevClose):'flat'}${tkCls(_tPx)}">${P(price)}</td>
       <td class="num${tkCls(_tEv)}">${KRW(evalAmt)}</td><td class="num ${dir}${tkCls(_tPl)}">${signed(pnl)}</td><td class="num ${dir}${tkCls(_tRt)}">${pctS(rate)}</td>
       <td class="hw-cell"><div class="hw-bar"><i style="width:${Math.min(100,wgt).toFixed(1)}%"></i></div><span class="num">${wgt.toFixed(1)}%</span></td>
-      <td class="cdl-td">${miniCandle(h.code)}</td></tr>`;}).join('')
+      <td class="cdl-td">${miniCandle(h.code)}</td></tr>`);
+    /* ══ [v18.2.3] 모바일 카드형 보유 종목 — 좌우 스크롤 없이 모든 값을 한눈에 ══
+       [요청] "보유 종목의 모든 데이터를 좌우 스크롤 안 해도 한 눈에 다 보이도록"
+       [구성] 위: 로고·종목명·시장/코드 + 평가금액·평가손익(+수익률)
+              아래: 수량 | 평단 | 현재가 | 비중 4칸 균등 + 맨 아래 3px 비중 바
+       표(데스크톱)와 같은 값을 같은 계산으로 그린다. 클릭 핸들러도 동일(data-code). */
+    const _pxDir=s.price!=null?dirOf(s.price-s.prevClose):'flat';
+    _cards.push(`<div class="hcard" data-code="${h.code}" ${h.us?'data-usopen="1"':''}>
+      <div class="hc-top">
+        <div class="hc-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="hc-id"><div class="hc-nm"><span class="nm">${nm}</span>${h.us?'<span class="mkt-tag nxt" style="background:#1d3f8f">🇺🇸 미국</span>':mktTag(h.code,s.market)}</div><div class="cd num">${h.us?h.code:codeLine(h.code,s.market)}</div></div></div>
+        <div class="hc-r"><b class="hc-ev num${tkCls(_tEv)}">${KRW(evalAmt)}원</b><div class="hc-pl num ${dir}${tkCls(_tPl)}">${signed(pnl)} <span class="${tkCls(_tRt)}">(${pctS(rate)})</span></div></div>
+      </div>
+      <div class="hc-grid">
+        <div class="hc-c"><i>수량</i><b class="num">${h.us?fmtQty(h.qty):KRW(h.qty)}</b></div>
+        <div class="hc-c"><i>평단</i><b class="num">${P(h.avg)}</b></div>
+        <div class="hc-c"><i>현재가</i><b class="num ${_pxDir}${tkCls(_tPx)}">${P(price)}</b></div>
+        <div class="hc-c"><i>비중</i><b class="num">${wgt.toFixed(1)}%</b></div>
+      </div>
+      <div class="hc-bar"><i style="width:${Math.min(100,wgt).toFixed(1)}%"></i></div>
+    </div>`);
+  });
+  $('holdBody').innerHTML=holdings.length?_rows.join('')
     /* [v17.1] 빈 상태가 오른쪽으로 밀려 잘리던 문제(첨부 5번) — 표에 min-width:520px 이
        걸려 있어서, 412px 화면에서 colspan 셀이 520px 기준으로 가운데 정렬됐다.
        인라인 style 대신 클래스를 주고, 비었을 때는 표 자체의 최소 폭을 푼다(CSS). */
     : '<tr class="hold-empty"><td colspan="9">보유 종목이 없습니다. 거래·주문에서 매수해 보세요.</td></tr>';
+  /* [v18.2.3] 카드 목록(900px 미만에서만 보인다). 비었으면 비워 둔다 — 빈 안내는 표 쪽 is-empty 가 맡는다 */
+  if(_hCards)_hCards.innerHTML=holdings.length?_cards.join(''):'';
   });
   /* [v17.1] 비었을 때는 껍데기에 표식을 남긴다 — CSS 가 머리글을 접고 최소 폭을 푼다.
      (:has() 지원에 기대지 않는다 — 구형 웹뷰에서도 똑같이 동작해야 한다) */
@@ -19345,6 +19372,11 @@ function renderHoldings(){
   safeRun('h:tip',holdTipFit);
   $('holdBody').querySelectorAll('tr[data-usopen]').forEach(tr=>{tr.onclick=(e)=>{e.stopPropagation();openUS(tr.dataset.code);};});
   safeRun('h:bind',()=>bindStockClicks($('holdBody')));
+  /* [v18.2.3] 카드도 행과 똑같이 — 해외는 openUS, 국내는 종목 상세(openStockSidePanel) */
+  if(_hCards){
+    _hCards.querySelectorAll('[data-usopen]').forEach(el=>{el.onclick=(e)=>{e.stopPropagation();openUS(el.dataset.code);};});
+    safeRun('h:bindCards',()=>bindStockClicks(_hCards));
+  }
   try{ scheduleAcctExtras(); }catch(e){}   // [v2.5.2] 시세 갱신에 맞춰 신규 코너도 동반 갱신
   /* ══ [v17.8.45] 여기서 자산구성·목표·통계를 다시 그리지 않는다 ═══════════
      예전엔 이 함수가 renderAcctExtras 를 불렀고, 호출부(paintAccountView)도

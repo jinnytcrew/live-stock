@@ -1720,6 +1720,77 @@ const main = async () => {
     console.log('v1821 QA done');
   }
 
+  if (MODE === 'v1823') {
+    /* ══ [v18.2.3] 모바일 보유 종목 카드형 QA ═══════════════════════════════
+       390px 라이트/다크 캡처 + 좌우 스크롤 0px · 모든 항목 노출 · 넘침 0건 실측 */
+    const DL = '/workspace/downloads';
+    const R = {};
+    const measure = (pg) => pg.evaluate(() => {
+      const cards = document.getElementById('holdCards');
+      const wrap = document.querySelector('.hold-wrap');
+      const tip = document.getElementById('holdTip');
+      const cs = cards ? getComputedStyle(cards) : null;
+      const ws = wrap ? getComputedStyle(wrap) : null;
+      const cardEls = cards ? [...cards.querySelectorAll('.hcard')] : [];
+      const over = [];
+      const cr = cards ? cards.getBoundingClientRect() : null;
+      if (cards && cs.display !== 'none') {
+        for (const el of cards.querySelectorAll('*')) {
+          const r = el.getBoundingClientRect(); const c = getComputedStyle(el);
+          if (c.display === 'none' || r.width === 0 || r.height === 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1) over.push({ k: 'clip', c: String(el.className || el.tagName).slice(0, 26), t: (el.textContent || '').trim().slice(0, 22), sw: el.scrollWidth, cw: el.clientWidth });
+          if (r.right > cr.right + 0.5 || r.left < cr.left - 0.5) over.push({ k: 'out', c: String(el.className || el.tagName).slice(0, 26), t: (el.textContent || '').trim().slice(0, 22), l: Math.round(r.left), r: Math.round(r.right) });
+        }
+      }
+      const first = cardEls[0];
+      const txt = (s) => first ? ((first.querySelector(s) || {}).textContent || null) : null;
+      return {
+        viewW: window.innerWidth, docW: document.documentElement.scrollWidth,
+        cardsDisplay: cs ? cs.display : null, tableDisplay: ws ? ws.display : null,
+        tipHidden: tip ? tip.hidden : null, tipShown: tip ? getComputedStyle(tip).display !== 'none' : null,
+        n: cardEls.length, cardsScrollX: cards ? cards.scrollWidth - cards.clientWidth : null,
+        card: first ? {
+          nm: txt('.hc-nm .nm'), tag: txt('.hc-nm .mkt-tag'), cd: txt('.hc-id .cd'), ev: txt('.hc-ev'), pl: txt('.hc-pl'),
+          labels: [...first.querySelectorAll('.hc-c i')].map(e => e.textContent), vals: [...first.querySelectorAll('.hc-c b')].map(e => e.textContent),
+          barW: first.querySelector('.hc-bar i') ? first.querySelector('.hc-bar i').style.width : null,
+          barH: first.querySelector('.hc-bar') ? Math.round(first.querySelector('.hc-bar').getBoundingClientRect().height) : null,
+          hasLogo: !!first.querySelector('.lgo'), hasClick: typeof first.onclick === 'function',
+        } : null,
+        over: over.slice(0, 10), overN: over.length,
+        allCards: cardEls.map(cd => ({ nm: (cd.querySelector('.hc-nm .nm') || {}).textContent, ev: (cd.querySelector('.hc-ev') || {}).textContent, pl: (cd.querySelector('.hc-pl') || {}).textContent, cd: (cd.querySelector('.hc-id .cd') || {}).textContent, vals: [...cd.querySelectorAll('.hc-c b')].map(e => e.textContent), w: Math.round(cd.getBoundingClientRect().width), h: Math.round(cd.getBoundingClientRect().height) })),
+      };
+    });
+    for (const [tag, theme, shot] of [['390-light', 'light', true], ['390-dark', 'dark', true], ['360-light', 'light', false]]) {
+      const w = tag.startsWith('360') ? 360 : 390;
+      const m = await mkCtx({ width: w, height: 844 }, { theme });
+      await boot(m.pg, theme);
+      await view(m.pg, 'account', 1800);
+      await m.pg.waitForTimeout(1200);
+      await m.pg.evaluate(() => {
+        const t = [...document.querySelectorAll('#view-account .sec-title')].find(e => /보유 종목/.test(e.textContent));
+        if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - 58));
+      });
+      await m.pg.waitForTimeout(500);
+      R[tag] = await measure(m.pg);
+      if (shot) await m.pg.screenshot({ path: path.join(DL, `live-stock-v1823-${tag}-holdings.png`) });
+      console.log('V1823', tag, JSON.stringify({ vw: R[tag].viewW, docW: R[tag].docW, cards: R[tag].cardsDisplay, table: R[tag].tableDisplay, tipShown: R[tag].tipShown, n: R[tag].n, scrollX: R[tag].cardsScrollX, overN: R[tag].overN, over: R[tag].over.slice(0, 3), card: R[tag].card }));
+      await m.ctx.close();
+    }
+    /* 데스크톱(1280) — 기존 표 유지 · 카드 숨김 */
+    const d = await mkCtx({ width: 1280, height: 800 }, { theme: 'light' });
+    await boot(d.pg, 'light');
+    await view(d.pg, 'account', 1600);
+    await d.pg.waitForTimeout(900);
+    R['1280-light'] = await d.pg.evaluate(() => {
+      const cards = document.getElementById('holdCards'); const wrap = document.querySelector('.hold-wrap');
+      return { cardsDisplay: cards ? getComputedStyle(cards).display : null, tableDisplay: wrap ? getComputedStyle(wrap).display : null, rows: document.querySelectorAll('#holdBody tr').length, tipHidden: document.getElementById('holdTip') ? document.getElementById('holdTip').hidden : null };
+    });
+    console.log('V1823 1280', JSON.stringify(R['1280-light']));
+    await d.ctx.close();
+    fs.writeFileSync(path.join('/workspace/work_v1808', 'v1823-report.json'), JSON.stringify({ R, errors }, null, 1));
+    console.log('v1823 QA done');
+  }
+
   if (MODE === 'splash') {
     for (const [tag, vp] of [['1280', { width: 1280, height: 800 }], ['390', { width: 390, height: 844 }]]) {
       const mobile = vp.width < 600;
