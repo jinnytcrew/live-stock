@@ -8166,6 +8166,7 @@ function _showView(name){
   if(name==='account')paintAccountView();       /* [v17.8.45] 보이는 것부터 그리고 나머지는 뒤 프레임·유휴 시간에 */
   if(name==='trade'){safeRun('candles',loadCandles);safeRun('fund',()=>loadFundamentals(selected));
     safeRun('chart',()=>requestAnimationFrame(drawChart));}
+  try{syncOrderBleed();}catch(e){}
 }
 document.addEventListener('click',(e)=>{const n=e.target.closest('[data-view]');if(n){e.preventDefault();showView(n.dataset.view);}});
 $('navToggle').onclick=(e)=>{e.stopPropagation();const n=$('mainNav');const willOpen=!n.classList.contains('open');
@@ -8188,8 +8189,8 @@ function syncHeaderH(){
 try{
   syncHeaderH();
   window.addEventListener('load',syncHeaderH);
-  window.addEventListener('resize',()=>{clearTimeout(window._hdrT);window._hdrT=setTimeout(syncHeaderH,120);},{passive:true});
-  window.addEventListener('orientationchange',()=>setTimeout(syncHeaderH,250));
+  window.addEventListener('resize',()=>{clearTimeout(window._hdrT);window._hdrT=setTimeout(()=>{syncHeaderH();try{syncOrderBleed();}catch(e){}},120);},{passive:true});
+  window.addEventListener('orientationchange',()=>setTimeout(()=>{syncHeaderH();try{syncOrderBleed();}catch(e){}},250));
   if(window.ResizeObserver){try{new ResizeObserver(syncHeaderH).observe(document.querySelector('.site-header'));}catch(e){}}
   /* 메뉴를 열 때마다 현재 높이로 다시 맞춘다(스크롤바·글꼴 변동 대비) */
   const _mt=document.getElementById('mobileMenuToggle');
@@ -8212,6 +8213,7 @@ function openTrade(code){
   try{ if(chartFsOn())setChartFs(false,{noScroll:true}); }catch(e){}
   const _detailScreen=$('stockDetailScreen'),_orderScreen=$('stockOrderScreen');
   if(_detailScreen)_detailScreen.hidden=false;if(_orderScreen)_orderScreen.hidden=true;
+  try{syncOrderBleed();}catch(e){}
   setTradeHeading('detail');
   safeRun('openTrade:view',()=>showView('trade'));          // ① 무조건 먼저 이동
   safeRun('openTrade:market',()=>resolveMarket(code));
@@ -12353,7 +12355,16 @@ const FOMC_2026=new Set(['2026-01-28','2026-03-18','2026-04-29','2026-06-17','20
 function nthWeekday(y,m,wd,n){const first=new Date(y,m-1,1);let day=(wd-first.getDay()+7)%7+1;day+=(n-1)*7;return new Date(y,m-1,day);}
 const CAL_IC={econ:['cal-ic-econ','📄'],earn:['cal-ic-earn','📢'],theme:['cal-ic-theme','📈'],ipo:['cal-ic-ipo','📅'],market:['cal-ic-econ','🏛️'],holiday:['cal-ic-ipo','🏖️'],fomc:['cal-ic-econ','🏦'],deriv:['cal-ic-theme','⚡'],jobs:['cal-ic-econ','📊'],trade:['cal-ic-econ','🚢']};
 const CAL_WD=['일','월','화','수','목','금','토'];
-let calMonth=null,calSel=null,calDetailOpen=null,calShowAll=false;const calDetailCache={};   // [수정] 주간 스트립 → 월간 달력 + 일정 상세(아코디언)
+/* [v18.1.0] 연간 고정 일정 — 2027 실제 일정만 (추정 금지) */
+const CAL_FIXED={
+  '2027-01-04':[{cat:'market',t:'한국 증시 새해 첫 거래일',sub:'시장 · 10:00 개장',country:'kr'}],
+  '2027-01-05':[{cat:'theme',t:'CES 2027 개막 (1/5~1/9)',sub:'테마 · 라스베이거스',country:'us'}],
+  '2027-01-08':[{cat:'earn',t:'삼성전자 4Q 잠정실적 발표',sub:'실적 · 잠정공시(추정)',country:'kr',code:'005930',sure:false}]
+};
+let calMonth=null,calSel=null,calDetailOpen=null,calShowAll=false,calFilter='all';const calDetailCache={};
+/* [v18.1.0] 카테고리 필터 — 전체 · 휴장 · 경제지표 · 실적 · 공모주 · 배당 */
+function calPass(e){ if(!e||calFilter==='all')return true; if(calFilter==='holiday')return e.cat==='holiday'; if(calFilter==='earn')return e.cat==='earn'; if(calFilter==='ipo')return e.cat==='ipo'; if(calFilter==='div')return e.cat==='dividend'; if(calFilter==='econ')return ['econ','jobs','trade','fomc','deriv','market','theme'].includes(e.cat); return true; }
+function calFilterSync(){ document.querySelectorAll('#calFilters [data-cf]').forEach(b=>{const on=b.dataset.cf===calFilter;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');}); }   // [수정] 주간 스트립 → 월간 달력 + 일정 상세(아코디언)
 function isoLocal(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function sundayOf(d){const x=new Date(d);x.setDate(x.getDate()-x.getDay());x.setHours(0,0,0,0);return x;}
 function calEventsFor(d){
@@ -12373,8 +12384,16 @@ function calEventsFor(d){
   const y=d.getFullYear(),m=d.getMonth()+1;
   if(isoLocal(nthWeekday(y,m,4,2))===iso){const quad=[3,6,9,12].includes(m);
     evs.push({cat:'deriv',t:quad?'선물·옵션 동시만기 (네 마녀의 날)':'옵션 만기일',imp:quad?1:0,sub:'파생 · 만기일 변동성 확대'});}
-  if(isoLocal(nthWeekday(y,m,5,1))===iso)evs.push({cat:'jobs',t:'미국 고용보고서 (비농업·실업률)',sub:'경제지표 · 한국시간 밤 발표',country:'us'});
-  if(d.getDate()===1&&d.getDay()!==0&&d.getDay()!==6)evs.push({cat:'trade',t:'한국 수출입 동향 (관세청)',sub:'경제지표 · 월초 발표',country:'kr'});
+  /* ══ [v18.1.0] 경제지표 규칙 — 공휴일과 겹치면 다음 영업일/다음 금요일로 민다 ══
+     [무엇이 잘못됐나] 2027-01-01(금·신정)에 '미국 고용보고서'가 '첫째 주 금요일' 규칙만으로 들어갔다.
+     미국 노동부(BLS)는 신정에 발표하지 않는다 — 2027년 실제 발표일은 1/8(금)부터 시작한다.
+     [고침] 첫 금요일이 미국 휴장일이면 다음 금요일로. 수출입 동향은 1일이 주말·한국 휴장일이면 다음 평일로. */
+  {let jf=nthWeekday(y,m,5,1); if(US_HOLIDAYS[isoLocal(jf)]){jf=new Date(y,m-1,jf.getDate()+7); if(US_HOLIDAYS[isoLocal(jf)])jf=new Date(y,m-1,jf.getDate()+7);}
+   if(isoLocal(jf)===iso)evs.push({cat:'jobs',t:'미국 고용보고서 (비농업·실업률)',sub:'경제지표 · 한국시간 밤 발표',country:'us',imp:1});}
+  {if(d.getDate()<=4){ let td=new Date(y,m-1,1); for(let k=0;k<6;k++){ const ti=isoLocal(td); if(td.getDay()!==0&&td.getDay()!==6&&!KR_HOLIDAYS[ti])break; td.setDate(td.getDate()+1); }
+   if(isoLocal(td)===iso)evs.push({cat:'trade',t:'한국 수출입 동향 (관세청)',sub:'경제지표 · 월초 발표',country:'kr'});}}
+  /* [v18.1.0] 연간 확정 일정 — 근거가 확인된 것만 적는다 */
+  (CAL_FIXED[iso]||[]).forEach(e=>evs.push(e));
   // 실데이터: 주요 기업 실적 발표(야후 파이낸스) — 국내/미국
   (earningsEvents||[]).forEach(e=>{if(e.date===iso)evs.push({cat:'earn',t:e.title,sub:e.tag||'실적',country:e.country,sure:e.sure,
     code:e.code||null,ticker:e.ticker||null,epsF:e.epsF!=null?e.epsF:null,revF:e.revF!=null?e.revF:null,past:!!e.past});});
@@ -12434,7 +12453,7 @@ function renderCalendar(){
   for(let i=0;i<42;i++){
     const d=new Date(startD);d.setDate(startD.getDate()+i);
     const iso=isoLocal(d),dim=d.getMonth()!==mo;
-    const dots=calEventsFor(d).slice(0,4).map(e=>`<i style="background:${DOT[e.cat]||'#0ea5a4'}"></i>`).join('');
+    const dots=calEventsFor(d).filter(calPass).slice(0,4).map(e=>`<i style="background:${DOT[e.cat]||'#0ea5a4'}"></i>`).join('');
     const wc=d.getDay()===0?' sun':d.getDay()===6?' sat':'';
     html+=`<button class="cal-cell${dim?' dim':''}${iso===todayIso?' today':''}${iso===selIso?' on':''}${wc}" data-d="${iso}"><span class="cal-n num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
   }
@@ -12448,7 +12467,7 @@ function renderCalendar(){
 function renderCalEvents(){
   const box=$('calEvents');if(!box||!calSel)return;
   const today=new Date();today.setHours(0,0,0,0);
-  const evs=calEventsFor(calSel);
+  const evs=calEventsFor(calSel).filter(calPass);
   const diff=Math.round((today-calSel)/86400000);
   const dday=diff===0?'오늘':diff>0?'D+'+diff:'D-'+(-diff);
   const mm=String(calSel.getMonth()+1).padStart(2,'0'),dd2=String(calSel.getDate()).padStart(2,'0');
@@ -12463,7 +12482,7 @@ function renderCalEvents(){
     const icEmoji=(e.cat==='earn'&&flag)?flag:ic[1];
     const flagBadge=(flag&&e.cat!=='earn')?`<span class="cal-flag">${flag}</span>`:'';
     const open=calDetailOpen===i;
-    return `<div class="cal-ev clickable${open?' open':''}" data-ei="${i}" role="button"><div class="cal-ev-ic ${ic[0]}">${icEmoji}</div><div class="cal-ev-b">
+    return `<div class="cal-ev clickable${open?' open':''}" data-ei="${i}" data-cat="${e.cat}" role="button"><div class="cal-ev-ic ${ic[0]}">${icEmoji}</div><div class="cal-ev-b">
       <div class="cal-ev-t">${flagBadge}${e.t}${e.cat==='earn'?(e.sure?'<span class="cal-sure ok">확정</span>':'<span class="cal-sure est" title="회사가 공시한 날짜가 아니라 과거 발표 패턴으로 추정한 날짜입니다">추정일</span>'):''}${e.imp?'<span class="cal-imp">중요</span>':''}</div>
       <div class="cal-ev-tag">${e.sub||''}</div></div><span class="cal-chev">${open?'▾':'▸'}</span></div>${open?`<div class="cal-detail">${calDetailHtml(e)}</div>`:''}`;
   }).join('')+(evs.length>showEvs.length?`<button class="cal-more" id="calMore">실적 일정 ${evs.length-showEvs.length}개 더 보기 ▾</button>`
@@ -12590,6 +12609,7 @@ function calStaticDetail(e){
 if($('calPrev'))$('calPrev').onclick=()=>{const b=calMonth||new Date();calMonth=new Date(b.getFullYear(),b.getMonth()-1,1);calDetailOpen=null;calShowAll=false;renderCalendar();};
 if($('calNext'))$('calNext').onclick=()=>{const b=calMonth||new Date();calMonth=new Date(b.getFullYear(),b.getMonth()+1,1);calDetailOpen=null;calShowAll=false;renderCalendar();};
 if($('calToday'))$('calToday').onclick=()=>{const t=new Date();t.setHours(0,0,0,0);calMonth=new Date(t.getFullYear(),t.getMonth(),1);calSel=t;calDetailOpen=null;calShowAll=false;renderCalendar();};
+try{ document.querySelectorAll('#calFilters [data-cf]').forEach(b=>b.onclick=()=>{calFilter=b.dataset.cf||'all';calDetailOpen=null;calShowAll=false;calFilterSync();renderCalendar();}); calFilterSync(); }catch(e){}
 
 /* ===== 주식 매매일지 ===== */
 let jTab='today',jDays=0,jMonths=1,jCost=true;
@@ -18017,11 +18037,13 @@ function orderBookOn(){
 function orderBookCompactHtml(d,px,pc,code){
   const nowPx=(d.price!=null?d.price:px);
   const sells=(d.sell||[]), buys=(d.buy||[]);
-  const row=(x,side)=>`<div class="ob-r obc-r ${side}" data-p="${x.p}">
+  /* [v18.0.9] 미래에셋 MTS처럼 가격 아래 등락률(전일 종가 대비)을 함께 — 2줄 호가 행 */
+  const rateOf=(p)=>{ const v=+p; if(!(pc>0)||!(v>0))return null; return (v-pc)/pc*100; };
+  const row=(x,side)=>{ const rt=rateOf(x.p); return `<div class="ob-r obc-r ${side}" data-p="${x.p}">
       <i class="obc-bar" aria-hidden="true" style="width:${Math.max(0,Math.min(100,+x.r||0))}%"></i>
-      <b class="obc-p num">${KRW(x.p)}</b>
+      <span class="obc-pl"><b class="obc-p num">${KRW(x.p)}</b>${rt==null?'':`<i class="obc-rate num">${rt>0?'+':''}${rt.toFixed(2)}%</i>`}</span>
       <span class="obc-q num">${obFmtQ(x.q)}</span>
-    </div>`;
+    </div>`; };
   const curRate=(nowPx!=null&&pc)?((nowPx-pc)/pc*100):null;
   const curDir=(nowPx!=null&&pc)?dirOf(nowPx-pc):'flat';
   const lkBox=limitLockBoxHtml(limitLockOf(code,px),'book');
@@ -20486,52 +20508,50 @@ let ipoTab='upcoming';
 document.querySelectorAll('.ipo2-tabs button').forEach(b=>b.onclick=()=>{ipoTab=b.dataset.itab;document.querySelectorAll('.ipo2-tabs button').forEach(x=>x.classList.toggle('on',x===b));renderIpo();});
 $('ipoRefresh').onclick=()=>pollIpo();
 let ipoExpanded=new Set();
+/* [v18.1.0] 공모주 카드 — 컴팩트 리뉴얼
+   · 한 화면에 2~3건: 머리줄(D-day·스팩·종목명·깃발) → 청약일 → 1줄 스트립(공모가·수요예측·청약) → 세부 토글
+   · '2,000~2,000원' 같은 같은 값 밴드는 '2,000원'으로
+   · 스팩 안내문은 칸 안에서 잘리지 않게 '없음'으로 간결하게 */
+function ipoBandTxt(b){
+  if(!b)return '미정';
+  const s=String(b).trim();
+  const m=s.match(/^([\d,]+)\s*~\s*([\d,]+)/);
+  if(m&&m[1].replace(/,/g,'')===m[2].replace(/,/g,''))return m[1]+'원';
+  return /원$/.test(s)?s:s+'원';
+}
 function ipoCardHtml(it,idx){
   const dd=ddayLabel(it),marked=ipoPlans.includes(it.name);
   const brokers=(it.brokers||[]).map(b=>`<span class="ipo-brk">${b}</span>`).join('');
+  const isSpac=/스팩|SPAC/i.test(it.name||'');
+  const today=new Date(); today.setHours(0,0,0,0);
+  const sd=it.subStart?new Date(it.subStart):null;
+  const before=sd&&sd>today;
+  const demandTxt=it.demand!=null?Number(it.demand).toLocaleString()+':1':(isSpac?'없음':(before?'예정':'—'));
+  const subRateTxt=it.subRate!=null?Number(it.subRate).toLocaleString()+':1':(before?'예정':'—');
   const content=[it.sector?['업종',it.sector]:null,it.product?['주요제품',it.product]:null].filter(Boolean)
     .map(([k,v])=>`<div class="ipo-kv"><span>${k}</span><b>${v}</b></div>`).join('');
   const refund=it.refund||'';
   const exp=ipoExpanded.has(idx);
-  return `<div class="ipo-card">
-    <div class="ipo-card-top">
-      <span class="dday ${dd.cls}">${dd.txt}</span>
-      ${/* ══ [v9.71c] '213명 관심'은 사람 수가 아니었다 ═══════════════════════
-            it.demand 는 기관 수요예측 경쟁률(213.31:1)인데 이것을 그대로
-            '명 관심'으로 적고 있었다(첨부 2번). 관심 인원과는 아무 상관이 없다.
-            경쟁률은 아래 지표 칸에서 제대로 보여 주므로 여기서는 뺀다. */''}
-      <span class="bm ${marked?'on':''}" data-bm="${idx}" title="관심 공모주">${marked?'🔖':'🏳️'}</span>
+  const subTxt2=`${fmtDot(it.subStart)}${it.subEnd?'~'+fmtDot(it.subEnd).slice(5):''}`;
+  return `<div class="ipo-card${dd.cls==='done'?' done':''}">
+    <div class="ipo-hd">
+      <span class="dday ${dd.cls}">${dd.txt}</span>${isSpac?'<span class="ipo-kind">스팩</span>':''}
+      <b class="ipo-nm">${htmlEsc(it.name)}</b>
+      <span class="bm ${marked?'on':''}" data-bm="${idx}" title="관심 공모주" role="button">${marked?'🔖':'🏳️'}</span>
     </div>
-    <div class="ipo-nm">${htmlEsc(it.name)}</div>
-    <div class="ipo-band"><span>공모예정가</span><b>${it.priceBand?it.priceBand+'원':'미정'}</b></div>
-    ${(function(){
-      /* ══ [v9.71c] 경쟁률이 '있는 것과 없는 것'을 구분해 말한다 ══════════════
-         예전에는 값이 없으면 칸 자체를 지워, 사용자는 '앱이 못 가져온 건지
-         원래 없는 건지' 알 수 없었다(첨부 2번). 공모 절차상 수요예측은 청약
-         약 일주일 전에야 열리고, 스팩(SPAC)은 수요예측을 하지 않는다.
-         지금 단계에서 나올 수 없는 값은 그렇게 적어 준다. */
-      const isSpac=/스팩|SPAC/i.test(it.name||'');
-      const today=new Date(); today.setHours(0,0,0,0);
-      const sd=it.subStart?new Date(it.subStart):null;
-      const before=sd&&sd>today;
-      const cells=[];
-      if(it.demand!=null)cells.push(`<div class="ipo-rt"><span>수요예측</span><b class="num ${it.demand>=1000?'up':''}">${Number(it.demand).toLocaleString()}:1</b></div>`);
-      else if(isSpac)cells.push(`<div class="ipo-rt none"><span>수요예측</span><b>해당 없음<i>스팩은 수요예측을 하지 않습니다</i></b></div>`);
-      else if(before)cells.push(`<div class="ipo-rt none"><span>수요예측</span><b>예정<i>보통 청약 1주 전 공개</i></b></div>`);
-      if(it.subRate!=null)cells.push(`<div class="ipo-rt"><span>청약</span><b class="num ${it.subRate>=1000?'up':''}">${Number(it.subRate).toLocaleString()}:1</b></div>`);
-      else if(before)cells.push(`<div class="ipo-rt none"><span>청약</span><b>예정<i>청약 마감 후 공개</i></b></div>`);
-      if(it.lockup!=null)cells.push(`<div class="ipo-rt"><span>확약</span><b class="num">${it.lockup}%</b></div>`);
-      else if(it.demand!=null)cells.push(`<div class="ipo-rt none"><span>확약</span><b>미공시</b></div>`);
-      return cells.length?`<div class="ipo-rates">${cells.join('')}</div>`:'';
-    })()}
-    <div class="ipo-kv"><span>청약일</span><b>${fmtDot(it.subStart)}${it.subEnd?'~'+fmtDot(it.subEnd).slice(5):''}</b></div>
-    <button class="ipo-detail-btn" data-exp="${idx}">세부 내용 조회 <span class="arr">${exp?'▲':'▼'}</span></button>
+    <div class="ipo-sub"><span>청약일</span><b class="num">${subTxt2}</b></div>
+    <div class="ipo-strip">
+      <div class="ipo-si"><i>공모가</i><b class="num">${ipoBandTxt(it.priceBand)}</b></div>
+      <div class="ipo-si"><i>수요예측</i><b class="num ${it.demand>=1000?'up':''}">${demandTxt}</b></div>
+      <div class="ipo-si"><i>청약</i><b class="num ${it.subRate>=1000?'up':''}">${subRateTxt}</b></div>
+    </div>
+    <button class="ipo-detail-btn" data-exp="${idx}">세부 내용 <span class="arr">${exp?'▲':'▼'}</span></button>
     <div class="ipo-detail" ${exp?'':'hidden'}>
       ${content}
       <div class="ipo-brokers"><span class="lb">청약 가능 증권사</span>${brokers||'<span class="ipo-brk gray">미정</span>'}</div>
       <div class="ipo-timeline">
         <div class="tl-item done"><i></i><div><div class="tl-t">공모주 청약 준비</div><div class="tl-s">청약 시작일 전 증권 계좌를 준비하세요</div></div></div>
-        <div class="tl-item"><i></i><div><div class="tl-t">청약일 <span class="tl-d">${fmtDot(it.subStart)}${it.subEnd?'~'+fmtDot(it.subEnd).slice(5):''}</span></div><div class="tl-s">해당 증권사에서 공모주 청약</div></div></div>
+        <div class="tl-item"><i></i><div><div class="tl-t">청약일 <span class="tl-d">${subTxt2}</span></div><div class="tl-s">해당 증권사에서 공모주 청약</div></div></div>
         <div class="tl-item"><i></i><div><div class="tl-t">환불일 <span class="tl-d">${refund?fmtDot(refund):'예정'}</span></div><div class="tl-s">배정 수량만큼 차감 후 청약증거금 환불</div></div></div>
         <div class="tl-item"><i></i><div><div class="tl-t">상장일 <span class="tl-d">${it.listing?fmtDot(it.listing):'미정'}</span></div><div class="tl-s">상장 후 배정 주식 매수·매도 가능</div></div></div>
       </div>
@@ -22662,6 +22682,24 @@ function renderPendBox(){
    유지한 독립 워크스페이스에서 매수/매도/정정·취소/체결·미체결/예약내역으로 나눈다.
    실제 주문 엔진·계좌·예약 체결 데이터는 기존 bookOrders/tradeLog를 그대로 사용한다. */
 function orderScreenOpen(){const el=$('stockOrderScreen');return !!(el&&!el.hidden);}
+/* ══ [v18.0.9] 모바일 주문 화면 풀블리드 — 실제 MTS처럼 좌우 여백 0·탭바 위까지 꽉 차게 ══
+   <900px 에서 주문 화면이 열려 있는 동안 body.mo-order-bleed 를 켜고,
+   플로팅 탭바 top − 사이트 헤더 bottom − 6px 을 --ord-h 로 넘겨 #stockOrderScreen 이
+   그 높이만큼 펼쳐지게 한다(호가 행·주문 폼이 남는 높이를 flex 로 나눠 갖는다). */
+function syncOrderBleed(){
+  try{
+    const on=orderScreenOpen()&&currentView==='trade'&&window.innerWidth<900;
+    document.body.classList.toggle('mo-order-bleed',!!on);
+    if(!on)return;
+    const hd=document.querySelector('.site-header');
+    const hb=hd?Math.round(hd.getBoundingClientRect().bottom):0;
+    const tb=document.getElementById('tabbar');
+    let tbTop=window.innerHeight;
+    if(tb){ const cs=getComputedStyle(tb); const r=tb.getBoundingClientRect(); if(cs.display!=='none'&&r.width>0&&r.height>0)tbTop=Math.round(r.top); }
+    const h=Math.round(tbTop-hb-6);
+    if(h>240)document.documentElement.style.setProperty('--ord-h',h+'px');
+  }catch(e){}
+}
 function orderScopedPending(){return bookActive().filter(o=>!o.us&&o.code===selected).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));}
 function orderScopedFills(){return (Array.isArray(tradeLog)?tradeLog:[]).filter(t=>t&&!t.us&&t.code===selected).slice().sort((a,b)=>(b.ts||0)-(a.ts||0));}
 function renderOrderHeader(){
@@ -22695,11 +22733,13 @@ function openOrderScreen(code,tab='buy'){
   safeRun('order:exchange',configOrderExchanges);safeRun('order:price',()=>syncPriceField(true));
   /* [v17.8.37] 좌측 호가창을 먼저 채우고, 갱신 타이머도 함께 켠다 */
   safeRun('order:book',()=>{ renderOrderBook(); obStart(); });
+  try{syncOrderBleed();}catch(e){}
   requestAnimationFrame(()=>{try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){window.scrollTo(0,0);}});
 }
 function closeOrderScreen(){
   const detail=$('stockDetailScreen'),screen=$('stockOrderScreen');
   if(screen)screen.hidden=true;if(detail)detail.hidden=false;
+  try{syncOrderBleed();}catch(e){}
   try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){window.scrollTo(0,0);}
 }
 function setOrderWorkspaceTab(tab){
@@ -31920,3 +31960,36 @@ try {
   const mp = $('mnProfileGo');
   if (mp) mp.onclick = () => { try { const nav = $('mainNav'); if (nav) nav.classList.remove('open'); document.body.classList.remove('menu-open'); const b = $('profileBtn'); if (b) b.click(); } catch (e) { } };
 } catch (e) { }
+
+/* ══ [v18.1.0] 태블릿·데스크톱 — 좌측 레일 접기 토글 · 지수 레일 마우스 드래그 스크롤 ══ */
+(function(){
+  try{
+    const KEY='sideCollapsed';
+    const btn=$('sideCollapse');
+    if(btn){
+      const apply=(on)=>{
+        document.body.classList.toggle('side-collapsed',!!on);
+        btn.textContent=on?'›':'‹';
+        btn.title=on?'메뉴 펼치기':'메뉴 접기';
+        btn.setAttribute('aria-label',btn.title);
+        btn.setAttribute('aria-expanded',on?'false':'true');
+      };
+      let saved=false; try{ saved=(localStorage.getItem(KEY)==='1'); }catch(e){}
+      apply(saved);
+      btn.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); const on=!document.body.classList.contains('side-collapsed'); apply(on); try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){} };
+      /* 접었을 때 아이콘만 남는 버튼에도 툴팁(title) 유지 */
+      try{ document.querySelectorAll('#mainNav button[data-view],#mainNav .mn-util').forEach(b=>{ if(!b.title){ const t=(b.textContent||'').trim(); if(t)b.title=t; } }); }catch(e){}
+    }
+  }catch(e){}
+})();
+(function(){
+  try{
+    const ig=$('idxGrid'); if(!ig)return;
+    let down=false,moved=false,sx=0,sl=0,just=false;
+    ig.addEventListener('pointerdown',(e)=>{ if(e.pointerType&&e.pointerType!=='mouse')return; if(e.button!==0)return; if(ig.scrollWidth<=ig.clientWidth+2)return; down=true;moved=false;sx=e.clientX;sl=ig.scrollLeft; ig.classList.add('dragging'); },{passive:true});
+    window.addEventListener('pointermove',(e)=>{ if(!down)return; const dx=e.clientX-sx; if(!moved&&Math.abs(dx)>5)moved=true; if(moved){ ig.scrollLeft=sl-dx; } },{passive:true});
+    const end=()=>{ if(!down)return; down=false; ig.classList.remove('dragging'); if(moved){ just=true; setTimeout(()=>{just=false;},260); } };
+    window.addEventListener('pointerup',end,{passive:true}); window.addEventListener('pointercancel',end,{passive:true});
+    ig.addEventListener('click',(e)=>{ if(just){ e.stopPropagation(); e.preventDefault(); } },true);
+  }catch(e){}
+})();

@@ -1,3 +1,15 @@
+var BUNDLED_VERSION = {
+  version: "18.1.0",
+  releasedAt: "2027-01-01 21:40",
+  notes: ["⚡ v18.1.0 주문창 풀폭·MTS 크기 + 전 메뉴 설명문 삭제 + 투자 캘린더·공모주·메뉴 리뉴얼 통합",
+    "모바일(<900px) 주문 화면 에지-투-에지 — 컨테이너 좌우 0px · 헤더·계좌 바·탭·2컬럼 그리드가 화면 끝까지",
+    "호가창 — 가격 아래 등락률 2줄(1,128,000 / -2.51%) · 행 38~40px · 잔량 우측 정렬 · 현재가·선택 행 테두리 강조",
+    "주문 폼 — 일반|신용 36 · 주문유형 40 · 수량/단가 42 · 10/25/50/최대 30 · 주문금액 21px · 매수/매도 풀폭 50px",
+    "플로팅 탭바 바로 위까지 채우는 flex 높이(--ord-h) — 남는 높이를 호가·주문 폼이 나눠 갖고 겹침 0건",
+    "7자리 종목(SK하이닉스 1,128,000원) 헤더 거래대금 26,358억 잘림 수정 — flex-wrap 우측 정렬",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 810"]
+};
+
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -20379,7 +20391,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.8";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.1.0";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20469,16 +20481,16 @@ var worker_default = {
         short_name: "LIVE\uC99D\uAD8C",
         id: "/", start_url: "/", scope: "/",
         display: "standalone", orientation: "any",
-        background_color: "#0d1424", theme_color: "#0d1424",
+        background_color: "#062A26", theme_color: "#062A26",
         lang: "ko-KR", dir: "ltr",
         categories: ["finance", "education"],
         version: APP_VER,
         prefer_related_applications: false,
         description: "\uC2E4\uC2DC\uAC04 \uC2DC\uC138\uB85C \uC5F0\uC2B5\uD558\uB294 \uAD6D\uB0B4\u00B7\uD574\uC678 \uC8FC\uC2DD \uBAA8\uC758\uD22C\uC790 \u00B7 v" + APP_VER,
         icons: [
-          { src: "/icon-192-v17-8-1.png", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "/icon-512-v17-8-1.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "/icon-maskable-512-v17-8-1.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
+          { src: "/icon-192-v17-8-1.png?v=810", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icon-512-v17-8-1.png?v=810", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icon-maskable-512-v17-8-1.png?v=810", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       }, null, 2);
       return new Response(body, { headers: {
@@ -20745,7 +20757,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 21:00"; BUNDLED_VERSION.notes = ["📈 v18.0.8 풀스크린 차트 · MTS 2컬럼 주문 화면 리뉴얼", "차트 탭 전체화면 모드 — 100dvh · 헤더·하단 탭바 숨김 · 2줄 종목 헤더 → 탭 → 지표 도구 → 캔버스(400→593px) → 하단 기간 바 + 빠른 주문", "기간 세그먼트 정합 수정 — 10칸 균등 그리드 · 활성 알약이 이웃 글자 밑에 걸치던 버그 제거(버튼 중심 오차 0px)", "주문 화면 초슬림 MTS 헤더 — 276→65px · 1줄 계좌 바 · 컴팩트 탭바 · 좌 호가 / 우 주문 폼 2컬럼(일반|신용 · 시장가 · 수량 · 단가 · 가능수량 · 주문금액 · 매수/매도)", "390×844 첫 화면에 호가·주문 폼·주문금액·매수 버튼 전부 노출(스크롤 0) · 호가 탭 → 단가 즉시 반영 · 주문·잠금·예약 기능 100% 보존", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 809"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 21:00"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 21:45"; BUNDLED_VERSION.notes = ["⚡ v18.1.0 주문창 풀폭·MTS 크기 + 전 메뉴 설명문 삭제 + 투자 캘린더·공모주·메뉴 리뉴얼 통합", "모바일(<900px) 주문 화면 에지-투-에지 — 컨테이너 좌우 0px · 헤더·계좌 바·탭·2컬럼 그리드가 화면 끝까지", "호가창 — 가격 아래 등락률 2줄(1,128,000 / -2.51%) · 행 38~40px · 잔량 우측 정렬 · 현재가·선택 행 테두리 강조", "주문 폼 — 일반|신용 36 · 주문유형 40 · 수량/단가 42 · 10/25/50/최대 30 · 주문금액 21px · 매수/매도 풀폭 50px", "플로팅 탭바 바로 위까지 채우는 flex 높이(--ord-h) — 남는 높이를 호가·주문 폼이 나눠 갖고 겹침 0건", "7자리 종목(SK하이닉스 1,128,000원) 헤더 거래대금 26,358억 잘림 수정 — flex-wrap 우측 정렬", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 810"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 21:45"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

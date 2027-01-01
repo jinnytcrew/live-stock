@@ -224,7 +224,7 @@ function apiBody(url, method) {
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
   if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => synQuote(c)).filter(Boolean) }; }
   if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
-  /* [v18.0.8] /api/book 모의 응답 — 2컬럼 주문 화면 호가창 검증용(매도 10단·매수 10단) */
+  /* [v18.1.0] /api/book 모의 응답 — 2컬럼 주문 화면 호가창 검증용(매도 10단·매수 10단) */
   if (p === 'book') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = [];
     for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); }
     return { ok: true, code, price: qq.price, ask: qq.price + 100, bid: qq.price - 100, prevClose: qq.prevClose, bestAsk: qq.price + 100, bestBid: qq.price - 100, spread: 200, sell, buy, levels: 10, depthOk: true, totalSell: 44000, totalBuy: 38000, at: Date.now() }; }
@@ -240,7 +240,11 @@ function apiBody(url, method) {
   if (p === 'sidestats') { return { ok: true, marketCapEok: 4850000, strength: { value: 112.4, n: 320 }, per: 12.4, eps: 14200, investor: { date: '2026.12.30', foreign: 152000, inst: -84000 } }; }
   if (p === 'themes') return { ok: true, items: THEMES };
   if (p === 'calendar') return { ok: true, events: [] };
-  if (p === 'ipo') return { ok: true, items: [] };
+  if (p === 'ipo') return process.env.MINT_IPO ? { ok: true, items: [
+    { name: 'BNK스팩4호', subStart: '2027-01-11', subEnd: '2027-01-12', refund: '2027-01-14', listing: '2027-01-22', priceBand: '2,000~2,000', brokers: ['NH투자증권'], sector: '금융(스팩)', product: '스팩 합병 대상 탐색', demand: null },
+    { name: '제이앤티지', subStart: '2027-01-13', subEnd: '2027-01-14', refund: '2027-01-18', listing: '', priceBand: '21,000~26,000', brokers: ['한국투자증권', '미래에셋증권'], sector: '제조·부품', product: '이차전지 부품', demand: null },
+    { name: '케이뱅크', subStart: '2027-01-18', subEnd: '2027-01-19', refund: '2027-01-21', listing: '', priceBand: '9,500~11,000', brokers: ['NH투자증권', 'KB증권'], sector: '은행', product: '인터넷전문은행', demand: 1280 },
+  ] } : { ok: true, items: [] };
   if (p === 'etflist') return { ok: true, items: [
     { code: '069500', name: 'KODEX 200', brand: 'KODEX', tab: '국내 시장지수', tabCode: 'KINDEX', price: 81080, changeRate: -0.51, m3: 4.2, marketSum: 91200, lev: 1 },
     { code: '122630', name: 'KODEX 레버리지', brand: 'KODEX', tab: '국내 시장지수', tabCode: 'KINDEX', price: 54695, changeRate: -1.25, m3: 11.8, marketSum: 28400, lev: 2 },
@@ -1042,7 +1046,7 @@ const main = async () => {
     fs.writeFileSync(path.join(OUT, PREFIX + '-v1807-report.json'), JSON.stringify({ R, errors }, null, 1));
   }
 
-  /* ══ [v18.0.8] 풀스크린 차트 · MTS 2컬럼 주문 화면 QA + 비교 캡처 ══════════ */
+  /* ══ [v18.1.0] 풀스크린 차트 · MTS 2컬럼 주문 화면 QA + 비교 캡처 ══════════ */
   if (MODE === 'v1808') {
     const R = {};
     const runs = [['390-light', { width: 390, height: 844 }, 'light'], ['390-dark', { width: 390, height: 844 }, 'dark'], ['1280-light', { width: 1280, height: 800 }, 'light'], ['360-light', { width: 360, height: 780 }, 'light']];
@@ -1100,6 +1104,331 @@ const main = async () => {
       await ctx.close();
     }
     fs.writeFileSync(path.join(OUT, PREFIX + '-v1808-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+
+  /* ══ [v18.0.9] 주문 화면 풀폭·MTS 크기 확대 QA + 캡처 (SK하이닉스 1,128,000원) ══ */
+  if (MODE === 'v1809') {
+    const HQ = QUOTES['000660'];
+    Object.assign(HQ, { name: 'SK하이닉스', price: 1128000, prevClose: 1157000, open: 1130000, high: 1135000, low: 1121000, volume: 2334900, value: 2635800000000, market: 'KOSPI' });
+    const R = {};
+    const runs = [['390-light', { width: 390, height: 844 }, 'light'], ['390-dark', { width: 390, height: 844 }, 'dark'], ['360-light', { width: 360, height: 780 }, 'light'], ['1280-light', { width: 1280, height: 800 }, 'light']];
+    for (const [tag, vp, theme] of runs) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      await pg.evaluate(() => { try { window.__diag.openTrade('000660'); } catch (e) { } });
+      await pg.waitForTimeout(1600);
+      await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+      await pg.waitForTimeout(1600);
+      await shot(pg, `${PREFIX}-${tag}-order-buy`);
+      const ord = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
+        const q = (s) => document.querySelector(s);
+        const cs = (el) => getComputedStyle(el);
+        const rows = [...document.querySelectorAll('#orderBookBody .obc-r')].filter(r => cs(r).display !== 'none');
+        const rowInfo = rows.map(r => { const p = r.querySelector('.obc-p'), qq = r.querySelector('.obc-q'), rt = r.querySelector('.obc-rate'); const rb = r.getBoundingClientRect(); return { h: +rb.height.toFixed(1), cw: Math.round(rb.width), p: p ? p.textContent : '', q: qq ? qq.textContent : '', rate: rt ? rt.textContent : null, pOver: p ? p.scrollWidth > p.clientWidth + 1 : false, qOver: qq ? qq.scrollWidth > qq.clientWidth + 1 : false, fsP: p ? cs(p).fontSize : null, fsQ: qq ? cs(qq).fontSize : null }; });
+        const tb = q('#tabbar'); const tbR = tb ? tb.getBoundingClientRect() : null;
+        const sub = q('#submitBtn').getBoundingClientRect();
+        const foot = q('#stockOrderScreen .order-footnote');
+        const meta = q('.mo-meta'), val = q('#orderStockValue'), r2 = q('.mo-r2'), quote = q('.mo-quote'), nm = q('.mo-name'), hdr = q('.mo-head');
+        const clip = (el) => el ? { sw: el.scrollWidth, cw: el.clientWidth, over: el.scrollWidth > el.clientWidth + 1, r: Math.round(el.getBoundingClientRect().right), l: Math.round(el.getBoundingClientRect().left), vis: cs(el).display !== 'none' && el.getBoundingClientRect().width > 0 } : null;
+        const mh = (s) => { const el = q(s); return el ? Math.round(el.getBoundingClientRect().height) : null; };
+        const fs = (s) => { const el = q(s); return el ? cs(el).fontSize : null; };
+        const overStack = [];
+        const els = [...document.querySelectorAll('#stockOrderScreen *, #view-trade *')];
+        for (const el of els) {
+          const c = cs(el); if (c.display === 'none' || c.visibility === 'hidden') continue;
+          const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
+          if (r.right > window.innerWidth + 1.5 || r.left < -1.5) {
+            let p = el.parentElement, sc = false; while (p && p !== document.body) { const pc = cs(p); if (/(auto|scroll|hidden)/.test(pc.overflowX)) { sc = true; break; } p = p.parentElement; }
+            if (!sc) overStack.push({ c: (el.className && String(el.className).slice(0, 30)) || el.tagName, id: el.id || '', l: Math.round(r.left), r: Math.round(r.right) });
+          }
+        }
+        return { vh: window.innerHeight, vw: window.innerWidth, docW: document.documentElement.scrollWidth,
+          bleed: document.body.classList.contains('mo-order-bleed'),
+          head: rr(hdr), acct: rr(q('.mo-acctbar')), tabs: rr(q('#orderWorkTabs')), gate: rr(q('#tradeGate')), grid: rr(q('.order-trade-layout')), book: rr(q('#orderBookPane')), form: rr(q('.order-config-pane')), submit: rr(q('#submitBtn')), tabbar: tbR ? { w: Math.round(tbR.width), h: Math.round(tbR.height), top: Math.round(tbR.top), bottom: Math.round(tbR.bottom) } : null,
+          footnote: rr(foot), rows: rows.length, row0: rowInfo[0], rowInfo,
+          gaps: { head: rr(hdr) ? Math.round(q('.mo-head').getBoundingClientRect().left) : null },
+          price: q('#orderStockPrice') ? q('#orderStockPrice').textContent : '', chg: q('#orderStockChange') ? q('#orderStockChange').textContent : '', value: q('#orderStockValue') ? q('#orderStockValue').textContent : '',
+          clip: { meta: clip(meta), val: clip(val), r2: clip(r2), quote: clip(quote), nm: clip(nm), hdr: clip(hdr) },
+          heights: { mode: mh('#ordModeSeg'), ot: mh('#otSelect'), mkt: mh('.mo-mkt'), qty: mh('#qtyDown'), px: mh('#pxDown'), quick: mh('#qtyQuick button'), avail: mh('.mo-avail'), total: mh('.mo-total'), submit: mh('#submitBtn'), tabsBtn: mh('#orderWorkTabs button'), acct: mh('.mo-acctbar'), bookRow: rowInfo.length ? rowInfo[0].h : null, cur: mh('.obc-cur'), bookHead: mh('.order-book-head') },
+          fonts: { price: fs('#orderStockPrice'), p: fs('.obc-p'), q: fs('.obc-q'), rate: fs('.obc-rate'), input: fs('#qtyInput'), quick: fs('#qtyQuick button'), submit: fs('#submitBtn'), total: fs('#ordTotal'), tabs: fs('#orderWorkTabs button'), mode: fs('#ordModeSeg button') },
+          submitAboveFold: sub.bottom <= (tbR ? tbR.top : window.innerHeight), overlapTabbar: tbR && tbR.width ? sub.bottom > tbR.top : false,
+          over: overStack.slice(0, 10) };
+      });
+      R['order_' + tag] = ord; console.log('ORDER', tag, JSON.stringify(ord));
+      if (tag === '390-light' || tag === '390-dark') {
+        await pg.evaluate(() => { const b = document.querySelector('#orderWorkTabs [data-order-tab="sell"]'); if (b) b.click(); });
+        await pg.waitForTimeout(700);
+        await shot(pg, `${PREFIX}-${tag}-order-sell`);
+        R['sell_' + tag] = await pg.evaluate(() => ({ text: document.getElementById('submitBtn').textContent, cls: document.getElementById('submitBtn').className, tabOn: document.querySelector('#orderWorkTabs button.on').textContent }));
+        console.log('SELL', tag, JSON.stringify(R['sell_' + tag]));
+      }
+      await ctx.close();
+    }
+    /* 390 라이트에서 6자리 종목(삼성전자 182,400원)도 같은 줄/줄바꿈·잘림 없는지 확인 */
+    if (!process.env.MINT_TAG || /390-light/.test(process.env.MINT_TAG)) {
+      const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme: 'light' });
+      await boot(pg, 'light');
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await pg.waitForTimeout(1500);
+      await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+      await pg.waitForTimeout(1500);
+      await shot(pg, `${PREFIX}-390-light-order-samsung`);
+      R['samsung_390'] = await pg.evaluate(() => {
+        const r = (s) => { const el = document.querySelector(s); if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height), sw: el.scrollWidth, cw: el.clientWidth }; };
+        const rows = [...document.querySelectorAll('#orderBookBody .obc-r')].filter(x => getComputedStyle(x).display !== 'none');
+        const q = r('.mo-quote'), m = r('.mo-meta'), val = r('#orderStockValue'), r2 = r('.mo-r2');
+        return { r2, quote: q, meta: m, val, sameLine: !!(q && m && Math.abs((q.t + q.h / 2) - (m.t + m.h / 2)) < 3), clipped: !!(val && val.sw > val.cw + 1), price: document.getElementById('orderStockPrice').textContent, chg: document.getElementById('orderStockChange').textContent, valTxt: document.getElementById('orderStockValue').textContent, rowH: rows.length ? +rows[0].getBoundingClientRect().height.toFixed(1) : 0, rows: rows.length, grid: r('.order-trade-layout'), fill: r('#orderStockFill') };
+      });
+      console.log('SAMSUNG 390', JSON.stringify(R['samsung_390']));
+      await ctx.close();
+    }
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1809-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+
+  /* ══ [v18.1.0] 전 메뉴 캡처 — 설명문 삭제 · 캘린더 · 공모주 · 10개 메뉴 정리 QA ══ */
+  if (MODE === 'v1810') {
+    Object.assign(QUOTES['000660'], { price: 1128000, prevClose: 1157000, open: 1130000, high: 1135000, low: 1121000, volume: 2334900, value: 2635800000000, market: 'KOSPI' });
+    const R = {};
+    const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme: 'light' });
+    await boot(pg, 'light');
+    await pg.waitForTimeout(1800);
+    /* 홈: 캘린더 + 공모주 */
+    await pg.evaluate(() => { const b = document.getElementById('calToday'); if (b) b.click(); });
+    await pg.waitForTimeout(700);
+    await shot(pg, `${PREFIX}-home-1-cal-0101`);
+    R.cal0101 = await pg.evaluate(() => ({
+      date: document.querySelector('#calEvents .cal-date-lab') ? document.querySelector('#calEvents .cal-date-lab').textContent : '',
+      evs: [...document.querySelectorAll('#calEvents .cal-ev')].map(e => ({ cat: e.dataset.cat, t: (e.querySelector('.cal-ev-t') || {}).textContent, tag: (e.querySelector('.cal-ev-tag') || {}).textContent })),
+      chips: [...document.querySelectorAll('#calFilters button')].map(b => b.textContent),
+      docW: document.documentElement.scrollWidth,
+    }));
+    console.log('CAL0101', JSON.stringify(R.cal0101));
+    /* 1/8 클릭 — 고용보고서 · 삼성전자 실적 */
+    await pg.evaluate(() => { const b = document.querySelector('#calGrid .cal-cell[data-d="2027-01-08"]'); if (b) b.click(); });
+    await pg.waitForTimeout(700);
+    await shot(pg, `${PREFIX}-home-2-cal-0108`);
+    R.cal0108 = await pg.evaluate(() => ({ date: (document.querySelector('#calEvents .cal-date-lab') || {}).textContent, evs: [...document.querySelectorAll('#calEvents .cal-ev')].map(e => ({ cat: e.dataset.cat, t: (e.querySelector('.cal-ev-t') || {}).textContent })) }));
+    console.log('CAL0108', JSON.stringify(R.cal0108));
+    /* 1/4 클릭 */
+    await pg.evaluate(() => { const b = document.querySelector('#calGrid .cal-cell[data-d="2027-01-04"]'); if (b) b.click(); });
+    await pg.waitForTimeout(500);
+    R.cal0104 = await pg.evaluate(() => ({ evs: [...document.querySelectorAll('#calEvents .cal-ev')].map(e => ({ cat: e.dataset.cat, t: (e.querySelector('.cal-ev-t') || {}).textContent })) }));
+    console.log('CAL0104', JSON.stringify(R.cal0104));
+    /* 필터 칩: 실적 */
+    await pg.evaluate(() => { const b = document.querySelector('#calFilters [data-cf="earn"]'); if (b) b.click(); });
+    await pg.waitForTimeout(400);
+    R.filterEarn = await pg.evaluate(() => ({ on: (document.querySelector('#calFilters button.on') || {}).textContent, evs: [...document.querySelectorAll('#calEvents .cal-ev')].map(e => (e.querySelector('.cal-ev-t') || {}).textContent) }));
+    console.log('FILTER', JSON.stringify(R.filterEarn));
+    await pg.evaluate(() => { const b = document.querySelector('#calFilters [data-cf="all"]'); if (b) b.click(); const t = document.getElementById('calToday'); if (t) t.click(); });
+    await pg.waitForTimeout(400);
+    /* 공모주 섹션으로 스크롤 */
+    await pg.evaluate(() => { const el = document.querySelector('.ipo2'); if (el) el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); });
+    await pg.waitForTimeout(2500);
+    await shot(pg, `${PREFIX}-home-3-ipo`);
+    R.ipo = await pg.evaluate(() => ({
+      cards: [...document.querySelectorAll('#ipoCards .ipo-card')].map(c => ({ h: Math.round(c.getBoundingClientRect().height), nm: (c.querySelector('.ipo-nm') || {}).textContent, dday: (c.querySelector('.dday') || {}).textContent, strip: [...c.querySelectorAll('.ipo-si b')].map(b => b.textContent), clip: [...c.querySelectorAll('.ipo-strip b,.ipo-nm,.ipo-sub b')].some(b => b.scrollWidth > b.clientWidth + 1) })),
+      note: (document.getElementById('ipoStatus') || {}).textContent, docW: document.documentElement.scrollWidth,
+    }));
+    console.log('IPO', JSON.stringify(R.ipo));
+    /* 세부 토글 */
+    await pg.evaluate(() => { const b = document.querySelector('#ipoCards .ipo-detail-btn'); if (b) b.click(); });
+    await pg.waitForTimeout(500);
+    await shot(pg, `${PREFIX}-home-4-ipo-open`);
+    /* 나머지 메뉴 */
+    const views = [['search', '종목검색'], ['watch', '관심종목'], ['account', '내계좌'], ['etf', 'ETF'], ['us', '해외주식'], ['sector', '주도섹터'], ['tier', '멤버십'], ['clan', '클랜'], ['friend', '친구'], ['event', '이벤트'], ['mydata', 'MY데이터'], ['folio', 'MY포트폴리오'], ['pro', '고급서비스'], ['aitrade', 'AI자동매매']];
+    for (const [v, lab] of views) {
+      await pg.evaluate((vv) => { try { window.__diag.showView(vv); } catch (e) { } window.scrollTo(0, 0); }, v);
+      await pg.waitForTimeout(1400);
+      await shot(pg, `${PREFIX}-menu-${v}`);
+      R['view_' + v] = await pg.evaluate(() => {
+        const vw = window.innerWidth;
+        const over = [];
+        for (const el of document.querySelectorAll('.view:not([hidden]) *')) {
+          const c = getComputedStyle(el); if (c.display === 'none' || c.visibility === 'hidden') continue;
+          const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
+          if (r.right > vw + 1.5 || r.left < -1.5) { let p = el.parentElement, sc = false; while (p && p !== document.body) { const pc = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(pc.overflowX)) { sc = true; break; } p = p.parentElement; } if (!sc) over.push({ c: String(el.className || el.tagName).slice(0, 36), id: el.id || '', l: Math.round(r.left), r: Math.round(r.right) }); }
+        }
+        const sub = document.querySelector('.view:not([hidden]) .page-sub');
+        return { docW: document.documentElement.scrollWidth, subVisible: !!(sub && getComputedStyle(sub).display !== 'none' && sub.getBoundingClientRect().height > 0), over: over.slice(0, 6) };
+      });
+      console.log('VIEW', v, JSON.stringify(R['view_' + v]));
+    }
+    await ctx.close();
+    /* 다크 홈 캘린더 */
+    const d = await mkCtx({ width: 390, height: 844 }, { theme: 'dark' });
+    await boot(d.pg, 'dark'); await d.pg.waitForTimeout(1800);
+    await shot(d.pg, `${PREFIX}-home-dark-cal`);
+    await d.ctx.close();
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1810-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+
+  if (MODE === 'domdump') {
+    const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme: 'light' });
+    await boot(pg, 'light'); await pg.waitForTimeout(1200);
+    for (const v of ['etf', 'us', 'sector', 'tier', 'clan', 'friend', 'event', 'mydata', 'folio', 'pro']) {
+      await pg.evaluate((vv) => { try { window.__diag.showView(vv); } catch (e) { } }, v);
+      await pg.waitForTimeout(1200);
+      const dump = await pg.evaluate(() => {
+        const root = document.querySelector('.view:not([hidden])');
+        const out = [];
+        const walk = (el, d) => { if (d > 3) return; for (const ch of el.children) { const c = getComputedStyle(ch); if (c.display === 'none') continue; const r = ch.getBoundingClientRect(); const t = (ch.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 34); out.push(' '.repeat(d) + ch.tagName.toLowerCase() + (ch.id ? '#' + ch.id : '') + '.' + String(ch.className || '').replace(/\s+/g, '.').slice(0, 60) + ' [' + Math.round(r.width) + 'x' + Math.round(r.height) + '] ' + t); walk(ch, d + 1); } };
+        walk(root, 0); return out.slice(0, 70).join('\n');
+      });
+      console.log('=== VIEW ' + v + '\n' + dump);
+    }
+    await ctx.close();
+  }
+
+  /* ══ [v18.1.0] 최종 캡처 — 390 라이트/다크 · 360 · 1280 태블릿(펼침/접힘) ══ */
+  if (MODE === 'v1810f') {
+    Object.assign(QUOTES['000660'], { name: 'SK하이닉스', price: 1128000, prevClose: 1157000, open: 1130000, high: 1135000, low: 1121000, volume: 2334900, value: 2635800000000, market: 'KOSPI' });
+    const R = {};
+    const scrollToSel = async (pg, sel, off = 70) => {
+      await pg.evaluate(([s, o]) => { const el = document.querySelector(s); if (!el) return; const y = el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - o; try { window.scrollTo({ top: y, behavior: 'instant' }); } catch (e) { window.scrollTo(0, y); } document.documentElement.scrollTop = y; document.body.scrollTop = y; }, [sel, off]);
+      await pg.waitForTimeout(700);
+    };
+    /* ── 390 라이트 ── */
+    const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme: 'light' });
+    await boot(pg, 'light'); await pg.waitForTimeout(1900);
+    await pg.evaluate(() => { const b = document.getElementById('calToday'); if (b) b.click(); });
+    await pg.waitForTimeout(600);
+    await scrollToSel(pg, '#view-home #idxSec .sec-title', 60);
+    await scrollToSel(pg, '#view-home .cal-panel', 56);
+    await shot(pg, `${PREFIX}-390-light-cal-0101`);
+    await pg.evaluate(() => { const b = document.querySelector('#calGrid .cal-cell[data-d="2027-01-08"]'); if (b) b.click(); });
+    await pg.waitForTimeout(600);
+    await shot(pg, `${PREFIX}-390-light-cal-0108`);
+    await pg.evaluate(() => { const b = document.querySelector('#calGrid .cal-cell[data-d="2027-01-01"]'); if (b) b.click(); });
+    await pg.waitForTimeout(400);
+    await pg.evaluate(() => { const el = document.querySelector('.ipo2'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + (window.scrollY || 0) - 60); });
+    await pg.waitForTimeout(2600);
+    await shot(pg, `${PREFIX}-390-light-ipo`);
+    await pg.evaluate(() => { const b = document.querySelector('#ipoCards .ipo-detail-btn'); if (b) b.click(); });
+    await pg.waitForTimeout(500);
+    await shot(pg, `${PREFIX}-390-light-ipo-open`);
+    R.ipo = await pg.evaluate(() => ({ cards: [...document.querySelectorAll('#ipoCards .ipo-card')].map(c => ({ h: Math.round(c.getBoundingClientRect().height), nm: (c.querySelector('.ipo-nm') || {}).textContent, dday: (c.querySelector('.dday') || {}).textContent, strip: [...c.querySelectorAll('.ipo-si b')].map(b => b.textContent), clip: [...c.querySelectorAll('.ipo-strip b,.ipo-nm,.ipo-sub b')].some(b => b.scrollWidth > b.clientWidth + 1) })) }));
+    console.log('IPO', JSON.stringify(R.ipo));
+    /* 메뉴 */
+    for (const v of ['search', 'etf', 'us', 'sector', 'folio', 'pro', 'tier', 'clan', 'friend', 'event', 'mydata', 'watch', 'account']) {
+      await pg.evaluate((vv) => { try { window.__diag.showView(vv); } catch (e) { } window.scrollTo(0, 0); document.documentElement.scrollTop = 0; }, v);
+      await pg.waitForTimeout(1300);
+      await shot(pg, `${PREFIX}-390-light-${v}`);
+    }
+    /* 주문 화면 — SK하이닉스 1,128,000원 */
+    await pg.evaluate(() => { try { window.__diag.openTrade('000660'); } catch (e) { } });
+    await pg.waitForTimeout(1500);
+    await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+    await pg.waitForTimeout(1500);
+    await shot(pg, `${PREFIX}-390-light-order-buy`);
+    R.order390 = await pg.evaluate(() => {
+      const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
+      const rows = [...document.querySelectorAll('#orderBookBody .obc-r')].filter(r => getComputedStyle(r).display !== 'none');
+      const val = document.getElementById('orderStockValue'), meta = document.querySelector('.mo-meta');
+      return { bleed: document.body.classList.contains('mo-order-bleed'), head: rr(document.querySelector('.mo-head')), acct: rr(document.querySelector('.mo-acctbar')), tabs: rr(document.getElementById('orderWorkTabs')), grid: rr(document.querySelector('.order-trade-layout')), book: rr(document.getElementById('orderBookPane')), form: rr(document.querySelector('.order-config-pane')), submit: rr(document.getElementById('submitBtn')), tabbar: rr(document.getElementById('tabbar')), rows: rows.length, rowH: rows.length ? +rows[0].getBoundingClientRect().height.toFixed(1) : 0, price: document.getElementById('orderStockPrice').textContent, chg: document.getElementById('orderStockChange').textContent, valTxt: val.textContent, valCut: val.scrollWidth > val.clientWidth + 1, metaCut: meta.scrollWidth > meta.clientWidth + 1, metaOverflow: getComputedStyle(meta).overflow, docW: document.documentElement.scrollWidth };
+    });
+    console.log('ORDER390', JSON.stringify(R.order390));
+    await ctx.close();
+    /* ── 390 다크 ── */
+    const d = await mkCtx({ width: 390, height: 844 }, { theme: 'dark' });
+    await boot(d.pg, 'dark'); await d.pg.waitForTimeout(1800);
+    await d.pg.evaluate(() => { try { window.__diag.openTrade('000660'); } catch (e) { } });
+    await d.pg.waitForTimeout(1400);
+    await d.pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+    await d.pg.waitForTimeout(1400);
+    await shot(d.pg, `${PREFIX}-390-dark-order-buy`);
+    await d.pg.evaluate(() => { try { window.__diag.showView('home'); } catch (e) { } });
+    await d.pg.waitForTimeout(1200);
+    await d.pg.evaluate(() => { const el = document.querySelector('.cal-panel'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + (window.scrollY || 0) - 56); });
+    await d.pg.waitForTimeout(700);
+    await shot(d.pg, `${PREFIX}-390-dark-cal`);
+    await d.ctx.close();
+    /* ── 360 라이트 ── */
+    const s3 = await mkCtx({ width: 360, height: 780 }, { theme: 'light' });
+    await boot(s3.pg, 'light'); await s3.pg.waitForTimeout(1800);
+    await s3.pg.evaluate(() => { try { window.__diag.openTrade('000660'); } catch (e) { } });
+    await s3.pg.waitForTimeout(1400);
+    await s3.pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+    await s3.pg.waitForTimeout(1400);
+    await shot(s3.pg, `${PREFIX}-360-light-order-buy`);
+    await s3.ctx.close();
+    /* ── 1280 태블릿: 펼침 / 접힘 ── */
+    const t = await mkCtx({ width: 1280, height: 800 }, { theme: 'light' });
+    await boot(t.pg, 'light'); await t.pg.waitForTimeout(2200);
+    await t.pg.evaluate(() => { const el = document.querySelector('#view-home #idxSec'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + (window.scrollY || 0) - 84); });
+    await t.pg.waitForTimeout(900);
+    await shot(t.pg, `${PREFIX}-tablet-1280-light-home-expanded`);
+    const measure = () => t.pg.evaluate(() => {
+      const rr = (s) => { const el = document.querySelector(s); if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), left: Math.round(b.left), right: Math.round(b.right), top: Math.round(b.top) }; };
+      const rail = document.getElementById('idxGrid');
+      const cards = [...rail.querySelectorAll('.idx-card')];
+      const tops = [...new Set(cards.map(c => Math.round(c.getBoundingClientRect().top)))];
+      const hdr = document.querySelector('.site-header');
+      return { railDisplay: getComputedStyle(rail).display, flexWrap: getComputedStyle(rail).flexWrap, overflowX: getComputedStyle(rail).overflowX, scrollW: rail.scrollWidth, clientW: rail.clientWidth, scrollable: rail.scrollWidth > rail.clientWidth + 2, cards: cards.length, distinctTops: tops.length, cardW: cards.slice(0, 4).map(c => Math.round(c.getBoundingClientRect().width)), cardH: cards.slice(0, 4).map(c => Math.round(c.getBoundingClientRect().height)), arrows: [...document.querySelectorAll('#idxSec .idx-arrow')].map(a => getComputedStyle(a).display), sidebarW: Math.round(hdr.getBoundingClientRect().width), main: rr('main.container'), collapsed: document.body.classList.contains('side-collapsed'), navTextShown: [...document.querySelectorAll('#mainNav button[data-view] span')].filter(s => getComputedStyle(s).display !== 'none').length, navBtns: [...document.querySelectorAll('#mainNav button[data-view]')].map(b => Math.round(b.getBoundingClientRect().width)).slice(0, 4), docW: document.documentElement.scrollWidth, vw: window.innerWidth };
+    });
+    R.tabletExpanded = await measure(); console.log('TABLET_EXPANDED', JSON.stringify(R.tabletExpanded));
+    /* 접기 버튼 클릭 */
+    await t.pg.evaluate(() => { const b = document.getElementById('sideCollapse'); if (b) b.click(); });
+    await t.pg.waitForTimeout(700);
+    await shot(t.pg, `${PREFIX}-tablet-1280-light-home-collapsed`);
+    R.tabletCollapsed = await measure(); console.log('TABLET_COLLAPSED', JSON.stringify(R.tabletCollapsed));
+    /* 새로고침 후 접힘 유지 확인 */
+    await t.pg.reload({ waitUntil: 'load' });
+    await t.pg.waitForFunction(() => !!(window.__diag && window.__diag.showView), null, { timeout: 30000 }).catch(() => { });
+    await t.pg.waitForTimeout(1500);
+    R.collapsedPersist = await t.pg.evaluate(() => ({ collapsed: document.body.classList.contains('side-collapsed'), sidebarW: Math.round(document.querySelector('.site-header').getBoundingClientRect().width), ls: (() => { try { return localStorage.getItem('sideCollapsed'); } catch (e) { return 'na'; } })() }));
+    console.log('PERSIST', JSON.stringify(R.collapsedPersist));
+    /* 다시 펼치고 주문 화면(1280) 캡처 */
+    await t.pg.evaluate(() => { const b = document.getElementById('sideCollapse'); if (b) b.click(); });
+    await t.pg.waitForTimeout(600);
+    await t.pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+    await t.pg.waitForTimeout(2000);
+    await shot(t.pg, `${PREFIX}-tablet-1280-light-detail`);
+    R.detailEx = await t.pg.evaluate(() => { const boxes = [...document.querySelectorAll('#view-trade .ex-box')]; return boxes.map(b => { const rr = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right) }; }; const bb = rr(b), bb2 = rr(b.querySelector('.ex-b')), px = rr(b.querySelector('.ex-px')), ch = rr(b.querySelector('.ex-ch')), v = rr(b.querySelector('.ex-v')); const disp = getComputedStyle(b).display; let sideBySide = false; if (disp === 'grid' || disp === 'flex') { sideBySide = !!(bb2 && px && (px.right <= bb.right + 1) && (bb2.x < px.x) && Math.abs((bb2.y + bb2.h / 2) - (px.y + px.h / 2)) < 40 && px.y < (v ? v.y + v.h : 9999)); } return { cls: b.className, disp, h: bb.h, w: bb.w, b: bb2, px, ch, v, sideBySide }; }); });
+    console.log('DETAIL_EX', JSON.stringify(R.detailEx));
+    await t.pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+    await t.pg.waitForTimeout(1500);
+    await shot(t.pg, `${PREFIX}-1280-light-order-buy`);
+    R.order1280 = await t.pg.evaluate(() => { const rr = (s) => { const el = document.querySelector(s); const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), left: Math.round(b.left), right: Math.round(b.right) }; }; return { grid: rr('.order-trade-layout'), book: rr('#orderBookPane'), form: rr('.order-config-pane'), submit: rr('#submitBtn'), docW: document.documentElement.scrollWidth, vw: window.innerWidth }; });
+    console.log('ORDER1280', JSON.stringify(R.order1280));
+    await t.ctx.close();
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1810f-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+
+  if (MODE === 'detail1280') {
+    const t = await mkCtx({ width: 1280, height: 800 }, { theme: 'light' });
+    await boot(t.pg, 'light'); await t.pg.waitForTimeout(2500);
+    await t.pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+    await t.pg.waitForTimeout(2600);
+    await shot(t.pg, `${PREFIX}-tablet-1280-light-detail`);
+    await t.pg.evaluate(() => { const el = document.querySelector('#view-trade .ex-row'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + (window.scrollY || 0) - 200); });
+    await t.pg.waitForTimeout(700);
+    await shot(t.pg, `${PREFIX}-tablet-1280-light-detail-exrow`);
+    console.log('DETAIL', JSON.stringify(await t.pg.evaluate(() => [...document.querySelectorAll('#view-trade .ex-box')].map(b => { const r = b.getBoundingClientRect(); const px = b.querySelector('.ex-px').getBoundingClientRect(); const eb = b.querySelector('.ex-b').getBoundingClientRect(); const v = b.querySelector('.ex-v').getBoundingClientRect(); return { cls: b.className, w: Math.round(r.width), h: Math.round(r.height), badgeLeft: Math.round(eb.left - r.left), priceRight: Math.round(r.right - px.right), sideBySide: px.left > eb.right && px.top < v.top + 6 && v.left < px.left }; }))));
+    await t.ctx.close();
+  }
+
+  if (MODE === 'splash') {
+    for (const [tag, vp] of [['1280', { width: 1280, height: 800 }], ['390', { width: 390, height: 844 }]]) {
+      const mobile = vp.width < 600;
+      const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      await pg.route('**/app.js*', r => r.abort());
+      await pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' }).catch(() => { });
+      await pg.waitForTimeout(6500);
+      await pg.evaluate(() => {
+        const g = document.getElementById('bootGate'); if (!g) return;
+        g.classList.remove('gone'); g.style.display = ''; g.style.opacity = '1';
+        const m = document.getElementById('bgMsg'); if (m) m.textContent = '국내·해외 종목 정보를 여는 중';
+        const p = document.getElementById('bgPct'); if (p) p.textContent = '58%';
+        const f = document.getElementById('bgFill'); if (f) f.style.width = '58%';
+      });
+      await pg.waitForTimeout(400);
+      await pg.screenshot({ path: path.join(OUT, `${PREFIX}-splash-${tag}.png`) });
+      console.log('shot splash', tag);
+      await ctx.close();
+    }
   }
 
   await br.close(); srv.close();

@@ -273,7 +273,7 @@ const main = async () => {
     await pg.waitForTimeout(600);
 
     /* 8. 상세 → 매수(주문 화면) */
-    /* [v18.0.8] 차트 탭은 전체화면 모드라 #dBuyEntry 가 숨는다 → 전체화면의 빠른 주문 버튼(#ctOrderBtn)으로 연다 */
+    /* [v18.1.0] 차트 탭은 전체화면 모드라 #dBuyEntry 가 숨는다 → 전체화면의 빠른 주문 버튼(#ctOrderBtn)으로 연다 */
     await step('order-open', () => pg.evaluate(() => { const fs = document.body.classList.contains('dt-chart-fs'); const b = document.getElementById(fs ? 'ctOrderBtn' : 'dBuyEntry'); if (b) b.click(); }), { after: () => pg.waitForFunction(() => { const d = document.getElementById('stockOrderScreen'); return d && !d.hidden; }, null, { timeout: 8000 }) });
     await pg.waitForTimeout(700);
     /* 8b. 주문 탭 전환(호가 탭) */
