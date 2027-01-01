@@ -16309,18 +16309,16 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.5",
-  releasedAt: "2027-01-01 17:50",
-  notes: [    "🛠️ v18.0.5 종목검색 리뉴얼 · 환율 마퀴 · 주가 — 수리 · AI 브리핑 삭제",
-    "주가 — 고착 수리 — 휴장·장외 목록이 빈칸으로 굳던 원인(시세 폴백·재페인트 누락·재시도 백오프) 해결",
-    "순위 캐시 목록에도 순위 응답의 가격 주입 · 같은 순위 재사용 때 숫자 제자리 갱신 · 마지막 저장 시세 폴백",
-    "홈 AI 브리핑 코너 · 지수 제목 옆 AI 브리핑 → 링크 · 음성 읽기 · 9초 자동 타이머 제거",
-    "홈 주요 지수 카드 아래 VStock 뉴스 속보 식 1줄 환율 마퀴 — 원/달러·원/100엔·원/유로·원/위안 포함 30여 통화",
-    "환율 마퀴 — 오른쪽→왼쪽 무한 스크롤(트랙 복제·transform) · 호버/터치 홀드 일시정지 · 움직임 줄이기 자동 스크롤 끔",
-    "환율 항목 탭 → 아래 환율 상세 카드로 이동·강조 · 휴장일엔 직전 거래일 종가와 기준일 표시",
-    "종목검색 — 국내/해외와 거래대금/상승률/하락률 탭 한 줄 통합 · 해외↔거래대금 사이 굵은 세로 구분선",
-    "종목검색 — 검색창 오른쪽 민트 돋보기 버튼 · 검색 결과 화면 전면 리뉴얼(요약·필터 칩·리치 카드·관심 ♡·스켈레톤·빈 결과·재시도)",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 806"
+  version: "18.0.6",
+  releasedAt: "2027-01-01 18:55",
+  notes: [    "🎨 v18.0.6 리비 로봇 복구 · 홈 뉴스/관심종목/내 계좌 리뉴얼 · 환율 마퀴 감속",
+    "홈 인사 — AI 브리핑 삭제 때 사라진 원래 로봇 캐릭터 리비 SVG 복구(임시 초록 스마일 폐기) · 캐릭터·말풍선 세로 높이 축소",
+    "환율 마퀴 — 스크롤 속도 54→24px/s(약 44%) · 환율 태그를 연한 파스텔 민트로 · 항목 탭 → 환율 상세 시트(환전 이동·환율 알림)",
+    "홈 실시간 뉴스 — 리드 카드 + 슬림 2줄 리스트 · 상대시간(12분 전) · 세로 높이 491→235px(48%) · 3건 + 더 보기",
+    "홈 하단 환율 카드 섹션 삭제 · 환율 알림은 내 계좌 → 환전 코너로 이동 · fxData·fxSnapV2 수신 유지",
+    "관심종목 전면 리뉴얼 — 폴더 필 바 · 컴팩트 툴바(편집 모드에 폴더 편집·일괄 알림·삭제·선택) · 1단 슬림 요약 · 카드형 종목 목록(🎯 목표가 모달)",
+    "내 계좌 — 내 총자산 · 실시간 평가 박스 368→139px 컴팩트 정렬 · 390px 한 화면에 계좌 카드·총자산·보유 종목 시작부 표시",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 807"
   ]
 };
 
@@ -20384,7 +20382,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.5";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.6";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20750,7 +20748,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 17:50"; BUNDLED_VERSION.notes = ["🛠️ v18.0.5 종목검색 리뉴얼 · 환율 마퀴 · 주가 — 수리 · AI 브리핑 삭제", "주가 — 고착 수리 — 휴장·장외 목록이 빈칸으로 굳던 원인(시세 폴백·재페인트 누락·재시도 백오프) 해결", "순위 캐시 목록에도 순위 응답의 가격 주입 · 같은 순위 재사용 때 숫자 제자리 갱신 · 마지막 저장 시세 폴백", "홈 AI 브리핑 코너 · 지수 제목 옆 AI 브리핑 → 링크 · 음성 읽기 · 9초 자동 타이머 제거", "홈 주요 지수 카드 아래 VStock 뉴스 속보 식 1줄 환율 마퀴 — 원/달러·원/100엔·원/유로·원/위안 포함 30여 통화", "환율 마퀴 — 오른쪽→왼쪽 무한 스크롤(트랙 복제·transform) · 호버/터치 홀드 일시정지 · 움직임 줄이기 자동 스크롤 끔", "환율 항목 탭 → 아래 환율 상세 카드로 이동·강조 · 휴장일엔 직전 거래일 종가와 기준일 표시", "종목검색 — 국내/해외와 거래대금/상승률/하락률 탭 한 줄 통합 · 해외↔거래대금 사이 굵은 세로 구분선", "종목검색 — 검색창 오른쪽 민트 돋보기 버튼 · 검색 결과 화면 전면 리뉴얼(요약·필터 칩·리치 카드·관심 ♡·스켈레톤·빈 결과·재시도)", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 806"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 17:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 18:55"; BUNDLED_VERSION.notes = ["🎨 v18.0.6 리비 로봇 복구 · 홈 뉴스/관심종목/내 계좌 리뉴얼 · 환율 마퀴 감속", "홈 인사 — AI 브리핑 삭제 때 사라진 원래 로봇 캐릭터 리비 SVG 복구(임시 초록 스마일 폐기) · 캐릭터·말풍선 세로 높이 축소", "환율 마퀴 — 스크롤 속도 54→24px/s(약 44%) · 환율 태그를 연한 파스텔 민트로 · 항목 탭 → 환율 상세 시트(환전 이동·환율 알림)", "홈 실시간 뉴스 — 리드 카드 + 슬림 2줄 리스트 · 상대시간(12분 전) · 세로 높이 491→235px(48%) · 3건 + 더 보기", "홈 하단 환율 카드 섹션 삭제 · 환율 알림은 내 계좌 → 환전 코너로 이동 · fxData·fxSnapV2 수신 유지", "관심종목 전면 리뉴얼 — 폴더 필 바 · 컴팩트 툴바(편집 모드에 폴더 편집·일괄 알림·삭제·선택) · 1단 슬림 요약 · 카드형 종목 목록(🎯 목표가 모달)", "내 계좌 — 내 총자산 · 실시간 평가 박스 368→139px 컴팩트 정렬 · 390px 한 화면에 계좌 카드·총자산·보유 종목 시작부 표시", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 807"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 18:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

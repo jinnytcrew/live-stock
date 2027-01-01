@@ -677,6 +677,165 @@ const main = async () => {
     }
     fs.writeFileSync(path.join(OUT, PREFIX + '-v1805-report.json'), JSON.stringify({ R, errors }, null, 1));
   }
+  /* ══ [v18.0.6] 리비 로봇 복구 · 뉴스/관심/계좌 리뉴얼 QA ══════════════════════
+     node tests/mint-shots.mjs <outDir> v1806 <prefix>
+     ① 홈 — 리비 로봇 복구 + 인사 컴팩트 높이 · 환율 마퀴 속도(px/s)·연한 민트 태그·탭 시트
+     ② 홈 — 실시간 뉴스 리뉴얼 높이 · 홈 환율 카드 섹션 삭제 · 환율 알림은 내 계좌로 이동
+     ③ 관심종목 — 폴더 필 바·툴바·슬림 요약·새 카드 목록(라이트/다크/1280/360)·편집/선택 모드
+     ④ 내 계좌 — 컴팩트 총자산 박스 높이 · 390 한 화면 구성 */
+  if (MODE === 'v1806') {
+    const R = {};
+    const runs = [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['d1280-dark', { width: 1280, height: 800 }, 'dark'], ['m360-light', { width: 360, height: 780 }, 'light']];
+    for (const [tag, vp, theme] of runs) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      await view(pg, 'home', 2200);
+      await pg.waitForFunction(() => document.querySelectorAll('#fxmTrack .fxm-i').length > 0, null, { timeout: 9000 }).catch(() => { });
+      await pg.waitForTimeout(900);
+      await shot(pg, `${PREFIX}-${tag}-01-home`);
+      try { const el = await pg.$('#homeHello'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-01a-hello.png`) }); } catch (e) { }
+      try { const el = await pg.$('#fxMarquee'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-01b-marquee.png`) }); } catch (e) { }
+      if (theme === 'light' && /m390/.test(tag)) await shot(pg, `${PREFIX}-${tag}-01-home-full`, true);
+      /* ① 홈 인사 — 리비 로봇 복구 + 컴팩트 높이 */
+      const hello = await pg.evaluate(() => {
+        const R2 = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+        const hh = document.getElementById('homeHello'), bot = document.getElementById('helloBot'), bub = hh && hh.querySelector('.hello-bubble');
+        const mib = bot && bot.querySelector('svg.mib');
+        const t = document.getElementById('homeGreet'), s = document.getElementById('homeSub'), se = document.getElementById('homeSess');
+        return { hello: R2(hh), bot: R2(bot), bubble: R2(bub), hasMib: !!mib, otherSvg: !!(bot && bot.querySelector('svg:not(.mib)')),
+          mibIds: mib ? [...mib.querySelectorAll('[id]')].map(e => e.id).join(',') : '', mibPaths: mib ? mib.querySelectorAll('path,rect,ellipse,circle').length : 0,
+          title: t ? { fs: getComputedStyle(t).fontSize, h: Math.round(t.getBoundingClientRect().height) } : null,
+          sub: R2(s), sess: R2(se), bubPad: bub ? getComputedStyle(bub).padding : null,
+          aiGone: !document.querySelector('#aiBot,#aiBrief,#briefTts,#aiSec'),
+          hasAnim: mib ? getComputedStyle(mib).animationName : null };
+      });
+      R['hello_' + tag] = hello; console.log('HELLO', tag, JSON.stringify(hello));
+      /* ② 환율 마퀴 — 속도 px/s · 색 · 클릭 시트 */
+      const mq = await pg.evaluate(async () => {
+        const w = document.getElementById('fxMarquee'), t = document.getElementById('fxmTrack'), tagEl = w && w.querySelector('.fxm-tag');
+        if (!w || !t) return null;
+        const tf = () => { const m = getComputedStyle(t).transform; if (!m || m === 'none') return 0; const a = m.match(/matrix\(([^)]+)\)/); return a ? +a[1].split(',')[4] : 0; };
+        const cs = getComputedStyle(t);
+        const dur = parseFloat(cs.animationDuration) || 0;
+        const x0 = tf(); await new Promise(r => setTimeout(r, 700)); const x1 = tf();
+        const measured = +(((x0 - x1) / 0.7)).toFixed(2);
+        w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise(r => setTimeout(r, 100));
+        const p0 = tf(); await new Promise(r => setTimeout(r, 450)); const p1 = tf();
+        w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        const tg = tagEl ? getComputedStyle(tagEl) : null;
+        return { h: Math.round(w.getBoundingClientRect().height), w: Math.round(w.getBoundingClientRect().width), dur, anim: cs.animationName,
+          trackW: Math.round(t.scrollWidth), halfW: Math.round(t.scrollWidth / 2), cssPs: dur ? +(t.scrollWidth / 2 / dur).toFixed(2) : 0, measured, pausedDelta: +(p1 - p0).toFixed(2),
+          items: t.querySelectorAll('.fxm-i').length, grps: t.querySelectorAll('.fxm-grp').length,
+          tagBg: tg ? (tg.backgroundImage !== 'none' ? tg.backgroundImage : tg.backgroundColor) : null, tagColor: tg ? tg.color : null,
+          date: (document.getElementById('fxmDate') || {}).textContent };
+      });
+      R['marquee_' + tag] = mq; console.log('MARQ', tag, JSON.stringify(mq));
+      if (/m390-light|d1280-light/.test(tag)) {
+        await pg.evaluate(() => { const b = document.querySelector('#fxmTrack .fxm-i'); if (b) b.click(); });
+        await pg.waitForTimeout(600);
+        await shot(pg, `${PREFIX}-${tag}-01d-fx-sheet`);
+        R['fxsheet_' + tag] = await pg.evaluate(() => { const g = document.getElementById('liteGate'); const b = document.getElementById('liteBody');
+          return { open: !!(g && !g.hidden), title: (document.getElementById('liteTitle') || {}).textContent, txt: ((b && b.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 140), btns: [...document.querySelectorAll('#liteBody button')].map(x => x.textContent.trim()), canvas: !!(b && b.querySelector('canvas')) }; });
+        console.log('FXSHEET', tag, JSON.stringify(R['fxsheet_' + tag]));
+        await pg.evaluate(() => { const x = document.getElementById('liteClose'); if (x) x.click(); });
+        await pg.waitForTimeout(250);
+      }
+      /* ③ 실시간 뉴스 — 높이·구성 / 홈 환율 카드 삭제 */
+      await pg.evaluate(() => { const s = document.getElementById('homeNews'); const sec = s && s.closest('.sec'); if (sec) window.scrollTo(0, Math.max(0, window.scrollY + sec.getBoundingClientRect().top - 76)); });
+      await pg.waitForTimeout(450);
+      await shot(pg, `${PREFIX}-${tag}-02-home-news`);
+      try { const el = await pg.$('#homeNews'); if (el) { const sec = await el.evaluateHandle(e => e.closest('.sec')); await sec.asElement().screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-02a-news-sec.png`) }); } } catch (e) { }
+      await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(200);
+      const nw = await pg.evaluate(() => {
+        const host = document.getElementById('homeNews'); if (!host) return null;
+        const panel = host.closest('.news-panel');
+        const links = [...host.querySelectorAll('a')];
+        const lead = host.querySelector('.hnl-lead,.hn-lead');
+        const more = document.getElementById('hnMore');
+        const after = (() => { const sec = host.closest('.sec'); const nx = sec && sec.nextElementSibling; return nx ? (nx.querySelector('.sec-title') || {}).textContent : null; })();
+        return { panelH: panel ? Math.round(panel.getBoundingClientRect().height) : null, secH: Math.round(host.closest('.sec').getBoundingClientRect().height),
+          links: links.length, lead: !!lead, leadH: lead ? Math.round(lead.getBoundingClientRect().height) : 0,
+          items: links.filter(a => a !== lead).map(a => Math.round(a.getBoundingClientRect().height)),
+          more: !!more, moreTxt: more ? more.textContent.trim() : '', moreH: more ? Math.round(more.getBoundingClientRect().height) : 0,
+          times: links.slice(0, 4).map(a => ((a.querySelector('.hnl-time,.hn-time') || {}).textContent || '')),
+          press: links.slice(0, 4).map(a => ((a.querySelector('.hnl-press,.hn-p') || {}).textContent || '').trim()),
+          titles: links.slice(0, 4).map(a => { const e = a.querySelector('.hnl-t,.hnl-h,.hn-t'); return { t: ((e || {}).textContent || '').slice(0, 30), h: e ? Math.round(e.getBoundingClientRect().height) : 0, clip: e ? e.scrollWidth - e.clientWidth : 0 }; }),
+          fxGone: !document.getElementById('fxRow') && !document.getElementById('fxStatus') && !document.getElementById('fxPrev'),
+          fxText: /30여 개 통화/.test(document.getElementById('view-home').textContent),
+          fxAlertHome: !!document.querySelector('#view-home #fxAlertBox'), nextSecAfterNews: after, order: [...document.querySelectorAll('#view-home > .sec, #view-home > .fxm')].map(e => e.id || String(e.className).split(' ').slice(0, 2).join('.')) };
+      });
+      R['news_' + tag] = nw; console.log('NEWS', tag, JSON.stringify(nw));
+      /* ④ 관심종목 — 전면 리뉴얼 */
+      await view(pg, 'watch', 1100);
+      await shot(pg, `${PREFIX}-${tag}-03-watch`);
+      try { const el = await pg.$('#watchWrap'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-03a-watch-wrap.png`) }); } catch (e) { }
+      const wl = await pg.evaluate(() => {
+        const w = document.getElementById('watchWrap'); if (!w) return null;
+        const tabs = document.getElementById('wlTabs') || (w.querySelector('[data-t]') && w.querySelector('[data-t]').parentElement);
+        const tools = w.querySelector('.wltools,.wl-tools');
+        const sum = w.querySelector('.wls,.wl-stats');
+        const rows = [...w.querySelectorAll('.wlr')];
+        const tb = document.getElementById('tabbar');
+        const tabTop = tb && tb.offsetHeight ? tb.getBoundingClientRect().top : null;
+        const out = (row) => { const rc = row.getBoundingClientRect(); const o = []; row.querySelectorAll('*').forEach(el => { const b = el.getBoundingClientRect(); if (b.width && b.height && (b.right > rc.right + 0.6 || b.left < rc.left - 0.6)) o.push(String(el.className).slice(0, 18)); }); return o.slice(0, 4); };
+        const R2 = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom), sw: el.scrollWidth, cw: el.clientWidth }; };
+        return { tabs: R2(tabs), tools: R2(tools), toolsBtns: tools ? [...tools.querySelectorAll('button')].map(b => b.textContent.trim()) : [],
+          sum: R2(sum), rows: rows.length, rowH: rows.length ? rows.map(r => Math.round(r.getBoundingClientRect().height)) : [...w.querySelectorAll('#watchBody tr')].map(r => Math.round(r.getBoundingClientRect().height)), trs: w.querySelectorAll('#watchBody tr').length, rowClip: rows.slice(0, 4).map(out),
+          table: !!w.querySelector('table'), folderPill: w.querySelectorAll('.wl-fd').length, tgtInputs: w.querySelectorAll('.tgt-wrap input').length,
+          first: rows[0] ? { nm: ((rows[0].querySelector('.nm-t,.wlr-nm') || {}).textContent || '').trim(), px: ((rows[0].querySelector('.wlr-px,.px') || {}).textContent || '').trim(), ch: ((rows[0].querySelector('.wlr-ch,.ch') || {}).textContent || '').trim(), cdl: !!rows[0].querySelector('svg.cdl,.cdl-td svg'), act: rows[0].querySelectorAll('button').length } : null,
+          lastRowToTab: rows.length && tabTop != null ? Math.round(tabTop - rows[rows.length - 1].getBoundingClientRect().bottom) : null,
+          wrapPB: getComputedStyle(w).paddingBottom, over: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      R['watch_' + tag] = wl; console.log('WATCH', tag, JSON.stringify(wl));
+      if (/m390-light|d1280-light|m360-light/.test(tag)) {
+        /* 편집 모드 → 선택 모드 */
+        const ed = await pg.evaluate(async () => { const b0 = document.getElementById('wlEdit'); if (!b0) return { noEdit: true }; b0.click(); await new Promise(r => setTimeout(r, 350));
+          const tb = document.querySelector('.wltools,.wl-tools'); const btns = tb ? [...tb.querySelectorAll('button')].map(x => ({ id: x.id, t: x.textContent.trim() })) : [];
+          const b = document.getElementById('wlEdit');
+          return { btns, editMode: !!(b && (/완료/.test(b.textContent) || b.classList.contains('on'))), sw: tb ? tb.scrollWidth : 0, cw: tb ? tb.clientWidth : 0 }; });
+        R['watchEdit_' + tag] = ed; console.log('WATCH-EDIT', tag, JSON.stringify(ed));
+        await shot(pg, `${PREFIX}-${tag}-03b-watch-edit`);
+        const sel = await pg.evaluate(async () => { const b = document.getElementById('wlSel'); if (!b) return { noSel: true }; b.click(); await new Promise(r => setTimeout(r, 350));
+          return { cks: document.querySelectorAll('#watchWrap input[data-sel]').length, bar: (document.querySelector('.wl-selbar') || {}).textContent ? document.querySelector('.wl-selbar').textContent.replace(/\s+/g, ' ').trim() : '' }; });
+        R['watchSel_' + tag] = sel; console.log('WATCH-SEL', tag, JSON.stringify(sel));
+        await shot(pg, `${PREFIX}-${tag}-03c-watch-select`);
+        await pg.evaluate(async () => { const x = document.getElementById('wlSelX'); if (x) x.click(); await new Promise(r => setTimeout(r, 250)); const e = document.getElementById('wlEdit'); if (e) e.click(); });
+        await pg.waitForTimeout(350);
+        /* 목표가 버튼 → 모달 */
+        const tg2 = await pg.evaluate(async () => { const b = document.querySelector('#watchWrap .wlr-tgt[data-wt], #watchWrap .wl-tgt[data-wt], #watchWrap .wlr-act[data-wt]'); if (!b) return { none: true }; b.click(); await new Promise(r => setTimeout(r, 350));
+          const g = document.getElementById('liteGate'); const res = { open: !!(g && !g.hidden), title: (document.getElementById('liteTitle') || {}).textContent, inputs: document.querySelectorAll('#liteBody input').length }; const x = document.getElementById('liteClose'); if (x) x.click(); return res; });
+        R['watchTgt_' + tag] = tg2; console.log('WATCH-TGT', tag, JSON.stringify(tg2));
+        await pg.waitForTimeout(200);
+      }
+      /* ⑤ 내 계좌 — 컴팩트 총자산 박스 */
+      await view(pg, 'account', 1500);
+      await shot(pg, `${PREFIX}-${tag}-04-account`);
+      try { const el = await pg.$('#acctHeroPanel'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-04a-account-hero.png`) }); } catch (e) { }
+      const ac = await pg.evaluate(() => {
+        const R2 = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+        const LI = (el) => { if (!el) return null; const cs = getComputedStyle(el); const b = el.getBoundingClientRect(); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; return { h: Math.round(b.height), lines: Math.max(1, Math.round((b.height - 1) / lh)), fs: +parseFloat(cs.fontSize).toFixed(1), lh: +lh.toFixed(1) }; };
+        const hero = document.getElementById('acctHeroPanel');
+        const bar = document.querySelector('#acctBar .acct-bar, #acctBar > *');
+        const holds = [...document.querySelectorAll('#view-account .sec-title')].find(e => /보유 종목/.test(e.textContent));
+        const sub = hero && hero.querySelector('.ah-sub,.ah-line,.ah-stats');
+        const kids = sub ? [...sub.children].map(k => { const b = k.getBoundingClientRect(); return { t: k.textContent.replace(/\s+/g, ' ').trim().slice(0, 20), top: Math.round(b.top), h: Math.round(b.height), left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width) }; }) : [];
+        const subW = sub ? Math.round(sub.getBoundingClientRect().width) : null;
+        return { hero: R2(hero), bar: R2(bar), kids, subW,
+          heroKids: hero ? [...hero.children].map(c => ({ c: String(c.className).slice(0, 22), h: Math.round(c.getBoundingClientRect().height), lines: LI(c).lines, top: Math.round(c.getBoundingClientRect().top) })) : [],
+          assets: LI(document.getElementById('acctAssets')), pnl: LI(document.getElementById('acctPnl')), rate: LI(document.getElementById('acctRate')), cash: LI(document.getElementById('acctCash')),
+          k: LI(hero && hero.querySelector('.ah-k')), cashRow: R2(hero && hero.querySelector('.ah-cash-row')), policy: LI(document.getElementById('cashPolicyHint')),
+          sameRow: kids.length ? new Set(kids.map(k => k.top)).size === 1 : null, rowRight: kids.length ? Math.max(...kids.map(k => k.right)) : null,
+          holdsTop: holds ? Math.round(holds.getBoundingClientRect().top) : null, firstHoldBottom: (() => { const tr = document.querySelector('#holdBody tr'); return tr ? Math.round(tr.getBoundingClientRect().bottom) : null; })(),
+          vh: window.innerHeight, holdVisible: holds ? holds.getBoundingClientRect().top < window.innerHeight : false,
+          fxAlertAcct: (() => { const b = document.getElementById('fxAlertBox'); if (!b) return null; const sec = b.closest('.sec'); return { inView: !!b.closest('#view-account'), inAcctFx: !!b.closest('#acctFxSec'), txt: (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 50), h: Math.round(b.getBoundingClientRect().height) }; })(),
+          over: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      R['account_' + tag] = ac; console.log('ACCOUNT', tag, JSON.stringify(ac));
+      await ctx.close();
+    }
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1806-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
   await br.close(); srv.close();
   fs.writeFileSync(path.join(OUT, PREFIX + '-report.json'), JSON.stringify({ report, errors }, null, 1));
   if (errors.length) console.log('ERRORS:\n' + [...new Set(errors)].slice(0, 15).join('\n'));

@@ -3874,7 +3874,9 @@ function renderAcctFx(){
       <button class="us-submit buy" id="afxGo">${base?'환전 실행':'환율 확인 중 · 눌러서 다시 시도'}</button>
       <div class="us-ord-note">※ 환율은 실시간 기준가에 통화별 스프레드를 적용하며, 계좌 종류에 따라 우대율이 다릅니다.<br>
       ※ 달러는 해외 주식 주문에 바로 쓰이고, 매도 대금도 <b>바로 원화로 환전</b>할 수 있습니다(모의투자 · 실제 시장은 T+1 결제).</div>
-    </div></div>`;
+    </div>
+    <!-- [v18.0.6] 홈 하단 환율 카드 삭제로 '환율 알림' 박스를 내 계좌 → 환전 코너로 옮겼다 -->
+    <div class="fxa-box" id="fxAlertBox"></div></div>`;
   {const f=$('afxFind');
    if(f)f.oninput=()=>{ fxFind=f.value; renderAcctFx();
      const g=$('afxFind'); if(g){g.focus(); g.setSelectionRange(g.value.length,g.value.length);} };}
@@ -3913,6 +3915,7 @@ function renderAcctFx(){
     if(r.ok){ renderAcctFx(); try{renderPortfolioNumbers();}catch(e){} }
   };
   if(!base)fxLoadAll(()=>{ if(currentView==='account')renderAcctFx(); });
+  try{ renderFxAlerts(); }catch(e){}   /* [v18.0.6] 환전 코너 아래 환율 알림 현황 */
 }
 function renderAcctBar(){
   const bar=$('acctBar'), guide=$('acctGuide'), hero=$('acctHeroPanel');
@@ -8097,6 +8100,7 @@ function _showView(name){
   currentView=name;
   document.querySelectorAll('.view').forEach(v=>v.hidden=(v.id!=='view-'+name));
   if(name==='home'&&_prevV!=='home'){ try{ helloRender(true); }catch(e){} }   /* [v17.8.17] 홈에 들어올 때마다 인사 */
+  if(name==='watch'&&_prevV!=='watch'){ try{ wlEditMode=false; wlSelMode=false; wlSelSet.clear(); }catch(e){} }   /* [v18.0.6] 관심종목에 새로 들어오면 편집·선택 상태 초기화 */
   const navName=(name==='ustrade')?'us':name;   // [v4.28] 해외 거래 화면도 '해외 주식' 탭 유지
   document.querySelectorAll('.main-nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===navName));
   document.querySelectorAll('#tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.bv===name||(name==='us'&&b.dataset.bv==='ustrade')));   // 모바일 하단 내비 동기화
@@ -9861,6 +9865,14 @@ function renderIdxCards(all){
    · 마우스 오버/터치 홀드에 일시정지, prefers-reduced-motion 이면 자동 스크롤 없이 가로 스크롤. */
 const FXM_LABEL={USD:'원/달러',JPY:'원/100엔',EUR:'원/유로',CNY:'원/위안',GBP:'원/파운드',CHF:'원/스위스프랑',CAD:'원/캐나다달러',AUD:'원/호주달러',HKD:'원/홍콩달러',TWD:'원/대만달러',SGD:'원/싱가포르달러',THB:'원/태국바트',VND:'원/베트남동',NZD:'원/뉴질랜드달러'};
 const FXM_ORDER={USD:0,JPY:1,EUR:2,CNY:3,GBP:4,CHF:5,CAD:6,AUD:7,HKD:8};
+/* [v18.0.6] 마퀴 이동 속도(px/s) — v18.0.5 실측 54.1px/s(46s·모의 12통화)는 눈으로 읽기엔 너무 빨랐다.
+   현재 속도의 약 44% 수준인 24px/s 로 낮춘다. 트랙 너비(통화 수)가 달라져도 같은 px/s 가 되도록
+   한 바퀴(-50%) 시간을 트랙 절반 너비에서 계산해 넣는다(모의 12통화 ≈ 104s, 실제 30여 통화 ≈ 250~270s). */
+const FXM_SPEED=24;
+function fxmFitSpeed(trk){
+  try{ const half=trk.scrollWidth/2; if(!(half>0))return;
+    const dur=Math.max(40,half/FXM_SPEED); trk.style.animationDuration=dur.toFixed(2)+'s'; }catch(e){}
+}
 function fxmList(){
   if(fxData&&fxData.length) return fxData.slice().sort((a,b)=>{const x=FXM_ORDER[a.key],y=FXM_ORDER[b.key];return (x==null?50:x)-(y==null?50:y);});
   return (market.fx||[]).map(x=>({key:String(x.key||'').replace(/KRW$/,''),flag:'',dp:2,price:x.price,change:x.change,rate:x.rate||0}));
@@ -9908,6 +9920,7 @@ function renderFxMarquee(){
     try{ const grpW=trk.firstElementChild.scrollWidth, viewW=($('fxmView')||wrap).clientWidth;
       if(grpW>0&&grpW<viewW+40){ const quad=one+one; trk.innerHTML=quad+`<div style="display:contents" aria-hidden="true">${quad}</div>`; }
     }catch(e){}
+    fxmFitSpeed(trk);   /* [v18.0.6] 트랙 절반 ÷ 24px/s 로 한 바퀴 시간을 정한다(감속) */
     try{ trk.querySelectorAll('.fxm-i').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); fxMarqueeGo(b.dataset.fxk); }); }catch(e){}
   }else{
     /* 값만 바뀌었을 때: 트랙을 다시 그리지 않고 숫자만 제자리 갱신(애니메이션 위치 유지) */
@@ -9924,51 +9937,43 @@ function renderFxMarquee(){
   if(liveEl)liveEl.classList.toggle('on',!!fxOpen);
   wrap.classList.add('ready');
 }
+/* [v18.0.6] 마퀴 항목 탭 → 환율 상세 시트 — 홈 하단 환율 카드 섹션 삭제로 이동 대상을 바꿨다.
+   · 통화 현재가·등락·최근 흐름(스파크) · 기준일
+   · [환전하러 가기] 내 계좌 → 환전 코너로 이동하며 그 통화를 미리 골라 둔다
+   · [환율 알림] 그 통화의 목표 환율 알림 설정(기존 fxAlertModal) */
 function fxMarqueeGo(key){
   try{
-    const cv=$('spark-fx-'+key)||null;
-    const card=cv&&cv.closest?cv.closest('.fx-card'):null;
-    const row=$('fxRow');
-    const sec=(card&&card.closest('.sec'))||(row?row.closest('.sec'):null);
-    if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});
-    if(card){ card.classList.remove('fxm-hl'); void card.offsetWidth; card.classList.add('fxm-hl'); setTimeout(()=>{try{card.classList.remove('fxm-hl');}catch(e){}},1800); }
+    const k=String(key||'');
+    const x=(fxData||[]).find(y=>String(y.key)===k)||fxmList().find(y=>String(y.key)===k);
+    if(!x)return;
+    const dp=x.dp!=null?x.dp:2, dir=dirOf(x.change), lbl=fxmLabel(x);
+    const unit=(x.unit&&String(x.unit)!==String(x.key))?String(x.unit):(x.name||k);
+    openLiteGate(`${x.flag||'🌐'} ${lbl}`,
+      `<div class="fxd">
+        <div class="fxd-top"><b class="fxd-px num ${dir}">${DEC(x.price,dp)}</b>
+          <span class="fxd-ch num ${dir}">${arrow(dir)} ${signedDec(x.change,dp)} (${pctS(x.rate)})</span></div>
+        <div class="fxd-cvwrap"><canvas id="fxdCv" class="fxd-cv"></canvas></div>
+        <div class="fxd-meta"><span>${htmlEsc(unit)}</span><span>기준 ${htmlEsc(fxmBasisTxt()||'—')}</span></div>
+        <div class="lg-row"><button type="button" class="btn-primary" id="fxdGo">환전하러 가기</button>
+          <button type="button" class="btn-ghost" id="fxdAlert">환율 알림</button></div>
+        <div class="fxd-note">환율은 실시간 기준가에 통화별 스프레드를 적용합니다. 환율 알림은 앱이 켜져 있을 때만 확인합니다.</div>
+      </div>`);
+    try{ drawSpark($('fxdCv'),x.history,dir); }catch(e){}
+    const go=$('fxdGo'); if(go)go.onclick=()=>{
+      closeLiteGate();
+      try{ if(CURRENCIES.some(c=>c.c===k)){ fxSel=k; fxPick='cur'; fxDir='toCur'; fxFind=''; fxGroup='all'; } }catch(e){}
+      showView('account');
+      setTimeout(()=>{ try{ const sec=$('acctFxSec'); if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} },460);
+    };
+    const al=$('fxdAlert'); if(al)al.onclick=()=>{ try{ fxAlertModal(k); }catch(e){} };
   }catch(e){}
 }
 function renderMarket(){
   const all=allIndexCards();
   renderIdxChips(all);
   renderIdxCards(all);
-  const fr=$('fxRow');
-  if(fr){
-    const st=$('fxStatus');
-    if(fxData.length){
-      if(st)st.innerHTML=fxOpen?'<i class="dot on"></i>서울외환 장중':'<i class="dot off"></i>장마감 · 최종 고시가';
-      fr.innerHTML=fxData.map(x=>{const dir=dirOf(x.change),fl=mktFlash('FX'+x.key,x.price),dp=x.dp!=null?x.dp:2;
-        /* [수정] 서버가 flag를 못 준 경우(구버전 캐시)에도 통화코드 앞 두 글자로 국기를 계산해 흰 깃발을 없앤다 */
-        const fg=x.flag&&x.flag!=='🏳️'?x.flag:(x.key==='EUR'?'🇪🇺':(/^[A-Z]{2}/.test(x.key)?String.fromCodePoint(0x1f1e6+x.key.charCodeAt(0)-65,0x1f1e6+x.key.charCodeAt(1)-65):'🌐'));
-        return `<div class="fx-card"><div class="fx-flag">${fg}</div><div class="fx-info">
-          <div class="fx-nm">${htmlEsc(x.name)}<span class="fx-unit">${x.unit}</span></div>
-          <div class="fx-lv num ${fl}">${DEC(x.price,dp)}</div>
-          <div class="fx-ch num ${dir}">${arrow(dir)} ${signedDec(x.change,dp)} (${pctS(x.rate)})</div></div>
-          <canvas id="spark-fx-${x.key}"></canvas></div>`;}).join('');
-      fxData.forEach(x=>drawSpark($('spark-fx-'+x.key),x.history,dirOf(x.change)));
-    }else if(market.fx.length){
-      if(st)st.textContent='';
-      fr.innerHTML=market.fx.map(x=>{const dir=dirOf(x.change),fl=mktFlash(x.key,x.price);
-        return `<div class="fx-card"><div class="fx-info"><div class="fx-nm">${htmlEsc(x.name)} ${mktBadge(x.key)}</div><div class="fx-lv num ${fl}">${DEC(x.price)}</div>
-          <div class="fx-ch num ${dir}">${arrow(dir)} ${signedDec(x.change)} (${pctS(x.rate)})</div></div><canvas id="spark-fx-${x.key}"></canvas></div>`;}).join('');
-      market.fx.forEach(x=>drawSpark($('spark-fx-'+x.key),x.history,dirOf(x.change)));
-    }else{fr.innerHTML='<div class="empty" style="min-width:100%">환율 수신 중…</div>';}
-    /* 좌우 화살표(데스크톱) — 모바일은 스와이프 + 항상 보이는 스크롤바 */
-    const pv=$('fxPrev'),nx=$('fxNext');
-    const step=()=>Math.max(200,fr.clientWidth*0.8);
-    if(pv)pv.onclick=()=>fr.scrollBy({left:-step(),behavior:'smooth'});
-    if(nx)nx.onclick=()=>fr.scrollBy({left:step(),behavior:'smooth'});
-    const upd=()=>{const max=fr.scrollWidth-fr.clientWidth-2;
-      if(pv)pv.classList.toggle('off',fr.scrollLeft<=2);
-      if(nx)nx.classList.toggle('off',fr.scrollLeft>=max);};
-    fr.onscroll=upd;setTimeout(upd,60);
-  }
+  /* [v18.0.6] 홈 하단 '환율' 카드 섹션(#fxRow) 삭제 — 아래 마퀴 티커(renderFxMarquee)만 갱신한다.
+     fxData 수신·fxSnapV2 캐시·환전/환율 알림이 쓰는 데이터는 그대로다. */
   /* [v18.0.5] 지수 카드 아래 환율 마퀴 티커 — 숫자가 갱신될 때마다 함께 맞춘다 */
   try{ renderFxMarquee(); }catch(e){}
 }
@@ -11971,13 +11976,24 @@ function agoStr(ts){
   if(d<86400e3)return Math.floor(d/3600e3)+'시간 전';
   return m[2]+'.'+m[3];
 }
-let _newsShown=8;
-/* ══ [v17.8.47] 홈 뉴스 즉시 표시 — 마지막으로 본 뉴스를 먼저 그린다 ═══════
-   [무엇이 문제였나] 사용자 녹화 화면에서 홈은 다 떴는데 '실시간 뉴스'만
-   '뉴스를 불러오는 중…'으로 16초를 넘게 남아 있었다. 목록을 받을 때까지
-   아무것도 보여 줄 수 없는 구조였기 때문이다.
-   [고침] 받은 뉴스 24건을 기기에 저장하고, 앱이 뜨면 즉시 그린다.
-   서버에서 새 목록이 오면 조용히 갈아 끼운다. */
+/* ══ [v18.0.6] 홈 실시간 뉴스 전면 리뉴얼 — 길게 늘어진 8줄 목록 → 리드 1건 + 슬림 2줄 리스트
+   · 첫 기사는 민트 틴트 리드 카드(언론사 칩 + 상대시간 + 2줄 헤드라인), 다음 기사는 슬림 행.
+   · 기본 3건(리드 1 + 행 2)만 보이고 [뉴스 N건 더 보기] 로 12건까지 펼친다(접기 포함) — 예전 8줄+더보기(약 490px)의 절반 이하.
+   · 시간은 상대시간(방금 전·25분 전·2시간 전 / 하루 전이면 01.01) — ms 숫자·문자열 모두 처리.
+   · 기사 탭 시 기존처럼 새 탭으로 기사를 연다(a href target=_blank). */
+function newsRelTime(ts){
+  if(ts==null||ts==='')return '';
+  let t=NaN;
+  if(typeof ts==='number') t=ts;
+  else if(/^\d{10,}$/.test(String(ts))) t=Number(ts);
+  else { const m=String(ts).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/); if(m)t=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]).getTime(); }
+  if(!isFinite(t))return String(ts);
+  const d=Date.now()-t;
+  if(d<0||d<60e3)return '방금 전';
+  if(d<3600e3)return Math.floor(d/60e3)+'분 전';
+  if(d<86400e3)return Math.floor(d/3600e3)+'시간 전';
+  const k=new Date(t); return String(k.getMonth()+1).padStart(2,'0')+'.'+String(k.getDate()).padStart(2,'0');
+}
 const NEWS_SNAP_KEY='homeNewsV2';
 let _newsSnapAt=0;
 function newsSnapLoad(){
@@ -11992,6 +12008,18 @@ function newsSnapLoad(){
 function newsSnapSave(items){
   try{ if(Array.isArray(items)&&items.length)
     localStorage.setItem(NEWS_SNAP_KEY,JSON.stringify({at:Date.now(),items:items.slice(0,24)})); }catch(e){}
+}
+const HNL_BASE=3, HNL_MAX=12;
+let _newsShown=HNL_BASE;
+function hnlPress(press){
+  const tv=TV_PRESS.test(press||'');
+  return `<span class="hnl-press${tv?' tv':''}">${htmlEsc((tv?'📺 ':'')+(press||'뉴스'))}</span>`;
+}
+function hnlRowHtml(x){
+  return `<a class="hnl-it" href="${htmlEsc(x.url||'#')}" target="_blank" rel="noopener noreferrer">
+    <span class="hnl-it-main"><span class="hnl-meta">${hnlPress(x.press)}<span class="hnl-time">${htmlEsc(newsRelTime(x.time))}</span></span>
+      <span class="hnl-h">${htmlEsc(x.t||'')}</span></span>
+    <span class="hnl-go" aria-hidden="true">›</span></a>`;
 }
 function renderHomeNews(){
   const el=$('homeNews');if(!el)return;
@@ -12010,18 +12038,18 @@ function renderHomeNews(){
     _newsSnapAt=Date.now();
     ensureMood().then(()=>{if(currentView==='home'&&moodCache&&moodCache.items&&moodCache.items.length)renderHomeNews();}).catch(()=>{});
   }
-  const list=items.slice(0,_newsShown);
-  el.innerHTML=list.map(x=>{
-    const tv=TV_PRESS.test(x.press||'');
-    return `<a class="hn-row" href="${x.url}" target="_blank" rel="noopener noreferrer">
-      <span class="hn-p ${tv?'tv':''}">${tv?'📺 ':''}${x.press||'뉴스'}</span>
-      <span class="hn-t">${x.t}</span>
-      <span class="hn-time">${agoStr(x.time)}</span></a>`;
-  }).join('')
-  +(items.length>_newsShown?`<button class="hn-more" id="hnMore">뉴스 ${Math.min(items.length,24)-_newsShown}건 더 보기</button>`
-    :_newsShown>8?`<button class="hn-more" id="hnMore" data-less="1">접기</button>`:'');
+  const shown=Math.min(items.length,_newsShown);
+  const lead=items[0], rest=items.slice(1,shown);
+  let h=`<a class="hnl-lead" href="${htmlEsc(lead.url||'#')}" target="_blank" rel="noopener noreferrer">
+      <span class="hnl-meta">${hnlPress(lead.press)}<span class="hnl-time">${htmlEsc(newsRelTime(lead.time))}</span></span>
+      <span class="hnl-t">${htmlEsc(lead.t||'')}</span></a>`;
+  if(rest.length) h+=`<div class="hnl-list">${rest.map(hnlRowHtml).join('')}</div>`;
+  const left=Math.max(0,Math.min(items.length,HNL_MAX)-shown);
+  if(left>0) h+=`<button type="button" class="hnl-more" id="hnMore"><span>뉴스 ${left}건 더 보기</span><i aria-hidden="true">⌄</i></button>`;
+  else if(_newsShown>HNL_BASE) h+=`<button type="button" class="hnl-more less" id="hnMore" data-less="1"><span>접기</span><i aria-hidden="true">⌃</i></button>`;
+  el.innerHTML=h;
   const mb=$('hnMore');
-  if(mb)mb.onclick=()=>{_newsShown=mb.dataset.less?8:24;renderHomeNews();};
+  if(mb)mb.onclick=()=>{_newsShown=mb.dataset.less?HNL_BASE:HNL_MAX;renderHomeNews();};
 }
 /* [v2.3.2] 투자자 동향(코스피 개인/외국인/기관 순매수) — 10분 캐시 */
 let invCache=null,_invAt=0,_invBusy=false;
@@ -12159,10 +12187,13 @@ function tidyMySum(){const el=$('myWatchSum');if(el&&!el.hidden&&!String(el.text
    ══════════════════════════════════════════════════════════════════════════════ */
 var _helloKey='', _helloTok=0, _helloTimer=null, _helloI=0;
 var HELLO_LINES=['오늘도 차근차근 가요 💪','손익보다 원칙이 먼저예요 🧭','관심종목부터 살펴볼까요? 💖','물 한 잔 마시고 시작해요 💧','급할수록 한 박자 쉬어가요 ☕','작은 기록이 큰 복기가 돼요 📝'];
+/* [v18.0.6] 원래 로봇 캐릭터 '리비' SVG — git 17f3811(AI 브리핑 삭제 직전)의 #aiBot svg.mib 원형 그대로.
+   v18.0.5 에서 AI 브리핑과 함께 지워졌다가 되살렸다. 문서 id 충돌을 막기 위해 rk* → rk*H 로만 바꿨다
+   (v17.8.17 복제 시절과 같은 규칙 · 120x132 좌표계 · 교체 v2.9.9 ROKEY 3차). */
+var HELLO_BOT_SVG="<svg class=\"mib\" viewBox=\"0 0 120 132\" aria-hidden=\"true\"><defs><linearGradient id=\"rkBH\" x1=\".14\" y1=\"0\" x2=\".86\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\"/><stop offset=\".38\" stop-color=\"#fafcff\"/><stop offset=\".74\" stop-color=\"#e6eff9\"/><stop offset=\"1\" stop-color=\"#c8d9ec\"/></linearGradient><linearGradient id=\"rkB2H\" x1=\".2\" y1=\"0\" x2=\".8\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffffff\"/><stop offset=\"1\" stop-color=\"#d5e2f0\"/></linearGradient><linearGradient id=\"rkFH\" x1=\".28\" y1=\"0\" x2=\".74\" y2=\"1\"><stop offset=\"0\" stop-color=\"#33406a\"/><stop offset=\".48\" stop-color=\"#1a2544\"/><stop offset=\"1\" stop-color=\"#0b1225\"/></linearGradient><linearGradient id=\"rkEH\" x1=\".26\" y1=\"0\" x2=\".74\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f0fdff\"/><stop offset=\".3\" stop-color=\"#a5ecff\"/><stop offset=\".7\" stop-color=\"#5cc9f7\"/><stop offset=\"1\" stop-color=\"#2196e0\"/></linearGradient><radialGradient id=\"rkEarH\" cx=\".3\" cy=\".24\" r=\".95\"><stop offset=\"0\" stop-color=\"#a8e2ff\"/><stop offset=\".28\" stop-color=\"#4fa8ec\"/><stop offset=\".7\" stop-color=\"#1268cc\"/><stop offset=\"1\" stop-color=\"#08428f\"/></radialGradient><radialGradient id=\"rkEarInH\" cx=\".34\" cy=\".28\" r=\".9\"><stop offset=\"0\" stop-color=\"#3d8fe0\"/><stop offset=\"1\" stop-color=\"#05306f\"/></radialGradient><filter id=\"rkShH\" x=\"-60%\" y=\"-60%\" width=\"220%\" height=\"220%\"><feGaussianBlur stdDeviation=\"3.2\"/></filter><filter id=\"rkGlH\" x=\"-90%\" y=\"-90%\" width=\"280%\" height=\"280%\"><feGaussianBlur stdDeviation=\"2.6\" result=\"b\"/><feMerge><feMergeNode in=\"b\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter><clipPath id=\"rkHCH\"><path d=\"M56 23.5C77 23.5 92 30.5 96.5 44.5C100 55.5 99 71 92 81C84.5 91.5 70.5 96 56 96C41.5 96 27.5 91.5 20 81C13 71 12 55.5 15.5 44.5C20 30.5 35 23.5 56 23.5Z\"/></clipPath><clipPath id=\"rkFCH\"><rect x=\"23\" y=\"40\" width=\"67\" height=\"43\" rx=\"20.5\"/></clipPath></defs><ellipse class=\"mib-shadow\" cx=\"58\" cy=\"126\" rx=\"31\" ry=\"4.6\" fill=\"#0b1220\" opacity=\".16\"/><g class=\"mib-float\"><!-- 안테나 --><path d=\"M56 28C56 21 56 17 56 13.5\" stroke=\"#e2ecf8\" stroke-width=\"3.8\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M56 28C56 21 56 17 56 13.5\" stroke=\"#ffffff\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\" opacity=\".92\"/><circle cx=\"56\" cy=\"27\" r=\"5.2\" fill=\"url(#rkB2H)\"/><circle cx=\"56\" cy=\"27\" r=\"1.8\" fill=\"#c6d6e8\"/><circle class=\"mib-heart\" cx=\"56\" cy=\"10\" r=\"5.6\" fill=\"#3fe3ff\" filter=\"url(#rkGlH)\"/><ellipse cx=\"54.2\" cy=\"8.2\" rx=\"2.1\" ry=\"1.6\" fill=\"#ffffff\" opacity=\".92\"/><!-- 왼쪽 작은 돌기 --><ellipse cx=\"13.5\" cy=\"62\" rx=\"5.2\" ry=\"9\" fill=\"url(#rkB2H)\"/><!-- 발 · 몸통 · 팔 --><ellipse cx=\"45\" cy=\"119\" rx=\"9.5\" ry=\"6\" fill=\"url(#rkB2H)\"/><ellipse cx=\"70\" cy=\"119\" rx=\"9.5\" ry=\"6\" fill=\"url(#rkB2H)\"/><path d=\"M57 88C70 88 78 94 78 104C78 114 69.5 119.5 57 119.5C44.5 119.5 36 114 36 104C36 94 44 88 57 88Z\" fill=\"url(#rkBH)\"/><g class=\"mib-arm\"><path d=\"M40 100C32 102 26.5 106 24 112\" stroke=\"#e8f1fb\" stroke-width=\"11.5\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M40 100C32 102 26.5 106 24 112\" stroke=\"#ffffff\" stroke-width=\"5.5\" stroke-linecap=\"round\" fill=\"none\" opacity=\".8\"/></g><path d=\"M74 100C82 102 87.5 106 90 112\" stroke=\"#dfeaf7\" stroke-width=\"11.5\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M74 100C82 102 87.5 106 90 112\" stroke=\"#ffffff\" stroke-width=\"5\" stroke-linecap=\"round\" fill=\"none\" opacity=\".62\"/><circle class=\"mib-chest\" cx=\"57\" cy=\"104\" r=\"3.9\" fill=\"#3fe3ff\" opacity=\".95\"/><!-- 머리가 몸통에 드리우는 그림자 --><ellipse cx=\"57\" cy=\"96\" rx=\"33\" ry=\"8\" fill=\"#88a2c0\" opacity=\".45\" filter=\"url(#rkShH)\"/><!-- 머리 + 입체 음영 --><path d=\"M56 23.5C77 23.5 92 30.5 96.5 44.5C100 55.5 99 71 92 81C84.5 91.5 70.5 96 56 96C41.5 96 27.5 91.5 20 81C13 71 12 55.5 15.5 44.5C20 30.5 35 23.5 56 23.5Z\" fill=\"url(#rkBH)\"/><g clip-path=\"url(#rkHCH)\"><ellipse cx=\"58\" cy=\"110\" rx=\"50\" ry=\"24\" fill=\"#8ca7c8\" opacity=\".52\" filter=\"url(#rkShH)\"/><ellipse cx=\"104\" cy=\"66\" rx=\"24\" ry=\"38\" fill=\"#9bb3d0\" opacity=\".4\" filter=\"url(#rkShH)\"/><ellipse cx=\"46\" cy=\"31\" rx=\"32\" ry=\"11\" fill=\"#ffffff\" opacity=\".95\" filter=\"url(#rkShH)\"/><ellipse cx=\"22\" cy=\"52\" rx=\"8\" ry=\"19\" fill=\"#ffffff\" opacity=\".6\" filter=\"url(#rkShH)\"/></g><!-- 오른쪽 파란 귀 (머리 밖으로 돌출) --><ellipse cx=\"99\" cy=\"66\" rx=\"17\" ry=\"16\" fill=\"#88a2c0\" opacity=\".45\" filter=\"url(#rkShH)\"/><circle cx=\"99\" cy=\"62\" r=\"17\" fill=\"url(#rkB2H)\"/><circle cx=\"99\" cy=\"62\" r=\"13.4\" fill=\"url(#rkEarH)\"/><circle cx=\"102\" cy=\"64\" r=\"7\" fill=\"url(#rkEarInH)\"/><ellipse cx=\"92.5\" cy=\"54\" rx=\"4.8\" ry=\"3.2\" fill=\"#ffffff\" opacity=\".82\" transform=\"rotate(-30 92.5 54)\"/><ellipse cx=\"104\" cy=\"72\" rx=\"5\" ry=\"2.6\" fill=\"#bfe6ff\" opacity=\".35\" transform=\"rotate(-26 104 72)\"/><!-- 얼굴 스크린 --><rect x=\"23\" y=\"40\" width=\"67\" height=\"43\" rx=\"20.5\" fill=\"url(#rkFH)\"/><g clip-path=\"url(#rkFCH)\"><ellipse cx=\"48\" cy=\"41\" rx=\"34\" ry=\"11\" fill=\"#ffffff\" opacity=\".11\"/><ellipse cx=\"57\" cy=\"91\" rx=\"38\" ry=\"12\" fill=\"#000000\" opacity=\".24\"/></g><!-- 눈 (크고 둥글게 — 귀여움의 핵심) --><g class=\"mib-eyes\"><rect x=\"34.5\" y=\"50\" width=\"16.5\" height=\"20\" rx=\"8\" fill=\"url(#rkEH)\" filter=\"url(#rkGlH)\"/><rect x=\"61.5\" y=\"50\" width=\"16.5\" height=\"20\" rx=\"8\" fill=\"url(#rkEH)\" filter=\"url(#rkGlH)\"/><ellipse cx=\"39.5\" cy=\"55.5\" rx=\"3.3\" ry=\"4\" fill=\"#ffffff\" opacity=\".92\"/><ellipse cx=\"66.5\" cy=\"55.5\" rx=\"3.3\" ry=\"4\" fill=\"#ffffff\" opacity=\".92\"/><circle cx=\"46.5\" cy=\"65\" r=\"1.7\" fill=\"#ffffff\" opacity=\".6\"/><circle cx=\"73.5\" cy=\"65\" r=\"1.7\" fill=\"#ffffff\" opacity=\".6\"/></g><!-- 미소 --><path d=\"M48.5 73C51.5 78.6 62.5 78.6 65.5 73\" stroke=\"#ffffff\" stroke-width=\"2.9\" stroke-linecap=\"round\" fill=\"none\" opacity=\".95\"/><!-- 반짝임 --><g class=\"mib-tw\" fill=\"#ffffff\"><path d=\"M10 34l1.8 4 4 1.8-4 1.8-1.8 4-1.8-4-4-1.8 4-1.8z\"/><path d=\"M112 95l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z\"/><path d=\"M102 24l1.2 2.7 2.7 1.2-2.7 1.2-1.2 2.7-1.2-2.7-2.7-1.2 2.7-1.2z\"/></g></g></svg>";
 function helloMountBot(){
   const host=$('helloBot'); if(!host||host.firstChild)return;
-  /* [v18.0.5] AI 브리핑 로봇(#aiBot) 삭제에 따라 인사 얼굴을 자체 SVG로 그린다(민트 라운드 스퀘어) */
-  host.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="helG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6BEFD9"/><stop offset="1" stop-color="#00A88A"/></linearGradient></defs><rect x="4" y="5" width="40" height="38" rx="15" fill="url(#helG)"/><ellipse cx="17.6" cy="23" rx="4.1" ry="5.2" fill="#fff"/><ellipse cx="30.4" cy="23" rx="4.1" ry="5.2" fill="#fff"/><circle cx="18.4" cy="23.8" r="2.05" fill="#0F2923"/><circle cx="31.2" cy="23.8" r="2.05" fill="#0F2923"/><path d="M19.6 32.4c2.5 2.3 6.3 2.3 8.8 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
+  host.innerHTML=HELLO_BOT_SVG;
   host.addEventListener('click',helloPoke);
 }
 function helloText(){
@@ -14731,7 +14762,7 @@ document.querySelectorAll('#searchMktTabs button').forEach(b=>b.onclick=()=>{
 const FOLDER_MAX=200;
 const FD_ICONS=['📈','💎','🔋','🤖','🏦','💊','🚗','⭐'];
 const FD_COLORS=['#e5484d','#f59e0b','#22a559','#2f74ff','#8b5cf6','#64748b'];
-let wlSelMode=false, wlSelSet=new Set();
+let wlSelMode=false, wlSelSet=new Set(), wlEditMode=false;   /* [v18.0.6] 편집 모드 추가 — 삭제·선택은 편집 안에서 */
 
 /* [사소#7] 한 렌더 패스 동안 dispQuote 결과 재사용 — 정렬·셀 계산이 같은 값을 두 번 구하지 않게 */
 let _dqMemo=null;
@@ -14744,24 +14775,85 @@ function dq(code){
 
 function folderOf(id){return watchFolders.find(f=>f.id===id)||null;}
 
+/* ══ [v18.0.6] 관심종목 전면 리뉴얼 — "갈아엎고 새로 만든" 구조 ═══════════════════
+   기존: 폴더 탭 + 잘리고 산만한 툴바 + 2x2 뚱뚱한 요약 박스 + 회색 '폴더' 알약이 붙은 표.
+   새 구조:
+     ① 폴더 필 바(.wlt) — 작은 이모지·이름·개수 배지, 선택은 잉크 알약, 가로 스크롤 + ＋
+     ② 툴바 — 평소엔 [등락순|내 순서] + [✎ 편집] 하나. 편집을 누르면 폴더 편집·일괄 알림·삭제·선택·완료
+     ③ 1단 슬림 요약(.wls) — 상승/하락 · 평균 · 베스트 · 워스트 (세로 공간 약 1/3)
+     ④ 종목 카드(.wlr) — 라운드 로고 · 이름 + 시장/티커/태그/상태 배지 · 현재가 + 등락률 컬러 배지 ·
+        미니 캔들 · 🎯 목표가 알림(모달). 폴더 회색 알약은 편집 모드에서만 '폴더' 버튼으로 노출.
+   숫자 갱신은 id(wpx-/wrt-/wcd-)로 제자리에서 — 배경·테두리 플래시 없는 MTS 숫자 틱. */
+function watchSummaryHtml(codeArr){
+  const ch=codeArr.map(c=>byCode[c]).filter(Boolean).map(st=>({st,p:qBasis(st).chg})).filter(x=>x.p!=null);
+  if(!ch.length) return '';
+  const up=ch.filter(x=>x.p>0).length, dn=ch.filter(x=>x.p<0).length, avg=ch.reduce((a,x)=>a+x.p,0)/ch.length;
+  const srt=ch.slice().sort((a,b)=>b.p-a.p), best=srt[0], worst=srt[srt.length-1];
+  const bs=sessionBasis();
+  const basis=(bs.mode!=='live'||/마지막|전일|금요일/.test(bs.label))?`<span class="wls-basis"><i class="lv-dot"></i>${htmlEsc(bs.label)}</span>`:'';
+  const pick=(x,cls,lab)=>`<button type="button" class="wls-pick" data-wpick="${x.st.code}" title="${htmlEsc(nmText(x.st.code))} 상세 보기"><i>${lab}</i>${anyLogo(x.st.code,x.st.name,'xs')}<u>${htmlEsc(nmText(x.st.code))}</u><b class="num ${cls}">${pctS(x.p)}</b></button>`;
+  return `<div class="wls">
+    <div class="wls-r1">
+      <span class="wls-m"><i>상승</i><b class="num up">${up}</b><i>하락</i><b class="num down">${dn}</b></span>
+      <span class="wls-sep" aria-hidden="true"></span>
+      <span class="wls-m"><i>평균 등락</i><b class="num ${avg>=0?'up':'down'}">${pctS(avg)}</b></span>
+      ${basis}
+    </div>
+    <div class="wls-r2">${pick(best,'up','베스트')}${ch.length>1?pick(worst,'down','워스트'):''}</div>
+  </div>`;
+}
+function watchRowHtml(s){
+  const code=s.code, wv=watchCells(code), wnm=nmText(code), mine=(watchSortMode==='mine');
+  const sel=wlSelMode?`<label class="wlr-ck" onclick="event.stopPropagation()"><input type="checkbox" data-sel="${code}" ${wlSelSet.has(code)?'checked':''} aria-label="${htmlEsc(wnm)} 선택"></label>`:'';
+  const mv=(wlEditMode&&mine&&!wlSelMode)?`<span class="wlr-mv"><button type="button" data-mv="-1" data-mcode="${code}" aria-label="위로">▲</button><button type="button" data-mv="1" data-mcode="${code}" aria-label="아래로">▼</button></span>`:'';
+  const cap=nxtCapability(code)===true, halted=NXTLIST.halted.has(code), sus=nxtSuspendInfo(code);
+  const nxtB=(cap&&(halted||sus))
+    ?(halted?'<span class="nxt-badge sm halt" title="NXT 매매체결대상이지만 현재 매매거래정지 상태">NXT 정지</span>'
+      :'<span class="nxt-badge sm sus" title="시장경보·거래정지 지정으로 NXT 매매가 일시 중단된 종목">NXT 일시제외</span>')
+    :'';
+  const act=(wlEditMode&&!wlSelMode)
+    ? `<button type="button" class="wl-fd wlr-fd" data-fd="${code}" aria-label="폴더에 담기">폴더</button>`
+    : `<button type="button" class="wlr-tgt${priceTargets[code]?' on':''}" data-wt="${code}" aria-label="${htmlEsc(wnm)} 목표가 알림" title="목표가 알림">🎯</button>`;
+  const rateTxt=(wv.rate==='—'?'—':arrow(wv.dir==='flat'?'flat':wv.dir)+' '+wv.rate);
+  return `<div class="wlr" data-code="${code}" data-name="${htmlEsc(wnm)}" data-market="${s.market||''}" role="button" tabindex="0">
+    ${sel}${mv}<div class="wlr-logo">${anyLogo(code,wnm)}</div>
+    <div class="wlr-main">
+      <div class="wlr-nm"><span class="nm-t">${htmlEsc(wnm)}</span>${s.tags&&s.tags[0]?`<span class="wlr-tag">${htmlEsc(s.tags[0])}</span>`:''}</div>
+      <div class="wlr-sub">${mktTag(code,s.market)}<span class="wlr-code num">${code}</span>${nxtB}<span class="wlr-state">${mktBadgeHtml(code)}</span></div>
+    </div>
+    <div class="wlr-nums">
+      <div class="wlr-px num ${wv.dir}" id="wpx-${code}">${wv.px}</div>
+      <div class="wlr-ch num ${wv.dir}" id="wrt-${code}">${rateTxt}</div>
+    </div>
+    <div class="wlr-sp" id="wcd-${code}">${miniCandle(code)}</div>
+    ${act}
+  </div>`;
+}
+function openWatchTarget(code){
+  const nm=nmText(code), t=priceTargets[code]||{}, wv=watchCells(code), px=wv.price||0;
+  openLiteGate(`🎯 목표가 알림 · ${nm}`, `
+    <div class="pm-note" style="margin-top:0">현재가 <b class="num">${px?KRW(px)+'원':'—'}</b> · 도달하면 알림을 보내고 그 방향 설정은 꺼집니다. (앱이 켜져 있을 때 확인)</div>
+    <div class="fld2"><label>이 값 <b>이상</b>이면 알림</label><input id="wtpUp" class="num" inputmode="numeric" value="${t.up?t.up.price:''}" placeholder="${px?'예: '+KRW(Math.round(px*1.05)):'예: 상승가'}"></div>
+    <div class="fld2"><label>이 값 <b>이하</b>면 알림</label><input id="wtpDn" class="num" inputmode="numeric" value="${t.down?t.down.price:''}" placeholder="${px?'예: '+KRW(Math.round(px*0.95)):'예: 하락가'}"></div>
+    <div class="lg-row"><button class="btn-primary" id="wtpSave">저장</button><button class="btn-ghost" id="wtpClr">알림 끄기</button></div>`);
+  const num=(id)=>{const v=String(($(id)||{}).value||'').replace(/[^0-9]/g,''); return v?+v:null;};
+  const sv=$('wtpSave'); if(sv)sv.onclick=()=>{
+    const up=num('wtpUp'), dn=num('wtpDn');
+    if(up!=null&&dn!=null&&dn>=up){ toast('warn','값이 뒤바뀐 것 같아요',"'이 값 이하'는 '이 값 이상'보다 낮아야 합니다"); return; }
+    if(up==null&&dn==null){ delete priceTargets[code]; }
+    else { priceTargets[code]={...(up!=null?{up:{price:up,fired:false}}:{}),...(dn!=null?{down:{price:dn,fired:false}}:{})}; }
+    saveTargets(); askNotify(); closeLiteGate(); renderWatch();
+    toast((up!=null||dn!=null)?'ok':'warn',(up!=null||dn!=null)?'목표가 설정':'목표가 알림 해제',[up!=null?'▲ '+KRW(up):'',dn!=null?'▼ '+KRW(dn):''].filter(Boolean).join(' · ')||nm);
+  };
+  const cl=$('wtpClr'); if(cl)cl.onclick=()=>{ delete priceTargets[code]; saveTargets(); closeLiteGate(); renderWatch(); toast('warn','목표가 알림 해제',nm); };
+}
+
 function renderWatch(){
   const w=$('watchWrap'); if(!w)return;
   _dqMemo=new Map();
-  safeRun('w:prime',nmPrime);                 /* [v17.8.46] 이름 모르는 관심종목은 먼저 묻는다 */
+  safeRun('w:prime',nmPrime);
   if(watchTab!=='all'&&!folderOf(watchTab))watchTab='all';
   const cnt=(f)=>f.codes.filter(c=>watchlist.includes(c)).length;
-  const tabHtml=(f)=>{
-    const st=f.color?` style="--fdc:${f.color}"`:'';
-    /* [v9.73] 폴더 이름은 사용자가 직접 적는 값이다. 이스케이프 없이 HTML 에 넣으면
-       `<img src=x onerror=...>` 같은 이름으로 스크립트가 실행된다(저장형 XSS).
-       이름은 저장돼 새로고침 뒤에도 계속 실행되므로 특히 위험하다. */
-    return `<button class="wl-tab${watchTab===f.id?' on':''}${f.color?' colored':''}" draggable="true" data-t="${f.id}"${st}>${f.icon?htmlEsc(f.icon)+' ':''}${htmlEsc(f.name)} <i>${cnt(f)}</i></button>`;};
-  /* [v1.99] '전체' 가상 폴더 제거 — 폴더가 곧 관심종목의 단위 */
-  const tabs=`<div class="wl-tabwrap"><div class="wl-tabs" id="wlTabs">`
-    +watchFolders.map(tabHtml).join('')
-    +`<button class="wl-tab add" id="wlAdd" aria-label="새 폴더 만들기" title="새 폴더">＋</button></div></div>`;
-  const guestNote='';   // [v4.1] 게스트 모드 폐지
-  /* [v1.99] 폴더가 하나도 없으면 — 관심종목은 폴더에 담아야 하므로 생성 CTA */
   if(!watchFolders.length){
     w.innerHTML=`<div class="wl-first">
       <div class="wf-ic">🗂️</div>
@@ -14775,56 +14867,49 @@ function renderWatch(){
   }
   if(!folderOf(watchTab))watchTab=watchFolders[0].id;
   const curF=folderOf(watchTab);
-  const tools=`<div class="wl-tools">${curF?`<button class="wl-mini" id="wlRen">✎ 편집</button><button class="wl-mini" id="wlBell">🔔 일괄 알림</button><button class="wl-mini danger" id="wlDel">🗑 삭제</button>`:''}
-    <button class="wl-mini${wlSelMode?' on':''}" id="wlSel">☑ 선택${wlSelMode?' 중':''}</button>
-    <span class="wl-sp"></span><div class="wl-sort"><button class="${watchSortMode==='chg'?'on':''}" data-m="chg">등락순</button><button class="${watchSortMode==='mine'?'on':''}" data-m="mine">내 순서</button></div></div>`;
-  const codes=curF.codes.filter(c=>watchlist.includes(c));
-  /* [v17.8.46] 서버에서 받은 관심종목이 byCode 에 없으면 표에서 통째로 사라졌다.
-     항목을 먼저 만들어 두면 이름을 기다리는 동안에도 줄이 유지된다. */
+  /* ① 폴더 필 바 */
+  const tabs=`<div class="wlt-wrap"><div class="wlt-bar" id="wlTabs" role="tablist" aria-label="관심종목 폴더">`
+    +watchFolders.map(f=>{const st=f.color?` style="--fdc:${f.color}"`:'';
+      return `<button type="button" role="tab" aria-selected="${watchTab===f.id?'true':'false'}" class="wlt${watchTab===f.id?' on':''}${f.color?' colored':''}" draggable="true" data-t="${f.id}"${st}>${f.icon?`<i class="wlt-ic">${htmlEsc(f.icon)}</i>`:''}<span class="wlt-nm">${htmlEsc(f.name)}</span><b class="wlt-n">${cnt(f)}</b></button>`;}).join('')
+    +`<button type="button" class="wlt add" id="wlAdd" aria-label="새 폴더 만들기" title="새 폴더">＋</button></div></div>`;
+  const codes=(curF?curF.codes:[]).filter(c=>watchlist.includes(c));
+  /* [v17.8.46] 서버에서 받은 관심종목이 byCode 에 없으면 통째로 사라졌다 — 이름을 기다리는 동안에도 줄을 유지한다 */
   safeRun('w:ensure',()=>codes.forEach(c=>{if(!byCode[c])ensureStock(c,'','');}));
-  /* [F4→v1.97] 폴더 요약 — 통계 카드 스트립(기준값 사용, 베스트/워스트 바로 이동) */
-  let sumBar='';
-  {const ch=codes.map(c=>byCode[c]).filter(Boolean).map(st=>({st,p:qBasis(st).chg})).filter(x=>x.p!=null);
-   if(ch.length){
-     const up=ch.filter(x=>x.p>0).length,dn=ch.filter(x=>x.p<0).length,avg=ch.reduce((a,x)=>a+x.p,0)/ch.length;
-     const srt=ch.slice().sort((a,b)=>b.p-a.p),best=srt[0],worst=srt[srt.length-1];
-     const bs=sessionBasis();
-     sumBar=`<div class="wl-stats scan-line">
-       <div class="ws-c"><span>상승 / 하락</span><b><i class="up">${up}</i> / <i class="down">${dn}</i></b></div>
-       <div class="ws-c"><span>평균 등락</span><b class="num ${avg>=0?'up':'down'}">${pctS(avg)}</b></div>
-       <div class="ws-c click" data-code="${best.st.code}"><span>베스트</span><b>${anyLogo(best.st.code,best.st.name,'xs')}<u class="ws-nm">${nmText(best.st.code)}</u> <i class="num up">${pctS(best.p)}</i></b></div>
-       ${ch.length>1?`<div class="ws-c click" data-code="${worst.st.code}"><span>워스트</span><b>${anyLogo(worst.st.code,worst.st.name,'xs')}<u class="ws-nm">${nmText(worst.st.code)}</u> <i class="num down">${pctS(worst.p)}</i></b></div>`:''}
-       ${bs.mode!=='live'||/마지막|전일|금요일/.test(bs.label)?`<div class="ws-basis"><i class="lv-dot"></i>${bs.label}</div>`:''}
-     </div>`;}}
+  /* ② 툴바 — 평소엔 정렬 + 편집 하나. 편집 모드에서만 액션 바 */
+  const tools=wlEditMode
+    ? `<div class="wltools edit" role="toolbar" aria-label="폴더 편집">
+        ${curF?`<button type="button" class="wlbtn" id="wlRen" title="폴더 이름·이모지·색상 편집">✎ 폴더 편집</button><button type="button" class="wlbtn" id="wlBell" title="이 폴더 종목에 목표가 알림 일괄 설정">🔔 일괄 알림</button><button type="button" class="wlbtn danger" id="wlDel" title="이 폴더 삭제">🗑 삭제</button>`:''}
+        <button type="button" class="wlbtn${wlSelMode?' on':''}" id="wlSel" title="여러 종목을 골라 폴더에 담거나 빼기">☑ 선택${wlSelMode?' 중':''}</button>
+        <span class="wl-sp"></span><button type="button" class="wlbtn primary on" id="wlEdit" aria-expanded="true">완료</button></div>`
+    : `<div class="wltools" role="toolbar" aria-label="관심종목 도구">
+        <div class="wlsort" role="tablist" aria-label="정렬"><button type="button" role="tab" aria-selected="${watchSortMode==='chg'?'true':'false'}" class="${watchSortMode==='chg'?'on':''}" data-m="chg">등락순</button><button type="button" role="tab" aria-selected="${watchSortMode==='mine'?'true':'false'}" class="${watchSortMode==='mine'?'on':''}" data-m="mine">내 순서</button></div>
+        <span class="wl-sp"></span><button type="button" class="wlbtn" id="wlEdit" aria-expanded="false" title="폴더 편집·일괄 알림·삭제·선택">✎ 편집</button></div>`;
+  /* ③ 1단 슬림 요약 */
+  const sumBar=watchSummaryHtml(codes);
+  /* ④ 종목 카드 목록 */
   const rows=watchSortMode==='chg'?listByChange(codes):codes.map(c=>byCode[c]).filter(Boolean);
-  const mine=watchSortMode==='mine';
   const body=!codes.length
-    ?'<div class="empty">이 폴더가 비어 있습니다.<br>종목 화면에서 ☆ 별을 누르고 이 폴더를 선택해 담아 보세요.</div>'
-    :`<div class="table-wrap"><table><thead><tr><th>종목</th><th>현재가</th><th>전일대비</th><th>등락률</th><th class="cdl-th">봉</th><th>거래량</th><th>목표가 알림</th></tr></thead><tbody id="watchBody">`
-    +rows.map(s=>{const wv=watchCells(s.code);
-      const sel=wlSelMode?`<label class="wl-ck" onclick="event.stopPropagation()"><input type="checkbox" data-sel="${s.code}" ${wlSelSet.has(s.code)?'checked':''}></label>`:'';
-      const mv=(mine&&!wlSelMode)?`<span class="wl-mv"><button data-mv="-1" data-code="${s.code}" aria-label="위로">▲</button><button data-mv="1" data-code="${s.code}" aria-label="아래로">▼</button></span>`:'';
-      const nxtB=nxtCapability(s.code)===true?'<span class="nxt-badge sm">NXT</span>':'';
-      const wnm=nmText(s.code);
-      return `<tr data-code="${s.code}"><td><div class="td-l">${sel}${mv}${anyLogo(s.code,wnm)}<div class="td-t"><span class="nm">${wnm}</span>${nxtB}${s.tags&&s.tags[0]?`<span class="tag">${s.tags[0]}</span>`:mktTag(s.code,s.market)}<button class="wl-fd" data-fd="${s.code}" aria-label="폴더에 담기">폴더</button><br><span class="cd num">${codeLine(s.code,s.market)}</span></div></div></td>
-      <td class="num ${wv.dir}" id="wpx-${s.code}">${wv.px}</td><td class="num ${wv.dir}">${wv.diff}</td>
-      <td class="num ${wv.dir}">${wv.rate}</td><td class="cdl-td" id="wcd-${s.code}">${miniCandle(s.code)}</td><td class="num">${wv.vol}</td>
-      <td>${targetCell(s.code)}</td></tr>`;}).join('')+`</tbody></table></div>`;
+    ?`<div class="wl-empty"><i>☆</i><b>이 폴더가 비어 있어요</b><p>종목 화면에서 ☆ 별을 누르고 이 폴더를 선택해 담아 보세요.</p></div>`
+    :`<div class="wlr-list" id="wlrList">${rows.map(s=>watchRowHtml(s)).join('')}</div>`;
   const selBar=wlSelMode?`<div class="wl-selbar"><b>${wlSelSet.size}</b>개 선택
-      <button class="wl-mini" id="wlSelAdd">폴더에 담기</button>
-      ${curF?`<button class="wl-mini danger" id="wlSelRm">이 폴더에서 빼기</button>`:''}
-      <span class="wl-sp"></span><button class="wl-mini" id="wlSelX">완료</button></div>`:'';
-  w.innerHTML=tabs+guestNote+tools+sumBar+body+selBar;
+      <button type="button" class="wl-mini" id="wlSelAdd">폴더에 담기</button>
+      ${curF?`<button type="button" class="wl-mini danger" id="wlSelRm">이 폴더에서 빼기</button>`:''}
+      <span class="wl-sp"></span><button type="button" class="wl-mini" id="wlSelX">완료</button></div>`:'';
+  w.innerHTML=tabs+tools+sumBar+body+selBar;
   try{ paintWatchLiveChip(); }catch(e){}   /* [v17.8.54] LIVE 칩을 현재 상태로 */
-  w.querySelectorAll('.ws-c.click').forEach(el=>el.onclick=()=>openTrade(el.dataset.code));
   wireWatchUi();
-  const tb=$('watchBody');
-  if(tb){bindStockClicks(tb);bindTargetInputs(tb);
-    tb.querySelectorAll('.wl-fd').forEach(b=>b.onclick=(e)=>{e.stopPropagation();openFolderPop(b.dataset.fd,b);});
-    tb.querySelectorAll('.wl-mv button').forEach(b=>b.onclick=(e)=>{e.stopPropagation();moveWatch(b.dataset.code,+b.dataset.mv);});
-    tb.querySelectorAll('input[data-sel]').forEach(c=>c.onchange=()=>{
+  const list=$('wlrList');
+  if(list){
+    bindStockClicks(list);
+    list.querySelectorAll('.wl-fd').forEach(b=>b.onclick=(e)=>{e.stopPropagation();openFolderPop(b.dataset.fd,b);});
+    list.querySelectorAll('.wlr-mv button').forEach(b=>b.onclick=(e)=>{e.stopPropagation();moveWatch(b.dataset.mcode,+b.dataset.mv);});
+    list.querySelectorAll('.wlr-tgt').forEach(b=>b.onclick=(e)=>{e.stopPropagation();openWatchTarget(b.dataset.wt);});
+    list.querySelectorAll('input[data-sel]').forEach(c=>c.onchange=()=>{
       if(c.checked)wlSelSet.add(c.dataset.sel);else wlSelSet.delete(c.dataset.sel);
-      const n=$('watchWrap').querySelector('.wl-selbar b');if(n)n.textContent=wlSelSet.size;});}
+      const row=c.closest('.wlr'); if(row)row.classList.toggle('sel',c.checked);
+      const n=w.querySelector('.wl-selbar b');if(n)n.textContent=wlSelSet.size;});
+  }
+  w.querySelectorAll('.wls-pick').forEach(b=>b.onclick=()=>openTrade(b.dataset.wpick));
   _dqMemo=null;
 }
 
@@ -14846,31 +14931,31 @@ async function newFolderFlow(preCodes){
   return f;
 }
 function wireWatchUi(){
-  document.querySelectorAll('.wl-tab[data-t]').forEach(b=>{
-    b.onclick=()=>{watchTab=b.dataset.t;wlSelSet.clear();renderWatch();};
+  const w=$('watchWrap');
+  w.querySelectorAll('.wlt[data-t]').forEach(b=>{
+    b.onclick=()=>{ if(watchTab===b.dataset.t&&!wlEditMode&&!wlSelMode)return; watchTab=b.dataset.t; wlEditMode=false; wlSelMode=false; wlSelSet.clear(); renderWatch(); };
     /* [F3] 탭 드래그로 폴더 순서 변경 */
-    {
-      b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/fdid',b.dataset.t);b.classList.add('drag');});
-      b.addEventListener('dragend',()=>b.classList.remove('drag'));
-      b.addEventListener('dragover',e=>e.preventDefault());
-      b.addEventListener('drop',e=>{e.preventDefault();
-        const from=e.dataTransfer.getData('text/fdid');if(!from||from===b.dataset.t)return;
-        const fi=watchFolders.findIndex(f=>f.id===from),ti=watchFolders.findIndex(f=>f.id===b.dataset.t);
-        if(fi<0||ti<0)return;const [mv]=watchFolders.splice(fi,1);watchFolders.splice(ti,0,mv);
-        saveState();renderWatch();});
-    }
+    b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/fdid',b.dataset.t);b.classList.add('drag');});
+    b.addEventListener('dragend',()=>b.classList.remove('drag'));
+    b.addEventListener('dragover',e=>e.preventDefault());
+    b.addEventListener('drop',e=>{e.preventDefault();
+      const from=e.dataTransfer.getData('text/fdid');if(!from||from===b.dataset.t)return;
+      const fi=watchFolders.findIndex(f=>f.id===from),ti=watchFolders.findIndex(f=>f.id===b.dataset.t);
+      if(fi<0||ti<0)return;const [mv]=watchFolders.splice(fi,1);watchFolders.splice(ti,0,mv);
+      saveState();renderWatch();});
   });
-  /* [v2.7] 탭이 가로 스크롤 바가 됐으므로, 선택된 폴더가 화면 밖이면 끌어온다.
-     scrollIntoView 는 페이지 전체를 움직일 수 있어 컨테이너 scrollLeft 만 직접 계산한다. */
+  /* 선택된 폴더가 화면 밖이면 필 바만 옆으로 밀어 보이게 (페이지 스크롤은 건드리지 않는다) */
   try{
-    const bar=$('wlTabs'), on=bar&&bar.querySelector('.wl-tab.on');
+    const bar=$('wlTabs'), on=bar&&bar.querySelector('.wlt.on');
     if(bar&&on){
       const l=on.offsetLeft, r=l+on.offsetWidth;
       if(l<bar.scrollLeft)bar.scrollLeft=Math.max(0,l-14);
       else if(r>bar.scrollLeft+bar.clientWidth)bar.scrollLeft=r-bar.clientWidth+14;
     }
   }catch(e){}
-  const add=$('wlAdd'); if(add)add.onclick=async()=>{const f=await newFolderFlow();if(f){watchTab=f.id;renderWatch();}};
+  const add=$('wlAdd'); if(add)add.onclick=async()=>{const f=await newFolderFlow();if(f){watchTab=f.id;wlEditMode=false;renderWatch();}};
+  const ed=$('wlEdit'); if(ed)ed.onclick=()=>{ wlEditMode=!wlEditMode; if(!wlEditMode){wlSelMode=false;wlSelSet.clear();} renderWatch(); };
+  w.querySelectorAll('.wlsort button').forEach(b=>b.onclick=()=>{ watchSortMode=b.dataset.m; pset('watchSort',watchSortMode); renderWatch(); });
   const ren=$('wlRen'); if(ren)ren.onclick=async()=>{const f=folderOf(watchTab);if(!f)return;
     const nm=await askText('폴더 이름',{value:f.name,maxLen:12}); if(nm===null)return;
     if(nm&&nm!==f.name){if(watchFolders.some(x=>x.id!==f.id&&x.name===nm)){toast('warn','같은 이름 폴더가 있어요',nm);return;}f.name=nm;}
@@ -14881,27 +14966,28 @@ function wireWatchUi(){
     saveState();renderWatch();};
   const bell=$('wlBell'); if(bell)bell.onclick=async()=>{
     const f=folderOf(watchTab); if(!f)return;
-    const codes=f.codes.filter(c=>watchlist.includes(c)&&byCode[c]&&byCode[c].price>0);
-    if(!codes.length){toast('warn','시세 있는 종목이 없어요','잠시 뒤 다시 시도해 주세요');return;}
+    const bcodes=f.codes.filter(c=>watchlist.includes(c)&&byCode[c]&&byCode[c].price>0);
+    if(!bcodes.length){toast('warn','시세 있는 종목이 없어요','잠시 뒤 다시 시도해 주세요');return;}
     const dirPick=await askChoice('일괄 목표가 알림',[{v:'up',label:'▲ 현재가보다 오르면'},{v:'down',label:'▼ 현재가보다 내리면'},{v:'both',label:'▲▼ 양방향 모두'}],
-      `'${f.icon?f.icon+' ':''}${f.name}' 폴더 ${codes.length}종목에 한 번에 설정합니다`);   /* askConfirm 은 텍스트 모달 */
+      `'${f.icon?f.icon+' ':''}${f.name}' 폴더 ${bcodes.length}종목에 한 번에 설정합니다`);
     if(dirPick===null)return;
     const pct=await askText('기준 % (현재가 대비)',{placeholder:'예: 5',value:'5',maxLen:4});
     if(pct===null)return;
     const r=Math.max(0.5,Math.min(50,+String(pct).replace(/[^0-9.]/g,'')||5));
     let setN=0;
-    codes.forEach(c=>{const px=byCode[c].price;
+    bcodes.forEach(c=>{const px=byCode[c].price;
       priceTargets[c]=priceTargets[c]||{};
       if(dirPick==='up'||dirPick==='both'){priceTargets[c].up={price:Math.round(px*(1+r/100)),fired:false};setN++;}
       if(dirPick==='down'||dirPick==='both'){priceTargets[c].down={price:Math.round(px*(1-r/100)),fired:false};setN++;}});
     saveTargets();askNotify();renderWatch();
-    toast('buy','일괄 알림 설정',`${codes.length}종목 · ±${r}% 기준 ${setN}건`);};
+    toast('buy','일괄 알림 설정',`${bcodes.length}종목 · ±${r}% 기준 ${setN}건`);};
   const del=$('wlDel'); if(del)del.onclick=async()=>{const f=folderOf(watchTab);if(!f)return;
     const ok=await askConfirm('폴더 삭제',`'${f.icon?htmlEsc(f.icon)+' ':''}${htmlEsc(f.name)}' 폴더를 삭제할까요?\n다른 폴더에도 없는 종목은 관심종목에서 함께 해제됩니다.`,{okLabel:'삭제',danger:true});
     if(!ok)return;
     watchFolders=watchFolders.filter(x=>x.id!==watchTab);
     syncWatchUnion();                                                    // [v1.99] 고아 종목 관심 해제
     watchTab=watchFolders.length?watchFolders[0].id:'all';
+    wlEditMode=false;wlSelMode=false;wlSelSet.clear();
     if(typeof updateStar==='function')updateStar();
     saveState();renderWatch();};
   const sel=$('wlSel'); if(sel)sel.onclick=()=>{wlSelMode=!wlSelMode;if(!wlSelMode)wlSelSet.clear();renderWatch();};
@@ -14914,12 +15000,10 @@ function wireWatchUi(){
     let f=pick==='__new'?await newFolderFlow([...wlSelSet]):folderOf(pick);
     if(!f)return;
     if(pick!=='__new')wlSelSet.forEach(c=>{if(!f.codes.includes(c))f.codes.push(c);});
-    syncWatchUnion();saveState();wlSelMode=false;wlSelSet.clear();watchTab=f.id;renderWatch();
+    syncWatchUnion();saveState();wlSelMode=false;wlEditMode=false;wlSelSet.clear();watchTab=f.id;renderWatch();
     toast('buy','폴더에 담음',`${f.name} · ${f.codes.length}종목`);};
   const sr=$('wlSelRm'); if(sr)sr.onclick=()=>{const f=folderOf(watchTab);if(!f||!wlSelSet.size)return;
     f.codes=f.codes.filter(c=>!wlSelSet.has(c));syncWatchUnion();if(typeof updateStar==='function')updateStar();saveState();wlSelSet.clear();renderWatch();};
-  document.querySelectorAll('.wl-sort button').forEach(b=>b.onclick=()=>{
-    watchSortMode=b.dataset.m;pset('watchSort',watchSortMode);renderWatch();});
 }
 function moveWatch(code,dir){
   const arr=(folderOf(watchTab)||{codes:null}).codes;   // [v1.99] 폴더 순서만 존재
@@ -15033,22 +15117,14 @@ function miniCandle(code,w,h){
 }
 function updateWatchRow(code){
   const px=$('wpx-'+code);if(!px){renderWatch();return;}
-  const w=watchCells(code),tds=px.closest('tr').children;
-  /* ══ [v17.8.54] 세 칸(현재가·전일대비·등락률)을 모두 틱 모션으로 ═════════
-     예전에는 현재가 칸만 0.6초 배경으로 살짝 물들었다. 등락폭·등락률은
-     숫자만 조용히 바뀌어 '변화가 없는 것처럼' 보였다.
-     방향은 직전 값 대비 — className 을 먼저 정리한 뒤 클래스를 붙여야
-     다음 틱에서도 애니메이션이 다시 돈다. */
+  const w=watchCells(code);
+  /* ══ [v18.0.6] 새 종목 카드(.wlr)에서 숫자만 제자리 탁탁 — 배경·테두리·글로우 플래시 없음(MTS 숫자 틱) ══ */
   const dPx=tkEl(px,w.price);
-  const dDf=tds[2]?tkEl(tds[2],w.diff):0;
-  const dRt=tds[3]?tkEl(tds[3],w.rate):0;
-  px.textContent=w.px;px.className='num '+w.dir;tkFlash(px,dPx);
-  if(tds[2]){tds[2].textContent=w.diff;tds[2].className='num '+w.dir;tkFlash(tds[2],dDf);}
-  if(tds[3]){tds[3].textContent=w.rate;tds[3].className='num '+w.dir;tkFlash(tds[3],dRt);}
-  /* [v2.7] '봉' 열이 tds[4]로 들어와 거래량이 tds[5]로 밀렸다. 인덱스를 함께 옮긴다. */
+  px.textContent=w.px;px.className='wlr-px num '+w.dir;tkFlash(px,dPx);
+  const rt=$('wrt-'+code);
+  if(rt){ const dRt=tkEl(rt,w.rate);
+    rt.textContent=(w.rate==='—'?'—':arrow(w.dir)+' '+w.rate); rt.className='wlr-ch num '+w.dir; tkFlash(rt,dRt); }
   const cd=$('wcd-'+code); if(cd)cd.innerHTML=miniCandle(code);
-  if(tds[5])tds[5].textContent=w.vol;
-  /* [수정] 예전엔 마지막 칸에 거래대금을 써서 '목표가 알림' 버튼을 지워 버렸다. 이 칸은 건드리지 않는다. */
   lastPx[code]=w.price;
 }
 /* ══ [v17.8.0] MTS 종목 미리보기 패널 ════════════════════════════════════════
@@ -17316,7 +17392,7 @@ function fxRateOf(cur){
     if(cur==='USD'){ const f=usFx(); if(f>0)return f; }
     const r=(fxLive&&fxLive[cur]);
     if(r>0)return r;
-    const hit=(fxData||[]).find(x=>x&&(x.code===cur||x.cur===cur));
+    const hit=(fxData||[]).find(x=>x&&(x.code===cur||x.cur===cur||x.key===cur));   /* [v18.0.6] /api/fx 항목은 key 를 쓴다 */
     return hit?(+hit.price||+hit.rate||0):0;
   }catch(e){ return 0; }
 }
@@ -20191,11 +20267,11 @@ function cashPolicyHintSync(){
   const el=$('cashPolicyHint'); if(!el)return;
   if(cashSetUsed()){
     el.classList.add('used');
-    el.innerHTML='🔒 이 계좌는 <b>최초 1회 변경을 사용</b>했습니다. 변경이 필요하면 <button type="button" class="cp-link" id="cashPolicyOpen">접수 절차 보기</button>';
+    el.innerHTML='🔒 <b>최초 1회 변경 사용됨</b> · <button type="button" class="cp-link" id="cashPolicyOpen">접수 절차 보기</button>';
     const b=$('cashPolicyOpen'); if(b)b.onclick=()=>cashPolicyNotice();
   }else{
     el.classList.remove('used');
-    el.innerHTML='🔓 예수금 변경은 <b>최초 1회(계좌 개설)</b>에만 즉시 적용됩니다. 이후에는 관리자 접수 절차로 진행됩니다.';
+    el.innerHTML='🔓 예수금 변경은 <b>최초 1회(개설)</b>만 즉시 적용 · 이후 관리자 접수';
   }
 }
 function cashSetUsed(){
