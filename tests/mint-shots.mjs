@@ -144,7 +144,17 @@ const US_LIST = [
   ['TSLA', '테슬라', 442.7, 450.2], ['AMZN', '아마존', 231.5, 228.9], ['GOOGL', '알파벳', 198.2, 195.4],
   ['META', '메타', 612.4, 601.3], ['PLTR', '팔란티어', 84.2, 80.5], ['SOFI', '소파이', 28.4, 27.1], ['NFLX', '넷플릭스', 1120.5, 1102.7],
 ];
+/* [v18.0.5] 임의의 국내 코드에도 합성 시세를 돌려준다 — 검색 결과(전 종목) 카드 QA 용 */
+function synQuote(code){
+  const k=String(code||'').toUpperCase();
+  if(QUOTES[k])return QUOTES[k];
+  if(!/^[0-9A-Z]{6}$/.test(k))return null;
+  let h=0; for(const ch of k) h=(h*31+ch.charCodeAt(0))>>>0;
+  const prev=20000+(h%180)*1000, rate=((h%2001)-1000)/100, price=Math.round(prev*(1+rate/100));
+  return { code:k, name:NAME[k]||k, price, prevClose:prev, open:Math.round(prev*1.001), high:Math.round(Math.max(price,prev)*1.01), low:Math.round(Math.min(price,prev)*0.99), volume:500000+(h%900)*100, value:price*(500000+(h%900)*100), market:MKT[k]||'KOSPI' };
+}
 let MAINT = false;
+let FX_OPEN = true;   /* [v18.0.5] 환율 시장 개장 여부(휴장 QA 는 false) */
 let MKT_TICK = false;   /* [v18.0.4] 폴링 숫자 틱 검증용 */
 
 /* _worker.js 의 aiDefCfg/aiDefNotify/aiDefIpo 를 그대로 실행해 기본 설정을 만든다 */
@@ -191,10 +201,23 @@ function apiBody(url, method) {
   if (p === 'invtrend') return { ok: true, src: 'm.stock', at: '2027-01-01 13:40 KST',
     kospi: { date: '26.12.30', 개인: 11500, 외국인: -2408, 기관: -9307 },
     kosdaq: { date: '26.12.30', 개인: -3047, 외국인: 695, 기관: 2137 } };
-  if (p === 'fx') return { ok: true, open: true, at: Date.now(), fx: [{ key: 'USD', price: 1472.5, change: 3.2, rate: 0.22, history: histSeries(1470, 30) }, { key: 'JPY', price: 9.42, change: -0.03, rate: -0.32, history: histSeries(9.4, 30) }, { key: 'EUR', price: 1598.4, change: 2.1, rate: 0.13, history: histSeries(1595, 30) }] };
+  if (p === 'fx') return { ok: true, open: FX_OPEN, at: Date.now(), fx: [
+    { key: 'USD', flag: '🇺🇸', name: '미국 달러', unit: 'USD', dp: 2, price: 1472.5, change: 3.2, rate: 0.22, history: histSeries(1470, 30) },
+    { key: 'JPY', flag: '🇯🇵', name: '일본 엔', unit: 'JPY 100', dp: 2, price: 9.42, change: -0.03, rate: -0.32, history: histSeries(9.4, 30) },
+    { key: 'EUR', flag: '🇪🇺', name: '유로', unit: 'EUR', dp: 2, price: 1598.4, change: 2.1, rate: 0.13, history: histSeries(1595, 30) },
+    { key: 'CNY', flag: '🇨🇳', name: '중국 위안', unit: 'CNY', dp: 2, price: 196.8, change: 0.4, rate: 0.2, history: histSeries(196, 30) },
+    { key: 'GBP', flag: '🇬🇧', name: '영국 파운드', unit: 'GBP', dp: 2, price: 1860.2, change: -1.5, rate: -0.08, history: histSeries(1862, 30) },
+    { key: 'CAD', flag: '🇨🇦', name: '캐나다 달러', unit: 'CAD', dp: 2, price: 1068.1, change: 1.1, rate: 0.1, history: histSeries(1066, 30) },
+    { key: 'AUD', flag: '🇦🇺', name: '호주 달러', unit: 'AUD', dp: 2, price: 942.7, change: 3.05, rate: 0.32, history: histSeries(940, 30) },
+    { key: 'HKD', flag: '🇭🇰', name: '홍콩 달러', unit: 'HKD', dp: 2, price: 189.3, change: 0.2, rate: 0.11, history: histSeries(189, 30) },
+    { key: 'TWD', flag: '🇹🇼', name: '대만 달러', unit: 'TWD', dp: 2, price: 44.8, change: -0.05, rate: -0.11, history: histSeries(44.9, 30) },
+    { key: 'SGD', flag: '🇸🇬', name: '싱가포르 달러', unit: 'SGD', dp: 2, price: 1088.4, change: 0.9, rate: 0.08, history: histSeries(1087, 30) },
+    { key: 'THB', flag: '🇹🇭', name: '태국 바트', unit: 'THB', dp: 2, price: 43.1, change: -0.02, rate: -0.05, history: histSeries(43.1, 30) },
+    { key: 'VND', flag: '🇻🇳', name: '베트남 동', unit: 'VND 100', dp: 2, price: 5.61, change: 0.01, rate: 0.18, history: histSeries(5.6, 30) },
+  ] };
   if (p === 'fxall') return { ok: true, rates: { KRW: 1472.5, USD: 1, JPY: 0.00642, EUR: 0.000921, CNY: 0.00494 } };
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
-  if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => QUOTES[c]).filter(Boolean) }; }
+  if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => synQuote(c)).filter(Boolean) }; }
   if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
   if (p === 'askprice') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = []; for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); } return { ok: true, code, prevClose: qq.prevClose, totalSell: 44000, totalBuy: 38000, sell, buy, bestAsk: sell[9].p, bestBid: buy[0].p, spread: 100, levels: 10, at: Date.now() }; }
   if (p === 'news') { if (q.get('code')) return { ok: true, items: newsItems(8).map(x => ({ ...x, t: '[' + (NAME[q.get('code')] || '종목') + '] ' + x.t })) }; return { ok: true, titles: NEWS.map(x => x[1]), items: newsItems(10) }; }
@@ -216,11 +239,15 @@ function apiBody(url, method) {
   if (p === 'usall') return { ok: true, items: US_LIST.map(([t, n, px]) => ({ ticker: t, reu: t, name: n, price: px })) };
   if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach(c => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; out[c] = { price: f[2], prev: f[3], prevClose: f[3], open: f[3], high: f[2] * 1.01, low: f[3] * 0.99, volume: 12000000, rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
   if (p === 'uscandle') return { ok: true, candles: candles(260, 150) };
-  if (p === 'ussearch') return { ok: true, items: US_LIST.map(([t, n, px, prev]) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev })) };
+  if (p === 'ussearch') { const qq = String(q.get('q') || '').trim().toLowerCase();
+    const hits = US_LIST.filter(([t, n]) => !qq || String(t).toLowerCase().includes(qq) || String(n).toLowerCase().includes(qq));
+    return { ok: true, items: hits.map(([t, n, px, prev]) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev })) }; }
   if (p === 'usinfo') return { ok: true };
   if (p === 'meta') return { ok: true, items: [] };
   if (p === 'stocklist') return { ok: true, items: STOCKS.map(([code, name, px, prev, mkt]) => ({ code, name, market: mkt, price: px, prevClose: prev })) };
-  if (p === 'search') return { ok: true, items: STOCKS.slice(0, 6).map(([code, name, px, prev, mkt]) => ({ code, name, market: mkt, price: px })) };
+  if (p === 'search') { const qq = String(q.get('q') || '').trim().toLowerCase(); if (!qq) return { ok: true, items: [] };
+    const hits = STOCKS.filter(([code, name]) => String(name).toLowerCase().includes(qq) || String(code).includes(qq)).slice(0, 8);
+    return { ok: true, items: hits.map(([code, name, px, prev, mkt]) => ({ code, name, market: mkt, kind: /KODEX|TIGER/.test(name) ? 'ETF' : '', price: px })) }; }
   if (p === 'picks') return { ok: true, items: rankItems('rise').slice(0, 6) };
   if (p === 'banner') return { ok: true, items: [] };
   if (p === 'push') return { ok: true };
@@ -274,6 +301,7 @@ const main = async () => {
       const u = r.request().url();
       if (/\/api\//.test(u)) {
         if (process.env.MINT_DEBUG) console.log('  API', r.request().method(), u.replace('http://127.0.0.1:' + PORT, ''));
+        if (opt.blockQuote && /\/api\/(quote|nxtquote)/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: '{"ok":true,"quotes":[]}' });
         const b = apiBody(u, r.request().method());
         const st = b && b.maintenance ? 503 : 200;
         return r.fulfill({ status: st, contentType: 'application/json; charset=utf-8', body: JSON.stringify(b) });
@@ -525,6 +553,129 @@ const main = async () => {
       for (const [k, arr] of Object.entries(out)) for (const x of arr) console.log('  [' + k + '] ' + JSON.stringify(x));
       await ctx.close();
     }
+  }
+
+  /* ══ [v18.0.5] 검색 리뉴얼 + 환율 마퀴 + 가격 '—' 수리 QA ══════════════════════
+     node tests/mint-shots.mjs <outDir> v1805 <prefix>   (MINT_CLOCK 으로 휴장일 재현 가능)
+     ① 홈 — AI 브리핑 없음 · 지수 아래 환율 마퀴(지표·동작) · 투자 캘린더 순서
+     ② 종목검색 — 돋보기 버튼 · 한 줄 탭(5개·굵은 세로 구분선) · 360px 넘침 0
+     ③ 검색어 결과 — 요약·필터 칩 · 리치 카드(.sx) · ♡ 토글 · 빈 결과/오류 상태
+     ④ 가격 '—' 회귀 — 저장된 순위 캐시(가격 없음) + 시세 API 빈 응답이어도 순위 응답의
+        가격으로 숫자가 떠야 한다(v18.0.4 에서는 '—' 고착). */
+  if (MODE === 'v1805') {
+    const R = {};
+    const runs = [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['m360-light', { width: 360, height: 780 }, 'light']];
+    for (const [tag, vp, theme] of runs) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      await view(pg, 'home', 2000);
+      await pg.waitForFunction(() => document.querySelectorAll('#fxmTrack .fxm-i').length > 0, null, { timeout: 9000 }).catch(() => {});
+      await shot(pg, `${PREFIX}-${tag}-01-home`);
+      /* 마퀴 영역만 잘라 저장 — 확대 비교용 */
+      try { const el = await pg.$('#fxMarquee'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-01b-marquee.png`) }); } catch (e) { }
+      /* 주요 지수 ~ (환율 마퀴) ~ 투자 캘린더 구간 비교 컷 — 지수 섹션을 화면 맨 위로 */
+      try { await pg.evaluate(() => { const t = document.getElementById('idxSec'); if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - 8); }); await pg.waitForTimeout(350); await shot(pg, `${PREFIX}-${tag}-01c-home-index`); await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(150); } catch (e) { }
+      const mq = await pg.evaluate(async () => {
+        const w = document.getElementById('fxMarquee'), t = document.getElementById('fxmTrack'), v = document.getElementById('fxmView');
+        if (!w || !t) return null;
+        const items = t.querySelectorAll('.fxm-i'); const grps = t.querySelectorAll('.fxm-grp');
+        const tf = () => { const m = getComputedStyle(t).transform; if (!m || m === 'none') return 0; const a = m.match(/matrix\(([^)]+)\)/); return a ? +a[1].split(',')[4] : 0; };
+        const x0 = tf(); await new Promise(r => setTimeout(r, 600)); const x1 = tf();
+        w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise(r => setTimeout(r, 80));
+        const p0 = tf(); await new Promise(r => setTimeout(r, 500)); const p1 = tf();
+        w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        /* AI 브리핑 잔재 0 */
+        const aiLeft = !!document.querySelector('#aiBrief,#aiBot,#aiSeat,#aiDots,#aiNext,#aiText,#briefTts,#idxAiMore,.ai-sec');
+        const order = [...document.querySelectorAll('#view-home > .sec, #view-home > .fxm')].map(e => e.id || e.className.split(' ').slice(0, 2).join('.'));
+        return { w: Math.round(w.getBoundingClientRect().width), h: Math.round(w.getBoundingClientRect().height), items: items.length, grps: grps.length, date: (document.getElementById('fxmDate') || {}).textContent, moved: +(x1 - x0).toFixed(1), pausedDelta: +(p1 - p0).toFixed(2), dur: getComputedStyle(t).animationDuration, anim: getComputedStyle(t).animationName, overflow: document.documentElement.scrollWidth - window.innerWidth, aiLeft, order };
+      });
+      R['marquee_' + tag] = mq;
+      console.log('MARQ', tag, JSON.stringify(mq));
+      /* 검색 — 순위 화면 + 탭 한 줄 */
+      await view(pg, 'search', 1600);
+      await shot(pg, `${PREFIX}-${tag}-02-search`);
+      const tabs = await pg.evaluate(() => {
+        const row = document.getElementById('srchTabsRow'); if (!row) return null;
+        const bs = [...row.querySelectorAll('button')].map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), l: Math.round(r.left), r: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+        const sep = row.querySelector('.srch-sep').getBoundingClientRect();
+        const go = document.getElementById('searchGo').getBoundingClientRect();
+        const inp = document.getElementById('searchInput').getBoundingClientRect();
+        return { sw: row.scrollWidth, cw: row.clientWidth, oneRow: new Set(bs.map(b => b.top)).size === 1, clipped: bs.some(b => b.l < 0 || b.r > window.innerWidth + 0.5), bs, sep: { w: +sep.width.toFixed(1), h: Math.round(sep.height), between: Math.round(sep.left) }, go: { w: Math.round(go.width), h: Math.round(go.height), inside: go.right <= inp.right + 1 && go.left >= inp.left }, visited: document.getElementById('srchTabsRow').offsetHeight > 0 };
+      });
+      R['tabs_' + tag] = tabs; console.log('TABS', tag, JSON.stringify(tabs));
+      /* 검색어 '삼성' — 필터 칩 · 리치 카드 */
+      await pg.evaluate(() => { const i = document.getElementById('searchInput'); i.value = '삼성'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+      await pg.waitForTimeout(1500);
+      await shot(pg, `${PREFIX}-${tag}-03-search-q`);
+      const q = await pg.evaluate(() => {
+        const cards = [...document.querySelectorAll('#searchResults .sx')];
+        const first = cards[0];
+        const cs = first ? getComputedStyle(first) : null;
+        return { n: cards.length, sum: (document.querySelector('.sx-sum') || {}).textContent, chips: [...document.querySelectorAll('.sx-chip')].map(b => b.textContent), cols: (document.querySelector('.sx-cols') || {}).className, firstPx: first && (first.querySelector('.px') || {}).textContent, firstCh: first && (first.querySelector('.ch') || {}).textContent, firstState: first && (first.querySelector('.sx-state') || {}).textContent, heart: first && (first.querySelector('.sx-heart') || {}).textContent, dashCards: cards.filter(c => ((c.querySelector('.px') || {}).textContent || '').trim() === '—').length, grid: cs ? cs.display : null, over: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      R['q_' + tag] = q; console.log('Q', tag, JSON.stringify(q));
+      /* ♡ 토글 — 관심 담기(폴더 팝오버) 또는 해제 동작 확인은 상태 변화만 본다 */
+      const heart = await pg.evaluate(async () => {
+        const b = document.querySelector('#searchResults .sx-heart'); if (!b) return null;
+        const before = b.classList.contains('on'); b.click(); await new Promise(r => setTimeout(r, 250));
+        const pop = !!document.querySelector('.fd-pop'); const popTxt = (document.querySelector('.fd-pop') || {}).textContent || '';
+        document.body.click(); await new Promise(r => setTimeout(r, 120));
+        return { before, pop, popTxt: popTxt.slice(0, 60) };
+      });
+      R['heart_' + tag] = heart; console.log('HEART', tag, JSON.stringify(heart));
+      if (tag === 'm390-light' || tag === 'd1280-light') {
+        /* 칩 필터 — ETF */
+        let hasEtf = await pg.evaluate(() => !!document.querySelector('.sx-chip[data-chip="ETF"]'));
+        if (!hasEtf) { await pg.evaluate(() => { const i = document.getElementById('searchInput'); i.value = 'KODEX'; i.dispatchEvent(new Event('input', { bubbles: true })); }); await pg.waitForTimeout(1400); await shot(pg, `${PREFIX}-${tag}-03b-search-kodex`); }
+        const chip = await pg.evaluate(async () => { const b = document.querySelector('.sx-chip[data-chip="ETF"]'); if (!b) return null; b.click(); await new Promise(r => setTimeout(r, 500));
+          const on = (document.querySelector('.sx-chip.on') || {}).textContent; const names = [...document.querySelectorAll('#searchResults .sx .nm-t')].slice(0, 6).map(e => e.textContent); return { on, n: document.querySelectorAll('#searchResults .sx').length, names }; });
+        R['chipEtf_' + tag] = chip; console.log('CHIP-ETF', tag, JSON.stringify(chip));
+        await shot(pg, `${PREFIX}-${tag}-04-search-etf`);
+        await pg.evaluate(() => { const b = document.querySelector('.sx-chip[data-chip="전체"]'); if (b) b.click(); });
+        await pg.waitForTimeout(300);
+      }
+      /* 해외 결과 — '애플' */
+      if (tag === 'm390-light' || tag === 'd1280-light') {
+        await pg.evaluate(() => { const i = document.getElementById('searchInput'); i.value = '애플'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+        await pg.waitForTimeout(1300); await shot(pg, `${PREFIX}-${tag}-05-search-us`);
+        R['us_' + tag] = await pg.evaluate(() => ({ n: document.querySelectorAll('#searchResults .sx').length, us: document.querySelectorAll('#searchResults .sx.us-row').length, cols: (document.querySelector('.sx-cols') || {}).className, px: [...document.querySelectorAll('#searchResults .sx .px')].slice(0, 3).map(e => e.textContent) }));
+        console.log('USQ', tag, JSON.stringify(R['us_' + tag]));
+      }
+      /* 빈 결과 */
+      await pg.evaluate(() => { const i = document.getElementById('searchInput'); i.value = 'zzzzqq'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+      await pg.waitForTimeout(1300); await shot(pg, `${PREFIX}-${tag}-06-search-empty`);
+      R['empty_' + tag] = await pg.evaluate(() => ({ has: !!document.querySelector('.sx-empty'), sug: document.querySelectorAll('.sx-sug-b').length, txt: (document.querySelector('.sx-empty h3') || {}).textContent }));
+      console.log('EMPTY', tag, JSON.stringify(R['empty_' + tag]));
+      /* 검색 실행 버튼 — '카카오' 입력 후 돋보기 클릭 */
+      if (tag === 'm390-light') {
+        await pg.evaluate(() => { const i = document.getElementById('searchInput'); i.value = '카카오'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+        await pg.waitForTimeout(400);
+        await pg.click('#searchGo'); await pg.waitForTimeout(900);
+        await shot(pg, `${PREFIX}-${tag}-07-search-go`);
+        R['go_' + tag] = await pg.evaluate(() => ({ blur: document.activeElement !== document.getElementById('searchInput'), n: document.querySelectorAll('#searchResults .sx').length, first: (document.querySelector('#searchResults .sx .nm-t') || {}).textContent }));
+        console.log('GO', tag, JSON.stringify(R['go_' + tag]));
+      }
+      await ctx.close();
+    }
+    /* ── 가격 '—' 회귀 시나리오: 저장된 순위 캐시(가격 없음) + 시세 API 빈 응답 ── */
+    {
+      const seed = STOCKS.map(([code, name, px, prev, mkt]) => ({ code, name, price: px, rate: +(((px - prev) / prev) * 100).toFixed(2), market: mkt }));
+      const noPrice = seed.map(x => ({ code: x.code, name: x.name, origin: 'view+value', fill: '' }));
+      const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme: 'light', blockQuote: true });
+      await pg.addInitScript(([items, at]) => { try { localStorage.setItem('rankCacheV2', JSON.stringify({ at, data: { '조회수': items }, stale: {} })); } catch (e) { } }, [noPrice, Date.now() - 120000]);
+      await boot(pg, 'light');
+      await view(pg, 'search', 700);
+      await shot(pg, `${PREFIX}-regress-cache-early`);
+      /* 배경 순위 재조회(가격 포함)가 끝나고 화면 숫자가 채워질 때까지 */
+      await pg.waitForFunction(() => { const el = document.querySelector('#searchResults .sr .px'); return el && !/—/.test(el.textContent); }, null, { timeout: 12000 }).catch(() => { });
+      await pg.waitForTimeout(600);
+      await shot(pg, `${PREFIX}-regress-cache-late`);
+      const rg = await pg.evaluate(() => [...document.querySelectorAll('#searchResults .sr[data-code]')].slice(0, 4).map(el => ({ code: el.dataset.code, px: (el.querySelector('.px') || {}).textContent, ch: (el.querySelector('.ch') || {}).textContent })));
+      R.regressPrice = rg; console.log('REGRESS-PRICE', JSON.stringify(rg));
+      await ctx.close();
+    }
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1805-report.json'), JSON.stringify({ R, errors }, null, 1));
   }
   await br.close(); srv.close();
   fs.writeFileSync(path.join(OUT, PREFIX + '-report.json'), JSON.stringify({ report, errors }, null, 1));

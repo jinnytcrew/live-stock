@@ -247,7 +247,7 @@ const main = async () => {
     /* 3. 검색어 입력('삼성') */
     await tap('#searchInput');
     await pg.waitForTimeout(250);
-    await step('search-type', async () => { await pg.keyboard.type('삼성', { delay: 40 }); await pg.waitForTimeout(500); }, { after: () => pg.waitForFunction(() => { const i = document.getElementById('searchInput'); return i && i.value === '삼성' && document.querySelectorAll('#searchResults .sr').length > 0 && document.querySelectorAll('#searchResults .sr').length <= 40; }, null, { timeout: 6000 }).catch(() => { }) });
+    await step('search-type', async () => { await pg.keyboard.type('삼성', { delay: 40 }); await pg.waitForTimeout(500); }, { after: () => pg.waitForFunction(() => { const i = document.getElementById('searchInput'); return i && i.value === '삼성' && document.querySelectorAll('#searchResults .sr, #searchResults .sx').length > 0 && document.querySelectorAll('#searchResults .sr, #searchResults .sx').length <= 40; }, null, { timeout: 6000 })   /* [v18.0.5] 검색 결과 카드 .sx 포함 */.catch(() => { }) });
     await pg.waitForTimeout(400);
 
     /* 4. 검색 지우기 → 순위 100행 복귀 */

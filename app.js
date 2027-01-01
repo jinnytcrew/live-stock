@@ -2208,7 +2208,7 @@ function applyPrefs(){
   de.classList.toggle('cb-palette',!!userPrefs.colorblind);
   /* 홈 섹션 표시/숨김 — 래퍼를 런타임에 찾아 토글(HTML 수정 불필요) */
   const secOf=(id)=>{const e=document.getElementById(id);return e?e.closest('.sec'):null;};
-  const secs={idx:secOf('idxGrid'),ai:secOf('aiBrief'),cal:secOf('calGrid')};
+  const secs={idx:secOf('idxGrid'),cal:secOf('calGrid')};
   Object.entries(secs).forEach(([k,el])=>{if(el)el.hidden=!(userPrefs.homeSections&&userPrefs.homeSections[k]!==false);});
   try{if(feed&&feed._reschedule)feed._reschedule();}catch(e){}
 }
@@ -4534,6 +4534,18 @@ function mktSnapSave(){
 }
 try{ mktSnapLoad(); }catch(e){}   /* [v17.8.47] 첫 그리기 전에 복원 */
 let fxData=[],fxOpen=false,fxAt=0;   // /api/fx 실시간 환율(30여 개 통화)
+/* ══ [v18.0.5] 환율 스냅샷 — 마지막으로 받은 환율을 기기에 저장해 둔다.
+   홈을 열자마자(또는 휴장·서버 지연 중에도) 직전 종가와 기준일이 비지 않고 바로 뜨게. */
+const FX_SNAP_KEY='fxSnapV2';
+function fxSnapRestore(){
+  try{ const j=JSON.parse(localStorage.getItem(FX_SNAP_KEY)||'null');
+    if(j&&Array.isArray(j.fx)&&j.fx.length){ fxData=j.fx; fxOpen=!!j.open; fxAt=j.at||0; return true; } }catch(e){}
+  return false;
+}
+function fxSnapSave(){
+  try{ if(fxData&&fxData.length)localStorage.setItem(FX_SNAP_KEY,JSON.stringify({at:fxAt||Date.now(),open:!!fxOpen,fx:fxData})); }catch(e){}
+}
+try{ fxSnapRestore(); }catch(e){}
 let feed=null;
 let connState='init';
 let connPaused=false;
@@ -6760,7 +6772,7 @@ document.addEventListener('click',(e)=>{                       // [v2.5.3] 사�
 {const b=$('cmpBtn');if(b)b.onclick=()=>cmpToggle(selected);}
 {const b=$('dartBtn');if(b)b.onclick=()=>{if(selected)window.open('https://finance.naver.com/item/news_notice.naver?code='+selected,'_blank','noopener');};}
 {const b=$('holdMgBtn');if(b)b.onclick=openHoldGate;}
-{const b=$('briefTts');if(b)b.onclick=toggleBriefTts;}
+/* [v18.0.5] briefTts 배선 삭제 — AI 브리핑 코너와 함께 음성 읽기 버튼을 걷어냈다. */
 {const b=$('stratStatBtn');if(b)b.onclick=openStratStats;}
 {const b=$('monthRptBtn');if(b)b.onclick=openMonthReport;}
 $('pmClose').onclick=()=>{$('profileGate').hidden=true;};
@@ -6822,7 +6834,7 @@ function renderSettingsExtra(){
   segSel('setWatchSort',P.watchDefaultSort);segSel('setPoll',P.pollSpeed);
   const sw=(id,on)=>{const e=$(id);if(!e)return;e.classList.toggle('on',!!on);e.setAttribute('aria-checked',!!on);};
   sw('setSaver',P.dataSaver);
-  sw('setHomeIdx',P.homeSections.idx!==false);sw('setHomeAi',P.homeSections.ai!==false);sw('setHomeCal',P.homeSections.cal!==false);
+  sw('setHomeIdx',P.homeSections.idx!==false);sw('setHomeCal',P.homeSections.cal!==false);
   sw('setAlTarget',P.alerts.target!==false);sw('setAlSession',!!P.alerts.session);sw('setAlSwing',!!P.alerts.swing);
   const sp=$('setSwingPct');if(sp)sp.value=P.alerts.swingPct||5;
   sw('setMotion',P.reduceMotion);sw('setCb',P.colorblind);
@@ -6840,7 +6852,6 @@ function renderSettingsExtra(){
   const tg=(id,fn)=>{const e=$(id);if(e)e.onclick=()=>{fn();savePrefs();applyPrefs();renderSettingsExtra();};};
   tg('setSaver',()=>P.dataSaver=!P.dataSaver);
   tg('setHomeIdx',()=>P.homeSections.idx=!(P.homeSections.idx!==false));
-  tg('setHomeAi',()=>P.homeSections.ai=!(P.homeSections.ai!==false));
   tg('setHomeCal',()=>P.homeSections.cal=!(P.homeSections.cal!==false));
   tg('setAlTarget',()=>P.alerts.target=!(P.alerts.target!==false));
   tg('setAlSession',()=>{P.alerts.session=!P.alerts.session;if(P.alerts.session)askNotify();});
@@ -7836,7 +7847,7 @@ function initApp(){
   });
   safeRun('nxtPrices',()=>{pollNxtPrices();scheduleNxtPrices();});
   safeRun('exchange',scheduleExchange);
-  safeRun('aiBrief',()=>{renderAiBrief();aiSchedule();});
+  /* [v18.0.5] AI 브리핑 코너 삭제 — 렌더·9초 타이머 호출을 걷어냈다 */
   safeRun('tfSeg',buildTfSeg);
   safeRun('maSeg',buildMaSeg);
   renderAll();
@@ -8113,7 +8124,7 @@ function _showView(name){
      프레임으로 미룬다. 사용자는 빈 화면이라도 '바뀌었다'를 먼저 보게 되고,
      그다음 한 프레임 뒤에 내용이 채워진다. 총 시간은 같지만 체감이 크게 다르다. */
   const _paint=(fn)=>{ try{ requestAnimationFrame(()=>{ try{fn();}catch(e){} }); }catch(e){ try{fn();}catch(e2){} } };
-  if(name==='home')_paint(()=>{safeRun('home',renderHome);safeRun('market',renderMarket);safeRun('aiBrief',()=>{renderAiBrief();aiSchedule();});});
+  if(name==='home')_paint(()=>{safeRun('home',renderHome);safeRun('market',renderMarket);});
   if(name==='watch')_paint(()=>safeRun('watch',renderWatch));
   if(name==='sector')_paint(()=>safeRun('sector',()=>{setSecTab(secTab);applySectorMkt();}));
   if(name==='etf')_paint(()=>{safeRun('etfLounge',renderEtfLounge);safeRun('etfLoad',loadEtfList);});
@@ -8139,7 +8150,7 @@ function _showView(name){
     safeRun('search',renderSearch);safeRun('searchAuto',()=>searchAutoKick(true));safeRun('hist',renderHist);safeRun('viewHist',renderViewHist);safeRun('short',renderSearchShortcuts);
   safeRun('histWire',()=>{const inp=$('searchInput');
     if(inp&&!inp._histWired){inp._histWired=true;
-      inp.addEventListener('keydown',e=>{if(e.key==='Enter')pushHistQ(inp.value);});   /* [v10.7] addHistQ → pushHistQ */
+      inp.addEventListener('keydown',e=>{if(e.key==='Enter'){pushHistQ(inp.value); srchPage=1; try{renderSearch();}catch(x){} try{inp.blur();}catch(x){} }});   /* [v10.7] addHistQ → pushHistQ · [v18.0.5] 엔터 즉시 검색 */
       inp.addEventListener('input',()=>{if(!inp.value.trim())renderHist();});}});
     safeRun('nxtStatus',loadNxtStatus);}
   if(name==='clan'){safeRun('clan',renderClan);}
@@ -8942,6 +8953,7 @@ async function pollMarket(){
     try{const rf=await fp;const jf=rf?await rf.json():null;
       if(jf&&jf.ok&&Array.isArray(jf.fx)&&jf.fx.length){
         fxData=jf.fx;fxOpen=!!jf.open;fxAt=jf.at||Date.now();
+        try{ fxSnapSave(); }catch(e){}
         const NM={USD:'원/달러',JPY:'원/엔(100)',EUR:'원/유로'};
         market.fx=jf.fx.filter(x=>NM[x.key]).map(x=>({key:x.key+'KRW',name:NM[x.key],price:x.price,change:x.change,rate:x.rate,history:x.history||[],tag:'환율'}));
       }}catch{}
@@ -9840,6 +9852,88 @@ function renderIdxCards(all){
     if(nx)nx.classList.toggle('off',ig.scrollLeft>=max);};
   ig.onscroll=upd; setTimeout(upd,60);
 }
+/* ══ [v18.0.5] 환율 마퀴 티커 — 주요 지수 카드 아래, 투자 캘린더 위 ───────────────
+   VStock 뉴스 속보 1줄 배너처럼 왼쪽에 '환율' 배지를 고정하고, 오른쪽 트랙의 환율들이
+   오른쪽→왼쪽으로 끊김 없이 흐른다. 트랙을 두 벌 복제해 translateX(-50%) 무한 루프.
+   · 표시 항목: 앱이 이미 받아 둔 실시간/직전 종가 환율 전체(fxData) — 원/달러·원/100엔·원/유로·원/위안 우선.
+   · 휴장·로딩 중에도 마지막 스냅샷(fxSnap)으로 직전 종가 + 기준일을 보여 준다.
+   · 항목을 누르면 아래 '환율' 상세 카드로 이동해 그 카드에 표시를 준다.
+   · 마우스 오버/터치 홀드에 일시정지, prefers-reduced-motion 이면 자동 스크롤 없이 가로 스크롤. */
+const FXM_LABEL={USD:'원/달러',JPY:'원/100엔',EUR:'원/유로',CNY:'원/위안',GBP:'원/파운드',CHF:'원/스위스프랑',CAD:'원/캐나다달러',AUD:'원/호주달러',HKD:'원/홍콩달러',TWD:'원/대만달러',SGD:'원/싱가포르달러',THB:'원/태국바트',VND:'원/베트남동',NZD:'원/뉴질랜드달러'};
+const FXM_ORDER={USD:0,JPY:1,EUR:2,CNY:3,GBP:4,CHF:5,CAD:6,AUD:7,HKD:8};
+function fxmList(){
+  if(fxData&&fxData.length) return fxData.slice().sort((a,b)=>{const x=FXM_ORDER[a.key],y=FXM_ORDER[b.key];return (x==null?50:x)-(y==null?50:y);});
+  return (market.fx||[]).map(x=>({key:String(x.key||'').replace(/KRW$/,''),flag:'',dp:2,price:x.price,change:x.change,rate:x.rate||0}));
+}
+function fxmLabel(x){
+  const k=String(x.key||'');
+  return FXM_LABEL[k]||String(x.name||k)+(x.unit&&/^(JPY|IDR|VND)/.test(k)?' '+String(x.unit).replace(k,'').trim():'');
+}
+function fxmItemHtml(x){
+  const dp=x.dp!=null?x.dp:2, dir=dirOf(x.change);
+  return `<button type="button" class="fxm-i ${dir}" data-fxk="${htmlEsc(x.key)}" tabindex="-1">`
+    +`<span class="fxm-f">${x.flag||'🌐'}</span><span class="fxm-n">${htmlEsc(fxmLabel(x))}</span>`
+    +`<b class="fxm-p num">${DEC(x.price,dp)}</b><span class="fxm-c num">${arrow(dir)} ${pctS(x.rate)}</span></button>`;
+}
+function fxmBasisTxt(){
+  const L=fxmList(); if(!L.length) return '';
+  if(fxOpen) return '장중';
+  /* 마지막 거래일(KST) 기준 — 주말·휴장일엔 직전 거래일 종가가 기준이다 */
+  let t=Date.now();
+  for(let i=0;i<14;i++){ const k=new Date(t+9*3600e3); const wd=k.getUTCDay();
+    const iso=`${k.getUTCFullYear()}-${String(k.getUTCMonth()+1).padStart(2,'0')}-${String(k.getUTCDate()).padStart(2,'0')}`;
+    let hol=false; try{ hol=!!(typeof KR_HOLIDAYS!=='undefined'&&KR_HOLIDAYS[iso]); }catch(e){}
+    if(wd!==0&&wd!==6&&!hol) return String(k.getUTCMonth()+1).padStart(2,'0')+'.'+String(k.getUTCDate()).padStart(2,'0')+' 기준';
+    t-=86400e3; }
+  return '종가 기준';
+}
+function fxmWire(){
+  const wrap=$('fxMarquee'); if(!wrap||wrap._wired)return; wrap._wired=1;
+  const hold=()=>wrap.classList.add('paused'), rel=()=>wrap.classList.remove('paused');
+  ['pointerdown','touchstart'].forEach(ev=>wrap.addEventListener(ev,hold,{passive:true}));
+  ['pointerup','pointercancel','pointerleave','touchend','touchcancel'].forEach(ev=>wrap.addEventListener(ev,rel,{passive:true}));
+}
+function renderFxMarquee(){
+  const wrap=$('fxMarquee'), trk=$('fxmTrack'); if(!wrap||!trk) return;
+  fxmWire();
+  const list=fxmList();
+  const dateEl=$('fxmDate'), liveEl=$('fxmLive');
+  if(!list.length){ if(!trk.querySelector('.fxm-grp'))trk.innerHTML='<span class="fxm-wait">환율 시세를 불러오는 중…</span>'; return; }
+  const sig=list.map(x=>x.key).join('|');
+  if(wrap._sig!==sig||!trk.querySelector('.fxm-grp')){
+    wrap._sig=sig;
+    const one=`<div class="fxm-grp">${list.map(fxmItemHtml).join('')}</div>`;
+    trk.innerHTML=one+`<div class="fxm-grp" aria-hidden="true">${list.map(fxmItemHtml).join('')}</div>`;
+    /* 한 벌이 화면보다 짧으면 빈 구간이 생긴다 → 같은 벌을 네 번 펼쳐(2벌×2) -50% 루프를 유지한다 */
+    try{ const grpW=trk.firstElementChild.scrollWidth, viewW=($('fxmView')||wrap).clientWidth;
+      if(grpW>0&&grpW<viewW+40){ const quad=one+one; trk.innerHTML=quad+`<div style="display:contents" aria-hidden="true">${quad}</div>`; }
+    }catch(e){}
+    try{ trk.querySelectorAll('.fxm-i').forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); fxMarqueeGo(b.dataset.fxk); }); }catch(e){}
+  }else{
+    /* 값만 바뀌었을 때: 트랙을 다시 그리지 않고 숫자만 제자리 갱신(애니메이션 위치 유지) */
+    trk.querySelectorAll('.fxm-i').forEach(b=>{
+      const x=list.find(y=>String(y.key)===b.dataset.fxk); if(!x)return;
+      const dp=x.dp!=null?x.dp:2, dir=dirOf(x.change);
+      const p=b.querySelector('.fxm-p'), c=b.querySelector('.fxm-c');
+      if(p)p.textContent=DEC(x.price,dp);
+      if(c)c.textContent=arrow(dir)+' '+pctS(x.rate);
+      b.classList.remove('up','down','flat'); b.classList.add(dir);
+    });
+  }
+  if(dateEl)dateEl.textContent=fxmBasisTxt();
+  if(liveEl)liveEl.classList.toggle('on',!!fxOpen);
+  wrap.classList.add('ready');
+}
+function fxMarqueeGo(key){
+  try{
+    const cv=$('spark-fx-'+key)||null;
+    const card=cv&&cv.closest?cv.closest('.fx-card'):null;
+    const row=$('fxRow');
+    const sec=(card&&card.closest('.sec'))||(row?row.closest('.sec'):null);
+    if(sec&&sec.scrollIntoView)sec.scrollIntoView({behavior:'smooth',block:'start'});
+    if(card){ card.classList.remove('fxm-hl'); void card.offsetWidth; card.classList.add('fxm-hl'); setTimeout(()=>{try{card.classList.remove('fxm-hl');}catch(e){}},1800); }
+  }catch(e){}
+}
 function renderMarket(){
   const all=allIndexCards();
   renderIdxChips(all);
@@ -9875,306 +9969,16 @@ function renderMarket(){
       if(nx)nx.classList.toggle('off',fr.scrollLeft>=max);};
     fr.onscroll=upd;setTimeout(upd,60);
   }
-  safeRun('aiBrief',renderAiBrief);
+  /* [v18.0.5] 지수 카드 아래 환율 마퀴 티커 — 숫자가 갱신될 때마다 함께 맞춘다 */
+  try{ renderFxMarquee(); }catch(e){}
 }
 
-/* ===== AI 브리핑 =====
-   실제 시세·보유내역·일정 데이터를 읽어 "지금 이 순간 알아야 할 것"만 골라
-   존댓말 한두 문장으로 정리한다. 문구는 데이터에 따라 매번 달라진다. */
-let aiIdx=0, aiTimer=null, aiCards=[], aiTyping=null;
-const aiPick=(a)=>a[Math.floor(Math.random()*a.length)];
-const aiNum=(n)=>KRW(Math.round(Math.abs(n||0)));
-// 한국어 조사 자동 선택 — "삼성전자이(가)" 같은 어색한 표기를 막는다.
-function hasJong(w){
-  const last=String(w||'').trim().slice(-1);
-  const c=last.charCodeAt(0);
-  if(isNaN(c))return false;
-  if(c>=0xAC00&&c<=0xD7A3)return (c-0xAC00)%28!==0;   // 한글: 종성 유무
-  return false;                                        // 영문·숫자로 끝나면 받침 없는 것으로 처리(NAVER는, LG는)
-}
-const jGa =(w)=>`${w}${hasJong(w)?'이':'가'}`;
-const jEun=(w)=>`${w}${hasJong(w)?'은':'는'}`;
-const jEul=(w)=>`${w}${hasJong(w)?'을':'를'}`;
-
-function aiIndexOf(key){return allIndexCards().find(x=>x.key===key)||null;}
-
-function buildBriefs(){
-  const out=[], sess=(typeof marketSession==='function')?marketSession():{label:'',tone:''};
-  const t=nowTz('Asia/Seoul');
-  const add=(o)=>{ if(o&&o.html)out.push(o); };
-  const K=(k)=>aiIndexOf(k);
-  const kospi=K('KOSPI'), kosdaq=K('KOSDAQ'), nqf=K('NQF'), esf=K('ESF'), vix=K('VIX');
-  const ndq=K('NASDAQ'), spx=K('SP500'), n225=K('N225'), btc=K('BTC'), wti=K('WTI'), gold=K('GOLD');
-  const usd=(market.fx||[]).find(x=>x.key==='USDKRW');
-  const R=(x)=>(x&&x.rate!=null)?x.rate:null;
-
-  /* ── 1. 지금 시각 · 장 상태 + 다음 이벤트까지 남은 시간 ── */
-  const greet=t.hm<660?'좋은 아침이에요!':t.hm<1080?'오후도 화이팅이에요!':'오늘 하루 고생 많으셨어요!';
-  const mm=(a,b)=>{const d=a*60+b-t.hm; return d>0?(d>=60?`${Math.floor(d/60)}시간 ${d%60}분`:`${d}분`):null;};
-  if(sess.label==='KRX 정규장'){
-    const left=mm(15,30);
-    add({icon:'🔔',cat:'장 상황',mood:'on',
-      html:`${greet} 지금은 <b>KRX 정규장</b>이에요.${left?` 마감까지 <b>${left}</b> 남았어요.`:''}`,
-      tip:'장 마감 30분 전(15:00~)은 기관 수급이 몰려 방향이 자주 바뀌는 구간이에요.'});
-  }else if(/프리마켓|NXT/.test(sess.label)||(t.hm>=480&&t.hm<540)){
-    const left=mm(9,0);
-    add({icon:'🌅',cat:'장 상황',mood:'on',
-      html:`${greet} 지금은 <b>NXT 프리마켓</b>이에요.${left?` KRX 정규장 개장까지 <b>${left}</b>.`:''}`,
-      tip:'프리마켓은 거래량이 얇아 가격이 크게 튈 수 있어요. KRX 기준 등락률은 9시 전까지 0.00%로 표시됩니다.'});
-  }else if(sess.label==='휴장'){
-    add({icon:'😴',cat:'장 상황',mood:'off',
-      html:`${greet} 오늘은 <b>휴장</b>${sess.sub?`(${sess.sub})`:''}이라 국내 시장은 쉬어가요.`,
-      tip:'표시된 가격은 모두 직전 거래일 종가예요. 쉬는 날엔 포트폴리오 점검을 해 보시는 것도 좋아요.'});
-  }else{
-    add({icon:'🕒',cat:'장 상황',mood:'off',
-      html:`${greet} 지금은 <b>${sess.label}</b>${sess.sub?` (${sess.sub})`:''} 시간대예요.`,
-      tip:'NXT 애프터마켓은 20:00까지 열려 있어요.'});
-  }
-
-  /* ── 2. 국내 지수: 코스피/코스닥 갭 해석 ── */
-  if(kospi&&kospi.price!=null){
-    const k=R(kospi)||0, q=R(kosdaq);
-    const face=k>=1.5?'🤩':k>=0.3?'😃':k>-0.3?'😐':k>-1.5?'😥':'😱';
-    let read='';
-    if(q!=null){
-      const gap=k-q;
-      read=gap>=0.8?'대형주로 돈이 쏠리는 모습이에요. 지수는 버텨도 중소형주는 힘들 수 있어요.'
-        :gap<=-0.8?'중소형주가 더 강해요. 시장에 위험을 감수하려는 분위기가 있다는 신호예요.'
-        :'대형주와 중소형주가 비슷하게 움직여요. 특정 쏠림 없이 무난한 흐름이에요.';
-    }
-    add({icon:face,cat:'국내 증시',mood:k>=0?'up':'down',
-      html:`코스피 <b>${DEC(kospi.price)}</b> <b class="${dirOf(k)}">${pctS(k)}</b>${q!=null?` · 코스닥 <b class="${dirOf(q)}">${pctS(q)}</b>`:''}`,
-      tip:read});
-  }
-
-  /* ── 3. 선물로 보는 오늘 밤 미국장 ── */
-  if(nqf&&nqf.price!=null){
-    const r=R(nqf)||0, e=R(esf);
-    const read=Math.abs(r)>=1.5?'선물이 1.5% 넘게 움직였어요. 오늘 밤 미국장 변동이 클 가능성이 높아요.'
-      :r>=0.4?'선물이 견조해요. 국내 기술주에도 우호적인 편이에요.'
-      :r<=-0.4?'선물이 밀리고 있어요. 국내 반도체·기술주가 눌릴 수 있으니 참고하세요.'
-      :'선물이 거의 제자리예요. 밤사이 큰 변동은 예고되지 않았어요.';
-    add({icon:'🌙',cat:'미국 선물',mood:r>=0?'up':'down',
-      html:`나스닥100 선물 <b class="${dirOf(r)}">${pctS(r)}</b>${e!=null?` · S&P500 선물 <b class="${dirOf(e)}">${pctS(e)}</b>`:''}`,
-      tip:read});
-  }
-  /* ── 4. 간밤 미국장 결과 ── */
-  if(ndq&&ndq.price!=null&&t.hm<720){
-    const r=R(ndq)||0, sp=R(spx);
-    add({icon:r>=0?'🇺🇸':'🌧️',cat:'간밤 미국장',mood:r>=0?'up':'down',
-      html:`간밤 나스닥 <b class="${dirOf(r)}">${pctS(r)}</b>${sp!=null?` · S&P500 <b class="${dirOf(sp)}">${pctS(sp)}</b>`:''}로 마감했어요.`,
-      tip:r<=-1?'미국장이 크게 밀리면 국내 개장 직후 갭하락이 나오는 경우가 많아요. 성급한 매수는 조금 참아 보세요.'
-        :r>=1?'미국장 강세는 국내 개장 갭상승으로 이어지곤 해요. 다만 갭 상승 직후 되밀리는 경우도 잦아요.'
-        :'큰 변동은 없었어요. 국내 수급이 방향을 정할 가능성이 커요.'});
-  }
-  /* ── 5. VIX 공포지수 ── */
-  if(vix&&vix.price!=null){
-    const v=vix.price, r=R(vix)||0;
-    const say=v>=30?'시장이 크게 불안해하고 있어요. 현금 비중을 늘리고 추격 매수는 피하는 게 좋아요.'
-      :v>=20?'경계심이 올라와 있어요. 손절선을 반드시 정해 두세요.'
-      :v>=14?'평온한 편이에요. 다만 너무 낮은 변동성은 방심의 신호이기도 해요.'
-      :'매우 안정적이에요. 급락 대비가 오히려 필요한 구간이에요.';
-    add({icon:v>=25?'😰':v>=17?'🙂':'😌',cat:'변동성',mood:v>=22?'down':'up',
-      html:`공포지수(VIX) <b>${DEC(v)}</b> <b class="${dirOf(r)}">${pctS(r)}</b>`, tip:say});
-  }
-
-  /* ── 6. 내 자산 ── */
-  let te=0,tc=0,dayPnl=0;
-  (holdings||[]).forEach(h=>{const st=byCode[h.code];const px=(st&&st.price!=null)?st.price:h.avg;
-    te+=px*h.qty; tc+=h.avg*h.qty;
-    if(st&&st.price!=null&&st.prevClose)dayPnl+=(st.price-st.prevClose)*h.qty;});
-  const pnl=te-tc, assets=te+cash, prate=tc?pnl/tc*100:0;
-  if((holdings||[]).length){
-    const word=pnl>0?aiPick(['잘 버텨 주고 있네요 👏','기분 좋은 숫자예요','흐름이 괜찮아요'])
-      :pnl<0?aiPick(['조금 아쉽지만 아직 진행형이에요','기다림도 전략이에요','수치보다 계획이 중요해요'])
-      :'정확히 본전이에요';
-    add({icon:pnl>=0?'💰':'🫧',cat:'내 자산',mood:pnl>=0?'up':'down',
-      html:`총자산 <b>${aiNum(assets)}원</b> · 평가손익 <b class="${dirOf(pnl)}">${pnl>=0?'+':'-'}${aiNum(pnl)}원 (${pctS(prate)})</b>`,
-      tip:`${word}${dayPnl?` 오늘 하루만 보면 <b class="${dirOf(dayPnl)}">${dayPnl>=0?'+':'-'}${aiNum(dayPnl)}원</b>이에요.`:''}`});
-
-    const rows=(holdings||[]).map(h=>{const st=byCode[h.code];
-      if(!st||st.price==null||!st.prevClose)return null;
-      return {n:st.name,c:h.code,r:(st.price-st.prevClose)/st.prevClose*100,
-        w:st.price*h.qty, pr:(st.price/h.avg-1)*100};}).filter(Boolean);
-    if(rows.length){
-      const best=rows.slice().sort((a,b)=>b.r-a.r)[0], worst=rows.slice().sort((a,b)=>a.r-b.r)[0];
-      if(best&&best.r>0)add({icon:'🚀',cat:'보유 종목',mood:'up',
-        html:`오늘의 효자는 <b>${best.n}</b> <b class="up">${pctS(best.r)}</b>${worst&&worst.r<0?` · 반대로 <b>${worst.n}</b> <b class="down">${pctS(worst.r)}</b>`:''}`,
-        tip:best.pr>=20?'수익률이 20%를 넘었어요. 일부라도 이익 실현을 고민해 볼 구간이에요.'
-          :'오른 종목을 더 사는 것보다, 왜 올랐는지 먼저 확인하는 습관이 좋아요.'});
-      else if(worst)add({icon:'🩹',cat:'보유 종목',mood:'down',
-        html:`오늘은 <b>${worst.n}</b>이(가) <b class="down">${pctS(worst.r)}</b>로 가장 힘들어요.`,
-        tip:worst.pr<=-15?'평단 대비 -15%를 넘었어요. 손절 기준을 정해 두지 않았다면 지금이라도 정해 보세요.'
-          :'하루 등락에 일희일비하지 않아도 괜찮아요. 처음 살 때의 이유가 아직 유효한지만 확인해 보세요.'});
-      const tot=rows.reduce((a,b)=>a+b.w,0);
-      const top=rows.slice().sort((a,b)=>b.w-a.w)[0];
-      if(tot>0&&top&&rows.length>1&&top.w/tot>=0.5)
-        add({icon:'⚖️',cat:'위험 점검',mood:'off',
-          html:`<b>${top.n}</b> 하나가 주식 자산의 <b>${Math.round(top.w/tot*100)}%</b>를 차지해요.`,
-          tip:'한 종목 비중이 절반을 넘으면 그 종목의 악재가 곧 내 계좌의 악재가 돼요. 분산을 고려해 보세요.'});
-      const cashR=assets?cash/assets*100:0;
-      if(cashR<=10)add({icon:'🪙',cat:'위험 점검',mood:'off',
-        html:`예수금 비중이 <b>${cashR.toFixed(0)}%</b>로 거의 없어요.`,
-        tip:'현금이 없으면 좋은 기회가 와도 잡을 수 없어요. 10~20% 정도는 남겨 두는 편이 마음도 편해요.'});
-      else if(cashR>=80)add({icon:'🧊',cat:'위험 점검',mood:'off',
-        html:`자산의 <b>${cashR.toFixed(0)}%</b>가 현금이에요.`,
-        tip:'기다리는 것도 훌륭한 포지션이에요. 다만 목표 종목과 매수 가격은 미리 정해 두세요.'});
-    }
-  }else{
-    add({icon:'🌱',cat:'내 자산',mood:'off',
-      html:`아직 보유 종목이 없으시네요. 예수금은 <b>${aiNum(cash)}원</b>이에요.`,
-      tip:'관심종목에 먼저 담아 두고 며칠 지켜보면, 급하게 사서 후회하는 일이 줄어들어요.'});
-  }
-
-  /* ── 7. 관심종목 ── */
-  const wl=(watchlist||[]).map(c=>byCode[c]).filter(x=>x&&x.price!=null&&x.prevClose)
-    .map(x=>({n:x.name,c:x.code,r:(x.price-x.prevClose)/x.prevClose*100}));
-  if(wl.length){
-    const hot=wl.filter(x=>Math.abs(x.r)>=3).sort((a,b)=>Math.abs(b.r)-Math.abs(a.r))[0];
-    if(hot)add({icon:hot.r>0?'👀':'🔍',cat:'관심종목',mood:hot.r>0?'up':'down',
-      html:`<b>${hot.n}</b>${hasJong(hot.n)?'이':'가'} <b class="${dirOf(hot.r)}">${pctS(hot.r)}</b>로 크게 움직였어요.`,
-      tip:hot.r>0?'3% 이상 급등은 뉴스나 수급 변화가 있었다는 뜻이에요. 이유를 모르면 따라가지 마세요.'
-        :'급락엔 이유가 있어요. 실적·공시부터 확인해 보세요.'});
-    else{
-      const up=wl.filter(x=>x.r>0).length;
-      add({icon:'📋',cat:'관심종목',mood:up*2>=wl.length?'up':'down',
-        html:`관심종목 ${wl.length}개 중 <b class="up">${up}개 상승</b> · <b class="down">${wl.length-up}개 하락</b>`,
-        tip:'큰 변동 없이 잔잔한 날이에요. 이런 날엔 종목 공부하기 딱 좋아요.'});
-    }
-  }
-
-  /* ── 8. 세분화 테마 ── */
-  try{
-    const th=(thmCache&&thmCache.theme)||[];
-    const rated=th.filter(x=>x.rate!=null);
-    if(rated.length>3){
-      const s2=rated.slice().sort((a,b)=>b.rate-a.rate);
-      const top=s2[0], second=s2[1], bot=s2[s2.length-1];
-      add({icon:'🎯',cat:'주도 테마',mood:top.rate>=0?'up':'down',
-        html:`세부 테마 ${rated.length}개 중 <b>${top.name}</b> <b class="${dirOf(top.rate)}">${pctS(top.rate)}</b>${second?` · <b>${second.name}</b> <b class="${dirOf(second.rate)}">${pctS(second.rate)}</b>`:''}`,
-        tip:`가장 약한 곳은 <b>${htmlEsc(bot.name)}</b>(${pctS(bot.rate)})이에요. 주도 테마는 하루아침에 바뀌니 매일 확인해 보세요.`});
-    }
-  }catch(e){}
-  /* ── 9. 내 업종 바스켓 ── */
-  try{
-    const secs=(typeof sectorStats==='function')?sectorStats():[];
-    if(secs&&secs.length>2){
-      const top=secs[0];
-      if(isFinite(top.avg))add({icon:'🔥',cat:'업종 강도',mood:top.avg>=0?'up':'down',
-        html:`내 종목 기준 가장 센 업종은 <b>${top.name}</b> <b class="${dirOf(top.avg)}">${pctS(top.avg)}</b>예요.`,
-        tip:'업종이 함께 움직인다면 개별 이슈가 아니라 산업 전체의 흐름일 가능성이 커요.'});
-    }
-  }catch(e){}
-
-  /* ── 10. 환율 · 원자재 · 코인 ── */
-  if(usd&&usd.price!=null){
-    const r=R(usd)||0, p=usd.price;
-    add({icon:'💵',cat:'환율',mood:'off',
-      html:`원/달러 <b>${DEC(p)}원</b> <b class="${dirOf(r)}">${pctS(r)}</b>`,
-      tip:p>=1400?'1,400원대는 부담스러운 수준이에요. 외국인 자금이 빠져나가기 쉬운 환경이에요.'
-        :r>=0.5?'환율이 오르면 수출주(반도체·자동차)엔 유리, 항공·여행주엔 불리하게 작용하는 편이에요.'
-        :r<=-0.5?'환율이 내리면 외국인 순매수가 들어오기 좋은 환경이에요.'
-        :'환율은 안정적이에요.'});
-  }
-  if(wti&&wti.price!=null)add({icon:'🛢️',cat:'원자재',mood:'off',
-    html:`WTI 유가 <b>$${DEC(wti.price)}</b> <b class="${dirOf(R(wti)||0)}">${pctS(R(wti)||0)}</b>${gold&&gold.price!=null?` · 금 <b>$${DEC(gold.price)}</b>`:''}`,
-    tip:'유가가 오르면 정유·조선엔 호재, 항공·해운·화학엔 부담이에요.'});
-  if(btc&&btc.price!=null){
-    const r=R(btc)||0;
-    add({icon:'🪙',cat:'가상자산',mood:r>=0?'up':'down',
-      html:`비트코인 <b>${aiNum(btc.price)}원</b> <b class="${dirOf(r)}">${pctS(r)}</b>`,
-      tip:'코인은 주말에도 24시간 움직여서, 월요일 아침 국내 위험자산 심리를 미리 엿보는 참고 지표가 돼요.'});
-  }
-
-  /* ── 11. 일정 · 공모주 ── */
-  try{
-    const evs=(typeof calEventsFor==='function')?calEventsFor(new Date()):[];
-    if(evs&&evs.length)add({icon:'📅',cat:'오늘 일정',mood:'off',
-      html:`오늘은 <b>${evs[0].title||evs[0].name||'주요 일정'}</b>${evs.length>1?` 외 ${evs.length-1}건`:''}이 있어요.`,
-      tip:'FOMC·고용지표 같은 큰 일정 전후로는 변동성이 커지니 신규 진입은 신중하게요.'});
-  }catch(e){}
-  try{
-    const today=new Date(); today.setHours(0,0,0,0);
-    const soon=(ipoList||[]).map(it=>{ if(!it.subStart)return null;
-      const d=new Date(it.subStart); d.setHours(0,0,0,0);
-      const dd=Math.round((d-today)/86400000);
-      return (dd>=0&&dd<=3)?{n:it.name,dd}:null;}).filter(Boolean).sort((a,b)=>a.dd-b.dd)[0];
-    if(soon)add({icon:'🎟️',cat:'공모주',mood:'off',
-      html:`<b>${soon.n}</b> 청약이 ${soon.dd===0?'<b>오늘</b>':`<b>${soon.dd}일 뒤</b>`} 시작해요.`,
-      tip:'균등배정은 최소 청약만 해도 참여할 수 있어요. 환불일까지 증거금이 묶이는 점만 기억하세요.'});
-  }catch(e){}
-
-  /* ── 12. 오늘의 투자 습관 한 마디 ── */
-  const habits=[
-    ['📓','사기 전에 <b>파는 이유</b>를 먼저 적어 두면 손실이 절반으로 줄어요.'],
-    ['⏰','호가창을 오래 볼수록 매매가 잦아져요. 정해 둔 시간에만 확인해 보세요.'],
-    ['🧮','같은 종목을 물타기하기 전에, 그 돈으로 <b>지금 이 종목을 처음 살지</b> 자문해 보세요.'],
-    ['🎣','급등한 다음 날 시초가 추격은 통계적으로 가장 불리한 진입이에요.'],
-    ['🧊','계획에 없던 매수는 대부분 후회로 끝나요. 오늘 계획을 한 줄로 적어 보세요.'],
-    ['🔁','수익난 종목은 빨리 팔고 손실난 종목은 오래 들고 있진 않나요? 가장 흔한 함정이에요.'],
-  ];
-  const hb=habits[(t.d0||new Date().getDate())%habits.length];
-  add({icon:hb[0],cat:'투자 습관',mood:'off',html:hb[1],
-    tip:'저는 실제 시세와 회원님의 보유 내역만 읽어 정리해 드려요. 매수·매도 판단은 꼭 직접 내려 주세요!'});
-
-  return out;
-}
-
-function aiSetMood(mood){
-  const bot=$('aiBot'); if(!bot)return;
-  /* [v2.8] mood 가 'on' 이면 m-on 이 붙는데 remove 목록엔 없어 클래스가 계속 쌓였다.
-     m- 로 시작하는 것을 전부 걷어낸 뒤 새로 붙인다. */
-  [...bot.classList].filter(c=>/^m-/.test(c)).forEach(c=>bot.classList.remove(c));
-  bot.classList.add('m-'+(mood||'off'));
-  /* [수정] 로봇 교체(v89)로 aiChest 요소가 사라져 죽어 있던 기능 복구 —
-     새 SVG의 안테나·가슴 하트 색을 시장 분위기로 바꾼다(상승=빨강, 하락=파랑, 알림=금색, 평시=핑크). */
-  const hcol=mood==='up'?'#ff5a6e':mood==='down'?'#4d8df0':mood==='on'?'#ffd66b':'#39d8ff';
-  const ah=document.querySelector('#aiBot .mib-heart'); if(ah)ah.setAttribute('fill',hcol);
-  const ch2=document.querySelector('#aiBot .mib-chest'); if(ch2)ch2.setAttribute('fill',(mood==='up'||mood==='down'||mood==='on')?hcol:'#3fe3ff');
-}
-function aiType(el,html){
-  clearInterval(aiTyping);
-  // 태그를 깨지 않도록 텍스트 노드 단위로 한 글자씩 채운다
-  const tmp=document.createElement('div'); tmp.innerHTML=html;
-  const nodes=[]; const walk=(n)=>{n.childNodes.forEach(c=>{
-    if(c.nodeType===3)nodes.push(c); else walk(c);});};
-  walk(tmp);
-  const texts=nodes.map(n=>n.nodeValue);
-  nodes.forEach(n=>n.nodeValue='');
-  el.innerHTML=''; el.appendChild(tmp);
-  let ni=0,ci=0;
-  aiTyping=setInterval(()=>{
-    if(ni>=nodes.length){clearInterval(aiTyping);return;}
-    const full=texts[ni];
-    ci+=2;
-    nodes[ni].nodeValue=full.slice(0,ci);
-    if(ci>=full.length){ni++;ci=0;}
-  },18);
-}
-function renderAiBrief(step){
-  const wrap=$('aiBrief'); if(!wrap)return;
-  aiCards=buildBriefs();
-  if(!aiCards.length)return;
-  if(step)aiIdx=(aiIdx+1)%aiCards.length;
-  if(aiIdx>=aiCards.length)aiIdx=0;
-  const c=aiCards[aiIdx];
-  const txt=$('aiText');
-  if(txt)aiType(txt,`<span class="ai-ico">${c.icon}</span> ${c.html}`+(c.tip?`<span class="ai-tip">${c.tip}</span>`:''));
-  const cat=$('aiCat'); if(cat){cat.textContent=c.cat||'브리핑';cat.hidden=!c.cat;}
-  aiSetMood(c.mood);
-  const tm=$('aiTime'); if(tm)tm.textContent=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
-  const live=$('aiLive');
-  if(live){const on=krxRegularOpen(), nx=nxtOnlyWindow();
-    live.textContent=on?'실시간':nx?'NXT 실시간':'종가 기준';
-    live.className='ai-live'+((on||nx)?' on':'');}
-  const dots=$('aiDots');
-  if(dots){dots.innerHTML=aiCards.map((_,i)=>`<i class="${i===aiIdx?'on':''}" data-i="${i}"></i>`).join('');
-    dots.querySelectorAll('i').forEach(d=>d.onclick=(e)=>{e.stopPropagation();aiIdx=Number(d.dataset.i);renderAiBrief();aiSchedule();});}
-  const nx=$('aiNext'); if(nx)nx.onclick=(e)=>{e.stopPropagation();renderAiBrief(true);aiSchedule();};
-  const bot=$('aiBot'); if(bot)bot.onclick=()=>{bot.classList.add('jump');setTimeout(()=>bot.classList.remove('jump'),600);renderAiBrief(true);aiSchedule();};
-}
-function aiSchedule(){clearTimeout(aiTimer);
-  aiTimer=setTimeout(()=>{if(currentView==='home'&&!document.hidden)renderAiBrief(true);aiSchedule();},9000);}
+/* ══ [v18.0.5] AI 브리핑 코너 제거(사용자 요청 2027-01-01 16:49) ═══════════════════
+   홈의 AI 브리핑 카드(로봇·말풍선·음성·다음·점 인디케이터)를 통째로 걷어내면서
+   문구 생성(buildBriefs)·타이핑·분위기 색·9초 자동 전환 타이머도 함께 지웠다.
+   다른 곳에서 혹시 부르더라도 콘솔 에러가 나지 않게 빈 방어 함수만 남긴다. */
+function renderAiBrief(){ /* removed in v18.0.5 */ }
+function aiSchedule(){ /* removed in v18.0.5 */ }
 
 /* ===== 실시간 주도 섹터 ===== */
 const ALLCODES=STOCKS.map(s=>s[1]);
@@ -10697,9 +10501,7 @@ function usMoodHtml(){
    · 국내 지수·등락은 지수 카드가, 투자자별 동향은 코스피·코스닥 카드 우측이 보여 준다.
    · 장 상태 배지(장중/마감/휴장)는 각 지수 카드 상단과 헤더 #mktPill 이 그대로 담당한다.
    · 'AI 브리핑 자세히 →' 로 가던 길은 지수 섹션 제목 옆의 얇은 'AI 브리핑 →' 링크로 남긴다. */
-{const aiGo=()=>{const t=$('aiBrief');if(t)(t.closest('.sec')||t).scrollIntoView({behavior:'smooth',block:'start'});};
- const ab=$('idxAiMore'); if(ab){ab.onclick=aiGo;}
-}
+/* [v18.0.5] AI 브리핑 삭제 — 지수 섹션 제목 옆 'AI 브리핑 →' 링크도 함께 걷어냈다(가리킬 곳이 없다). */
 /* ══ [v2.5.2] 내 계좌 신규 코너 4종 ══ */
 const ALLOC_COL=['#5b8def','#f0688f','#f5b544','#3fc7a8','#9b7bf0','#4fb3f6','#f2884b'];
 const ALLOC_CASH='#c3ccd8';
@@ -11884,21 +11686,7 @@ function openMonthReport(){
     </div>
     ${most?`<div class="pm-note">최다 거래: <b>${most[0]}</b> ${most[1]}회${best&&(best.pnl||0)>0?` · 베스트 실현: <b>${best.name}</b> <b class="up">${signed(best.pnl)}</b>`:''}${worst&&(worst.pnl||0)<0?` · 아쉬움: <b>${worst.name}</b> <b class="down">${signed(worst.pnl)}</b>`:''}</div>`:'<div class="pm-note">이번 달 거래 기록이 아직 없습니다.</div>'}`);
 }
-/* AI 브리핑 음성 읽기 */
-let _ttsOn=false;
-function toggleBriefTts(){
-  try{
-    const btn=$('briefTts');
-    if(_ttsOn){speechSynthesis.cancel();_ttsOn=false;if(btn)btn.classList.remove('on');return;}
-    const box=$('aiBrief');if(!box)return;
-    const txt=(box.innerText||'').replace(/\s+/g,' ').slice(0,900);
-    if(!txt){toast('warn','읽어 드릴 브리핑이 없어요','보유·관심 종목을 담으면 브리핑이 만들어집니다');return;}
-    const u=new SpeechSynthesisUtterance(txt);u.lang='ko-KR';u.rate=1.05;
-    u.onend=()=>{_ttsOn=false;if(btn)btn.classList.remove('on');};
-    speechSynthesis.cancel();speechSynthesis.speak(u);
-    _ttsOn=true;if(btn)btn.classList.add('on');
-  }catch(e){toast('warn','이 브라우저는 음성 읽기를 지원하지 않아요','');}
-}
+/* [v18.0.5] AI 브리핑 음성 읽기(TTS) 삭제 — 브리핑 카드와 함께 걷어냈다. */
 /* PRO 전략 성적 */
 function openStratStats(){
   const rows=SURGE_STRATS.map(st=>{
@@ -12373,8 +12161,8 @@ var _helloKey='', _helloTok=0, _helloTimer=null, _helloI=0;
 var HELLO_LINES=['오늘도 차근차근 가요 💪','손익보다 원칙이 먼저예요 🧭','관심종목부터 살펴볼까요? 💖','물 한 잔 마시고 시작해요 💧','급할수록 한 박자 쉬어가요 ☕','작은 기록이 큰 복기가 돼요 📝'];
 function helloMountBot(){
   const host=$('helloBot'); if(!host||host.firstChild)return;
-  const src=document.querySelector('#aiBot svg.mib'); if(!src)return;
-  host.innerHTML=src.outerHTML.replace(/id="(rk\w+)"/g,'id="$1H"').replace(/url\(#(rk\w+)\)/g,'url(#$1H)');
+  /* [v18.0.5] AI 브리핑 로봇(#aiBot) 삭제에 따라 인사 얼굴을 자체 SVG로 그린다(민트 라운드 스퀘어) */
+  host.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="helG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6BEFD9"/><stop offset="1" stop-color="#00A88A"/></linearGradient></defs><rect x="4" y="5" width="40" height="38" rx="15" fill="url(#helG)"/><ellipse cx="17.6" cy="23" rx="4.1" ry="5.2" fill="#fff"/><ellipse cx="30.4" cy="23" rx="4.1" ry="5.2" fill="#fff"/><circle cx="18.4" cy="23.8" r="2.05" fill="#0F2923"/><circle cx="31.2" cy="23.8" r="2.05" fill="#0F2923"/><path d="M19.6 32.4c2.5 2.3 6.3 2.3 8.8 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
   host.addEventListener('click',helloPoke);
 }
 function helloText(){
@@ -12856,7 +12644,7 @@ $('jrCost').onclick=()=>{jCost=!jCost;renderJournal();};
 $('jGate').addEventListener('click',e=>{if(e.target===$('jGate'))$('jGate').hidden=true;});
 
 /* 검색 */
-let searchToken=0,searchTimer=null,searchRankTab='거래대금';const remoteCache={};   /* [v9.94] 기본을 거래대금으로 */
+let searchToken=0,searchTimer=null,searchRankTab='거래대금';const remoteCache={};const remoteErrQ={};   /* [v9.94] 기본을 거래대금으로 · [v18.0.5] 원격 검색 오류 상태 */
 let searchMkt='kr';   // [v4.38] 순위 시장 선택 (kr | us)
 let rankStale={};   /* [v15.4.1] 탭별: 마지막 거래일 기준 여부 */
 
@@ -12891,7 +12679,9 @@ async function primeQuotes(codes){
          '재렌더 → 재요청 → 응답 도착 → 재렌더 → …' 고리가 닫혀 요청이 폭주했다.
          응답에 빠진 횟수만큼 재시도 간격을 1분씩 늘린다(최대 6분). */
       const miss=st._pxMiss||0;
-      if(miss&&now-(st._pxTry||0)<Math.min(miss,6)*60e3)return false;
+      /* [v18.0.5] 시세 한 판이 비거나 느려서 실패한 뒤 60초씩 6분을 비워 두면 그 사이 목록이 '—'로 굳는다.
+         짧은 간격(12초 × 횟수, 최대 72초)으로 다시 두드리고, 통째로 실패한 판은 아래에서 따로 재시도한다. */
+      if(miss&&now-(st._pxTry||0)<Math.min(miss,6)*12e3)return false;
       st._pxTry=now;return true;
     }
     /* [v17.7.2] 가격만 미리 채워지고 전체 시세(거래량·시고저)를 한 번도 못 받은 종목 —
@@ -12917,8 +12707,33 @@ async function primeQuotes(codes){
     fetch('/api/quote?codes='+cs.join(','),{cache:'no-store'}).then(r=>r.json()).catch(()=>null)));
   res.forEach(j=>((j&&j.quotes)||[]).forEach(q=>applyQuote(q,true)));
   const got=new Set(); res.forEach(j=>((j&&j.quotes)||[]).forEach(q=>{if(q&&q.code)got.add(q.code);}));
-  need.forEach(c=>{const st=byCode[c];if(!st)return; if(got.has(c))st._pxMiss=0; else st._pxMiss=(st._pxMiss||0)+1;});
+  need.forEach(c=>{const st=byCode[c];if(!st)return;
+    if(got.has(c)){st._pxMiss=0;st._pxTry=0;}
+    else{ /* 응답 자체가 없는 판(네트워크·점검·엣지 오류)은 재시도 간격을 늘리지 않는다 */
+      if(!res.some(j=>j&&Array.isArray(j.quotes))){st._pxMiss=0;st._pxTry=0;}
+      else st._pxMiss=(st._pxMiss||0)+1; }
+  });
+  /* ══ [v18.0.5] 시세가 비면 스스로 다시 채운다 ───────────────────────────────
+     휴장ㆍ장외에는 실시간 폴링이 멈춰 있어 한 번 비면 아무도 다시 부르지 않았다.
+     검색 화면을 보고 있는 동안 가격이 빈 종목이 남아 있으면 3초→5초→8초로 다시 시도해
+     '—'가 굳지 않게 한다(최대 4회, 종목별 실패 횟수로 이미 막혀 있으면 대기만 한다). */
+  try{
+    const still=need.filter(c=>{const st=byCode[c];return st&&st.price==null;});
+    if(still.length&&typeof currentView!=='undefined'&&currentView==='search'){
+      _pxRetryN=Math.min(_pxRetryN+1,8);
+      if(_pxRetryN<=4){
+        clearTimeout(_pxRetryT);
+        _pxRetryT=setTimeout(()=>{ try{
+          if(currentView!=='search')return;
+          const miss=searchPrimeMissing();
+          if(miss) schedSearchPaint();
+        }catch(e){} }, [0,2500,4000,6000,8000][_pxRetryN]||8000);
+      }
+    } else if(!still.length){ _pxRetryN=0; clearTimeout(_pxRetryT); }
+  }catch(e){}
 }
+// [v18.0.5] 시세 재시도 타이머 — primeQuotes 보다 먼저 선언해 둔다(var: 호이스팅으로 TDZ 없음)
+var _pxRetryT=null,_pxRetryN=0;
 // [수정] 실패 시 빈 배열이 캐시에 남아(빈 배열도 truthy) 해당 탭이 세션 내내 비어 보이던 버그 수정
 /* [v15.4.4] 순위 항목 → 시세 주입(공용) — 캐시 경로도 fetch 경로와 똑같이
    byCode 를 채운다. 리로드 후 세션 캐시로 복원된 목록이 "행 렌더에 필요한
@@ -12927,12 +12742,17 @@ function hydrateRankItems(items){
   (items||[]).forEach(it=>{ if(it&&it.code&&it.market){
     try{ mktCache[String(it.code).toUpperCase()]=it.market; }catch(e){}
   }});
+  let filled=0;
   (items||[]).forEach(it=>{ if(it&&it.code&&it.price){
     const st=ensureStock(it.code,it.name||'','');
-    if(st&&st.price==null){ st.price=it.price;
+    if(st&&st.price==null){ st.price=it.price; filled++;
       if(it.rate!=null&&it.rate!==0)st.prevClose=Math.round(it.price/(1+it.rate/100));
       else if(st.prevClose==null)st.prevClose=it.price; }
   }});
+  /* [v18.0.5] 순위 응답에 실려 온 가격으로 byCode 를 채웠는데 검색 화면을 다시 칠하지 않아
+     '—'가 굳던 문제 — 값이 새로 들어왔으면 숫자 칸만이라도 제자리에서 갱신한다. */
+  if(filled&&typeof currentView!=='undefined'&&currentView==='search'){ try{ schedSearchPaint(); }catch(e){} }
+  return filled;
 }
 async function loadRank(tab){
   if(rankCache[tab]&&rankCache[tab].length){
@@ -13115,9 +12935,10 @@ function rankReconcile(box,tab,items){
       at.textContent=' · 자동 갱신 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
       at.classList.remove('beat'); void at.offsetWidth; at.classList.add('beat');
     }
-    if(!changed&&prev.length===plan.order.length)return true;
+    if(!changed&&prev.length===plan.order.length){ try{ paintSearchLive(); }catch(e){} return true; }   /* [v18.0.5] 순위가 그대로여도 숫자 칸은 맞춘다 */
     if(added.length){ try{ primeQuotes(added); }catch(e){} }
     added.forEach(code=>{ const row=rowsByCode.get(code); if(row)try{bindStockClicks(row);}catch(e){} });
+    try{ paintSearchLive(); }catch(e){}      /* [v18.0.5] 행을 옮기기만 한 기존 행의 가격·등락 숫자도 제자리에서 맞춘다 */
     try{ paintRankBox(box); }catch(e){}
     return true;
   }catch(e){ return false; }
@@ -13412,7 +13233,14 @@ function stockRow(code,name,market,tag,rank,hl){
   const s=byCode[code];
   // [수정] 프리마켓에는 NXT 취급 종목의 NXT 체결가를 보여 준다(KRX 전용은 그대로 0.00%).
   const q=dispQuote(code);
-  const price=q?q.price:(s?s.price:null), prev=q?q.prevClose:(s?s.prevClose:null);
+  /* ══ [v18.0.5] 가격 '—' 고착 수리 ─────────────────────────────────────────
+     [무엇이 있었나] 휴장일 종목검색 목록이 '휴장 —' + 빈 등락 알약으로 굳었다(1번 사진).
+     [원인] ① q 는 있는데 q.price 가 비면 s.price 로 넘어가지 않아 — 가 됐고,
+            ② 순위 응답·시세로 byCode 가 늦게 채워져도 행을 다시 칠하는 곳이 없었다.
+     [고침] 한 칸이 비면 다음 원천으로 이어 받는다: dispQuote → byCode → 마지막 저장 시세(pxSnap). */
+  let price=(q&&q.price!=null)?q.price:(s?s.price:null), prev=(q&&q.prevClose!=null)?q.prevClose:(s?s.prevClose:null);
+  if(price==null||!(prev>0)){ try{ const sn=pxSnapLoad()[code];
+    if(sn&&sn.p!=null){ if(price==null)price=sn.p; if(!(prev>0)&&sn.pc!=null)prev=sn.pc; } }catch(e){} }
   /* ══ [v9.3] 말이 안 되는 등락률을 걸러낸다 ═══════════════════════════════════
      [무엇이 있었나] 시스웍이 'KRX 50원 · -94.38%' 로 나왔다.
      국내 주식은 하루 ±30% 가 한계다. 94% 하락은 있을 수 없다.
@@ -13462,8 +13290,92 @@ function stockRow(code,name,market,tag,rank,hl){
     <div class="px num ${dir}">${srcTag}${price!=null?KRW(price):'—'}</div><div class="ch num ${dir}">${diff==null?(odd?'<span class="ch-odd" title="액면분할·병합 등으로 기준가가 바뀌어 등락률을 계산할 수 없습니다">기준가 변경</span>':''):arrow(dir)+' '+pctS(p)}</div>
     <div class="sr-sp"><canvas class="sr-spark" id="srsp-${code}"></canvas></div></div>`;
 }
-/* [v9.2] 이 두 줄이 v9.0 작업 때 덮여 'stockAll is not defined' 가 났다.
-   전 종목 목록과 그 캐시 수명을 정하는 자리다. */
+/* ══ [v18.0.5] 검색 결과 카드(.sx) — Apple Stocks + One UI/토스 감성의 리치 결과 행 ──────
+   [무엇이 바뀌나] 검색어를 넣은 뒤의 결과 목록을 새 구조로 그린다.
+     좌: 라운드 스퀘어 로고 · 중앙: 종목명(검색어 하이라이트)+시장/코드/태그/상태 배지 ·
+     우: 큰 현재가 + 등락액·등락률 색 배지 + 장 상태 배지 + 미니 캔들 + 관심(♡) 퀵 버튼.
+   · 시세 칸 이름은 .px / .ch 로 유지한다 — paintSearchLive 가 숫자만 제자리에서 탁탁 바꿔 준다(배경·테두리 플래시 없음).
+   · 값이 어디에도 없으면 지어내지 않고 — 로 둔다. 다만 원천을 한 칸씩 내려가며 찾는다:
+     dispQuote → byCode → 마지막 저장 시세(pxSnap) — 휴장일에도 직전 종가가 뜨게(1번 버그 수리). */
+let srchChip='전체', _srchChipQ='';
+function sresultRow(code,name,market,tag,hl){
+  const s=byCode[code]||{};
+  const qq=dispQuote(code)||{};
+  let price=(qq.price!=null)?qq.price:(s.price!=null?s.price:null);
+  let prev=(qq.prevClose!=null)?qq.prevClose:(s.prevClose!=null?s.prevClose:null);
+  if(price==null||!(prev>0)){ try{ const sn=pxSnapLoad()[code];
+    if(sn){ if(price==null&&sn.p!=null)price=sn.p; if(!(prev>0)&&sn.pc!=null)prev=sn.pc; } }catch(e){} }
+  let diff=(price!=null&&prev>0)?price-prev:null, p=diff!=null?diff/prev*100:null, odd=false;
+  if(p!=null&&p<-60&&!usMeta[code]){ const st2=byCode[code]||{}; const o2=+st2.open||0;
+    if(!(o2>0)||Math.abs(o2-price)/Math.max(price,1)<0.5){ odd=true; diff=null; p=null; } }
+  const dir=diff==null?'flat':dirOf(diff);
+  const cap=nxtCapability(code);
+  /* [v18.0.5] 결과 카드의 좁은 둘째 줄에는 상태 배지(휴장·통합…)를 우선 두고, NXT 배지는
+     정지·일시제외처럼 특별한 경우에만 붙인다(plain NXT 배지는 순위 목록에 그대로 남는다). */
+  const halted=NXTLIST.halted.has(code), sus=nxtSuspendInfo(code);
+  const badge=(cap===true&&(halted||sus))
+      ?(halted?'<span class="nxt-badge sm halt" title="NXT 매매체결대상이지만 현재 매매거래정지 상태">NXT 정지</span>'
+        :'<span class="nxt-badge sm sus" title="시장경보·거래정지 지정으로 NXT 매매가 일시 중단된 종목">NXT 일시제외</span>')
+      :'';
+  const mk=market||(s&&s.market)||'';
+  const on=watchlist.includes(code);
+  const nm=name||(s&&s.name)||code;
+  return `<div class="sx" data-code="${code}" data-name="${String(nm||'').replace(/"/g,'')}" data-market="${mk}" role="button" tabindex="0" aria-label="${htmlEsc(nm)} 시세 미리보기">
+    <div class="sx-logo">${anyLogo(code,nm)}</div>
+    <div class="sx-main">
+      <div class="sx-nm"><span class="nm-t">${srHitName(nm,hl)}</span></div>
+      <div class="sx-sub">${mktTag(code,mk)}<span class="sx-code num">${code}</span>${tag?`<span class="sx-tag">${htmlEsc(tag)}</span>`:''}${badge}<span class="sx-state">${mktBadgeHtml(code)}</span></div>
+    </div>
+    <div class="sx-nums">
+      <div class="sx-pxline"><span class="px num ${dir}">${price!=null?KRW(price):'—'}</span></div>
+      <div class="sx-chline"><span class="sx-diff num ${dir}">${diff!=null?signed(diff):''}</span><span class="ch num ${dir}">${diff!=null?arrow(dir)+' '+pctS(p):(odd?'기준가 변경':'')}</span></div>
+    </div>
+    <div class="sx-sp"><canvas class="sr-spark" id="srsp-${code}"></canvas></div>
+    <button type="button" class="sx-heart${on?' on':''}" data-wcode="${code}" aria-label="관심종목 ${on?'해제':'추가'}" aria-pressed="${on?'true':'false'}">${on?'★':'☆'}</button>
+  </div>`;
+}
+/* 해외 검색 결과 카드 — 국내(.sx)와 같은 문법. us-row 클래스를 유지해 usPaintRows 가 숫자를 제자리에서 갱신한다. */
+function sxUsRow(t){
+  const m=usMeta[t]||{}; const q=usQ[t]; const has=q&&q.price!=null;
+  const cls=has?usRateCls(q):'flat';
+  const on=watchlist.includes(t);
+  const ex=({O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||'US');
+  return `<div class="sx us-row" data-us="${t}" data-code="${t}" data-name="${htmlEsc(m.kr||t)}" data-market="US" role="button" tabindex="0">
+    <div class="sx-logo">${usTick(t,'sm')||anyLogo(t,m.kr||t)}</div>
+    <div class="sx-main">
+      <div class="sx-nm"><span class="nm-t">${htmlEsc(m.kr||t)}</span></div>
+      <div class="sx-sub"><span class="mkt-tag kp">${ex}</span><span class="sx-code num">${t}</span>${m.etf?'<span class="sx-tag">ETF</span>':''}</div>
+    </div>
+    <div class="sx-nums">
+      <div class="sx-pxline"><span class="px num ${cls}">${has?'$'+USD2(q.price):'—'}</span></div>
+      <div class="sx-chline"><span class="sx-diff num"></span><span class="ch num ${cls}">${has?usRateTxt(q):''}</span></div>
+    </div>
+    <div class="sx-sp"><canvas class="sr-spark" id="ussp-${String(t).replace('.','-')}"></canvas></div>
+    <button type="button" class="sx-heart${on?' on':''}" data-wcode="${t}" aria-label="관심종목 ${on?'해제':'추가'}" aria-pressed="${on?'true':'false'}">${on?'★':'☆'}</button>
+  </div>`;
+}
+/* 관심(♡) 퀵 버튼 상태를 화면 전체에 맞춘다 — 폴더 팝오버에서 담거나 빠지면 바로 반영 */
+function paintSearchHearts(){
+  try{ document.querySelectorAll('.sx-heart[data-wcode]').forEach(b=>{
+    const on=watchlist.includes(b.dataset.wcode);
+    b.classList.toggle('on',on); b.textContent=on?'★':'☆';
+    b.setAttribute('aria-pressed',on?'true':'false');
+    b.setAttribute('aria-label','관심종목 '+(on?'해제':'추가'));
+  }); }catch(e){}
+}
+async function sxHeartToggle(btn){
+  const code=btn&&btn.dataset&&btn.dataset.wcode; if(!code)return;
+  try{ ensureStock(code,stkNm?stkNm(code):'', usMeta[code]?'US':''); }catch(e){}
+  if(!watchFolders.length){
+    const f=await newFolderFlow([code]);
+    if(f){ syncWatchUnion(); feed&&feed.addCode(code); saveState();
+      toast('buy','관심종목 추가',`${nmText(code)} → ${f.icon?f.icon+' ':''}${f.name}`);
+      paintSearchHearts(); try{renderWatch();}catch(e){} }
+    return;
+  }
+  openFolderPop(code,btn);
+}
+
 let stockAll=null,stockLoading=false;
 function stockCacheTtl(){
   const d=new Date(), h=d.getHours(), wd=d.getDay();
@@ -13622,7 +13534,7 @@ function srCandlePaint(code){
 function srCandlesPaint(root){
   try{
     const H=window.innerHeight||800;
-    const els=(root||document).querySelectorAll('.sr[data-code]');
+    const els=(root||document).querySelectorAll('.sr[data-code],.sx[data-code]');   /* [v18.0.5] 새 검색 결과 카드(.sx)도 캔들 대상 */
     const near=[];
     els.forEach(el=>{
       const r=el.getBoundingClientRect();
@@ -14321,6 +14233,10 @@ function rankSection(){
   /* [v3.4 · 갱신 누락의 주범] 순위 목록은 ensureStock 만 하고 실시간 구독(feed)에는
      넣지 않았다. 그래서 조회수·상승률·하락률 목록의 시세는 첫 조회 값에서 멈춰 있었고,
      삼성전자처럼 관심종목·보유·선택 종목에 겹치는 것만 갱신되는 것처럼 보였다. */
+  /* [v18.0.5] 순위 응답에 가격·등락률이 실려 오면(장외·휴장 json-live) 행을 만들기 전에 byCode 를 채운다 —
+     예전엔 이 주입(hydrateRankItems)을 rankFetch 경로에서만 해서, 저장된 순위 캐시로 그린 목록이
+     시세 응답을 기다리며 '—'로 비어 있었다. */
+  try{ hydrateRankItems(items); }catch(e){}
   items.forEach(x=>{ensureStock(x.code,x.name);feed&&feed.addCode(x.code);});
   ensureNxtBatch(items.map(x=>x.code));
   primeQuotes(items.map(x=>x.code));
@@ -14352,18 +14268,41 @@ function renderSearchSoon(){
   if(_srchSoonRaf)return;
   _srchSoonRaf=requestAnimationFrame(()=>{ _srchSoonRaf=0; try{ if(currentView==='search')renderSearch(); }catch(e){} });
 }
+/* ══ [v18.0.5] 가격 없는 행만 다시 채운다 ────────────────────────────────
+   순위 목록 DOM 을 재사용할 때(같은 순위 데이터)나 시세가 늦게 도착한 뒤,
+   아직 가격이 없는 행의 종목만 모아 /api/quote 를 다시 부른다. */
+function searchPrimeMissing(){
+  try{
+    const box=$('searchResults'); if(!box)return 0;
+    const miss=[];
+    box.querySelectorAll('.sr[data-code]').forEach(el=>{
+      const c=el.dataset.code; if(!c||usMeta[c])return;
+      const st=byCode[c], q=dispQuote(c);
+      if(!(q&&q.price!=null)&&!(st&&st.price!=null))miss.push(c);
+    });
+    if(miss.length){ const un=[...new Set(miss)].slice(0,200); try{ primeQuotes(un); }catch(e){} return un.length; }
+  }catch(e){}
+  return 0;
+}
 function renderSearch(){
   const q=($('searchInput').value||'').trim();
   const ql=q.toLowerCase().replace(/\s+/g,'');
   /* [v4.38] 시장 탭은 '순위'를 나누는 장치다. 검색어를 넣으면 국내·해외를 함께 보여 주므로 감춘다. */
-  {const mt=$('searchMktTabs'); if(mt)mt.hidden=!!q;}
+  {const mt=$('searchMktTabs'); if(mt)mt.hidden=!!q; const row=$('srchTabsRow'); if(row)row.hidden=!!q;}
   if(!q){
     const box=$('searchResults'); box.classList.remove('two-col');
+    /* [v18.0.5] 검색어 결과 화면(.srch-res)으로 바뀌어 있으면 순위 보기로 돌아올 때 원래 클래스로 되돌린다. */
+    if(box.classList.contains('srch-res'))box.className='';
     /* [v18.0.3] 같은 순위 데이터로 이미 그려 둔 목록이 있으면 통째로 다시 만들지 않는다.
        (다른 화면에 갔다 돌아올 때마다 100행 innerHTML 을 다시 파싱·레이아웃하던 비용 제거) */
     const tabK=(searchRankTab==='거래대금')?'조회수':searchRankTab;
     if(searchMkt!=='us'&&box._rankKey&&box._rankKey===window.__rankHtmlKey&&(rankAt[tabK]||0)&&box.querySelector('.sr[data-code]')){
       bindRankRetry();
+      /* [v18.0.5] 재사용은 '순위 데이터가 같다'는 뜻일 뿐, 숫자 칸까지 같다는 뜻이 아니다.
+         예전엔 여기서 그냥 돌아가, 그 사이 byCode 에 시세가 채워졌어도 '—'가 그대로 남았다.
+         재사용할 때마다 숫자 칸을 제자리 갱신하고, 아직 비어 있는 종목만 시세를 다시 요청한다. */
+      try{ paintSearchLive(); }catch(e){}
+      try{ searchPrimeMissing(); }catch(e){}
       if(searchMkt==='us')paintRankBox(box);
       return;
     }
@@ -14399,7 +14338,7 @@ function renderSearch(){
   srchRows().forEach(x=>{ const sc=srchScoreRow(x,q,qnS); if(sc<9)allHit.push({code:x.code,name:x.name,market:x.market,kind:x.kind,tag:x.tag,sc}); });
   // (3) 원격 자동완성(주식 등) — 로컬 목록에 없는 종목(ETN·신규상장) 보충용
   if(remoteCache[q]===undefined){remoteCache[q]=null;
-    fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{remoteCache[q]=j.items||[];renderSearchSoon();}).catch(()=>{remoteCache[q]=[];});}
+    fetch('/api/search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>{remoteCache[q]=j.items||[];remoteErrQ[q]=false;renderSearchSoon();}).catch(()=>{remoteCache[q]=[];remoteErrQ[q]=true;renderSearchSoon();});}
   const rem=(remoteCache[q]||[]).map(x=>({code:x.code,name:x.name,market:x.market||'',kind:x.kind||'',tag:'',sc:Math.min(srchScore(x.name,x.code,q),7)}));
   // 병합(코드 기준 중복 제거) — 점수가 낮은(더 정확한) 쪽을 남긴다
   const map=new Map();
@@ -14415,6 +14354,9 @@ function renderSearch(){
     || String(a.name||'').length-String(b.name||'').length
     || String(a.name||'').localeCompare(String(b.name||''),'ko')
     || String(a.code||'').localeCompare(String(b.code||'')));
+  /* [v18.0.5] 검색 응답이 가격·등락률을 함께 싣고 오면(리모트 자동완성 등) 바로 byCode 를 채운다 —
+     예전에는 검색 결과 행이 시세 응답을 기다리며 '—'로 비어 있었다. */
+  try{ hydrateRankItems(all); }catch(e){}
   const shown=all.slice(0,srchPage*SRCH_PER);
   /* [v3.6] 검색 결과가 '—' 로 한참 떠 있던 문제 — 새 종목은 시세 응답이 올 때까지 빈칸이었다.
      직전 접속에서 저장해 둔 마지막 시세를 먼저 채워 즉시 보여 주고, 실시간 값이 오면 덮어쓴다. */
@@ -14448,56 +14390,73 @@ function renderSearch(){
      if(need.length)usEnsureQuotes(need,true).then(repaint);
    }}
   const loading=remoteCache[q]===null;
-  /* [v2.9.7] 대상 종목 수 옆에 최근 14일 신규 상장 건수를 함께 보여 준다 */
-  const _nl=recentListings(14);
-  /* [v4.94] 검색 결과 안내 문구를 없애면서 이 계산도 필요 없어졌다 */
-  let html=loading?`<div class="rank-note">검색 중… <i>(추가 조회 중)</i></div>`:'';
-  /* [C2] 가상 스크롤 — 표시 대상이 많아지면 화면에 보이는 구간만 DOM 으로 만든다.
-     무한스크롤로 수백~수천 행이 쌓여도 실제 DOM 노드는 일정하게 유지된다.
-     VS_MIN 이하이면 기존 방식 그대로(작은 목록에서 괜히 복잡해지지 않게). */
-  if(shown.length>VS_MIN){
-    vsState={rows:shown,all:all.length,q,
-      render:(x)=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''),0,q)};
-    html+=`<div class="vs-wrap" id="vsWrap"><div class="vs-pad" id="vsTop"></div><div id="vsRows"></div><div class="vs-pad" id="vsBot"></div></div>`;
+  const remoteErr=!!remoteErrQ[q];
+  /* ══ [v18.0.5] 검색 결과 화면 전면 리뉴얼 ═════════════════════════════════════
+     [구조] 상단 요약·필터 칩(전체/국내/해외/ETF) → 국내·해외 두 섹션 → 리치 결과 카드(.sx) →
+            빈 결과·로딩 스켈레톤·오류 재시도 상태를 각각 카드로.
+     · 값은 이전처럼 한 창구(dispQuote → byCode → pxSnap)로만 읽고, 숫자 칸(.px/.ch)은 그대로 두어
+       paintSearchLive 가 제자리에서 탁탁 바꿔 준다.
+     · 가상 스크롤(120건 초과)은 카드 렌더러(sresultRow)로 교체해 그대로 유지한다. */
+  if(_srchChipQ!==q){ _srchChipQ=q; srchChip='전체'; }
+  const isEtfX=(x)=>/ETF|ETN/i.test(x.kind||'')||isFundLike(x.code);
+  const usAll=usHit.map(u=>String(u[0]).toUpperCase());
+  const usEtf=usAll.filter(t=>{const m=usMeta[t];return !!(m&&m.etf);});
+  const krEtfN=all.filter(isEtfX).length;
+  const cnt={'전체':all.length+usAll.length,'국내':all.length,'해외':usAll.length,'ETF':krEtfN+usEtf.length};
+  if(srchChip!=='전체'&&!cnt[srchChip])srchChip='전체';
+  const krList=srchChip==='해외'?[]:(srchChip==='ETF'?all.filter(isEtfX):all);
+  const usList=srchChip==='국내'?[]:(srchChip==='ETF'?usEtf:usAll);
+  const krShown=krList.slice(0,srchPage*SRCH_PER);
+  if(usList.length){
+    const tks=usList;
+    usEnsureQuotes(tks,false).then(()=>{ if(currentView==='search'){ try{paintSearchLive();}catch(e){} } });
+    setTimeout(()=>{ usEnsureQuotes(tks,true).then(()=>{ if(currentView==='search'){ try{paintSearchLive();}catch(e){} } }); },0);
+  }
+  const total=cnt['전체'];
+  const chipsHtml=['전체','국내','해외','ETF'].filter(k=>k==='전체'||cnt[k]>0).map(k=>
+    `<button type="button" class="sx-chip${k===srchChip?' on':''}" data-chip="${k}" role="tab" aria-selected="${k===srchChip?'true':'false'}">${k}<i class="num">${cnt[k]||0}</i></button>`).join('');
+  const headHtml=(total||loading)?`<div class="sx-head"><div class="sx-sum"><span class="sx-q">‘${htmlEsc(q)}’</span> 검색 결과 <b class="num">${total}</b>종${loading?' <span class="sx-loading">추가 조회 중…</span>':''}</div><div class="sx-chips" role="tablist" aria-label="결과 필터">${chipsHtml}</div></div>`:'';
+  const rowTagOf=(x)=>isEtfX(x)?'':(x.tag||x.kind||'');
+  let krHtml='';
+  if(krShown.length>VS_MIN){
+    vsState={rows:krShown,all:krList.length,q,render:(x)=>sresultRow(x.code,x.name,x.market,rowTagOf(x),q)};
+    krHtml=`<div class="vs-wrap" id="vsWrap"><div class="vs-pad" id="vsTop"></div><div id="vsRows"></div><div class="vs-pad" id="vsBot"></div></div>`;
   }else{
     vsState=null;
-    html+=shown.map(x=>stockRow(x.code,x.name,x.market,/ETF|ETN/i.test(x.kind||'')?'':(x.tag||x.kind||''),0,q)).join('');
+    krHtml=krShown.map(x=>sresultRow(x.code,x.name,x.market,rowTagOf(x),q)).join('');
   }
-  if(all.length>shown.length)html+=`<button class="etf-more" id="srchMore">더보기 (${shown.length.toLocaleString()} / ${all.length.toLocaleString()})</button><div class="srch-sentinel" id="srchSentinel"></div>`;
-  if(!all.length){html=loading?'<div class="empty">불러오는 중…</div>':'<div class="empty">검색 결과가 없습니다</div>';vsState=null;}
-    /* [v4.35] 해외 결과를 국내 목록과 같은 줄에 흘려 넣으면 배치가 깨진다(첨부 2번 사진).
-     자체 블록으로 감싸 세로로 쌓이게 한다. */
-  const usBlock=usHit.length?`<div class="us-searchblk"><div class="us-sec"><b>🇺🇸 해외 주식</b><span>탭하면 해외 거래 화면이 열립니다</span></div>`
-    +usHit.map(u=>usRow(u[0])).join('')+`</div>`:'';
-  /* ══ [v5.5] 검색이 느리게 느껴지던 이유 ═══════════════════════════════════
-     결과 줄은 이미 그려져 있는데 시세가 늦게 도착해 오래 '뼈대'만 보였다.
-     해외 시세는 한 번에 최대 18종씩 나눠 받는데, 검색 결과 8종이면 한 번이면 된다.
-     환율까지 함께 받느라 늦어지므로, 환율은 따로 받고 시세를 먼저 채운다. */
-  if(usHit.length){
-    const tks=usHit.map(u=>u[0]);
-    usEnsureQuotes(tks,false).then(()=>{ if(currentView==='search')usPaintRows($('searchResults')); });
-    setTimeout(()=>{ usEnsureQuotes(tks,true).then(()=>{ if(currentView==='search')usPaintRows($('searchResults')); }); },0);
+  if(krList.length>krShown.length)krHtml+=`<button class="sx-more" id="srchMore">더보기 (${krShown.length.toLocaleString()} / ${krList.length.toLocaleString()})</button><div class="srch-sentinel" id="srchSentinel"></div>`;
+  const usHtml=usList.map(t=>sxUsRow(t)).join('');
+  let bodyHtml;
+  if(!total){
+    if(loading){
+      bodyHtml=`<div class="sx-skel" aria-hidden="true">${'<div class="sx-sk"><i class="sk-l"></i><i class="sk-t"></i><i class="sk-p"></i></div>'.repeat(4)}</div>`;
+    }else{
+      const sug=['삼성전자','SK하이닉스','NAVER','카카오','KODEX 200','테슬라'];
+      bodyHtml=`<div class="sx-empty"><div class="sx-empty-ic">🔍</div><h3>‘${htmlEsc(q)}’ 검색 결과가 없어요</h3>`
+        +`<p>${remoteErr?'종목 검색 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.':'종목명 철자나 6자리 코드를 확인해 보세요.'}</p>`
+        +(remoteErr?'<button type="button" class="sx-retry" id="srchRetry">다시 시도</button>':'')
+        +`<div class="sx-sug"><span>이런 검색은 어때요?</span>${sug.map(s=>`<button type="button" class="sx-sug-b" data-q="${s}">${s}</button>`).join('')}</div></div>`;
+    }
+  }else{
+    const two=usList.length>0&&krList.length>0;
+    bodyHtml=`<div class="sx-cols${two?' two':''}">`
+      +(krList.length?`<section class="sx-sec sx-kr"><div class="sx-sec-h"><span class="sx-flag">🇰🇷</span><b>국내</b><i class="num">${krList.length}</i></div><div class="sx-list">${krHtml}</div></section>`:'')
+      +(usList.length?`<section class="sx-sec sx-us"><div class="sx-sec-h"><span class="sx-flag">🇺🇸</span><b>해외</b><i class="num">${usList.length}</i></div><div class="sx-list">${usHtml}</div></section>`:'')
+      +`</div>`;
   }
-/* [v4.36] 해외만 국기 라벨이 붙어 있어 국내 결과가 무엇인지 모호했다 — 국내도 같은 방식으로 구분한다 */
-  const krHead=`<div class="kr-searchblk"><div class="us-sec"><b>🇰🇷 국내 주식</b><span>코스피·코스닥·NXT</span></div></div>`;
-  /* ══ [v4.60] 검색 결과를 좌우 2단으로 ═══════════════════════════════════
-     예전에는 해외 블록을 국내 위에 얹어 세로로 쌓았다. 넓은 화면에서는 해외 몇 종을
-     보려고 한참 스크롤해야 했고, 두 시장을 나란히 견주기도 어려웠다.
-     왼쪽 국내 · 오른쪽 해외로 갈라 한눈에 비교되게 한다.
-     좁은 화면에서는 한 단으로 되돌아가되, 국내가 먼저 오도록 순서를 지킨다. */
-  $('searchResults').classList.add('two-col');   // [v4.69] 바깥 2열 그리드를 끈다
-  $('searchResults').innerHTML=
-    `<div class="sr-2col">
-       <div class="sr-col sr-kr">${krHead}${html}</div>
-       <div class="sr-col sr-us">${usBlock||
-         `<div class="us-searchblk"><div class="us-sec"><b>🇺🇸 해외 주식</b><span>탭하면 해외 거래 화면이 열립니다</span></div>
-          <div class="sr-none">이 검색어와 맞는 해외 종목이 없습니다</div></div>`}</div>
-     </div>`;
+  const boxR=$('searchResults');
+  boxR.className='srch-res';
+  boxR.innerHTML=headHtml+bodyHtml;
   safeRun('cmpbar',renderCmpUi);
-  if(vsState)vsPaint(true);
-  bindStockClicks($('searchResults'));
+  try{ if(vsState)vsPaint(true); }catch(e){}
+  bindStockClicks(boxR);
+  try{ paintSearchLive(); }catch(e){}
   const mb=$('srchMore');if(mb)mb.onclick=()=>{srchPage++;renderSearch();};
   autoLoadMore($('srchSentinel'),()=>{srchPage++;renderSearch();});
+  boxR.querySelectorAll('.sx-chip').forEach(b=>b.onclick=(e)=>{e.stopPropagation(); srchChip=b.dataset.chip; srchPage=1; renderSearch();});
+  boxR.querySelectorAll('.sx-sug-b').forEach(b=>b.onclick=(e)=>{e.stopPropagation(); const inp=$('searchInput'); if(!inp)return; inp.value=b.dataset.q; srchPage=1; try{pushHistQ(b.dataset.q);}catch(e){} renderSearch(); renderHist(); syncSearchClear();});
+  const rtb=$('srchRetry'); if(rtb)rtb.onclick=()=>{ delete remoteCache[q]; remoteErrQ[q]=false; renderSearch(); };
 }
 
 /* ===== [C2] 가상 스크롤 엔진 =====
@@ -14565,7 +14524,17 @@ function srchRenderSoon(){ if(_srchTimer)clearTimeout(_srchTimer);
   try{searchAutoStop();}catch(e){}      /* [v17.8.63] 검색어 입력 중에는 순위 자동 갱신을 멈춘다 */
   _srchTimer=setTimeout(()=>{_srchTimer=null;renderSearch();},90); }
 function syncSearchClear(){const b=$('searchClear'),i=$('searchInput');if(b&&i)b.hidden=!((i.value||'').length);}
-{const b=$('searchClear');if(b)b.onclick=()=>{const i=$('searchInput');i.value='';i.focus();renderSearch();renderHist();syncSearchClear();try{searchAutoKick(true);}catch(e){}};}
+{const b=$('searchClear');if(b)b.onclick=()=>{const i=$('searchInput');i.value='';i.focus();srchPage=1;renderSearch();renderHist();syncSearchClear();try{searchAutoKick(true);}catch(e){}};}
+/* ══ [v18.0.5] 검색창 오른쪽 돋보기 버튼 — 누르면 즉시 검색 실행 ═══════════════
+   빈 값이면 입력칸에 포커스, 값이 있으면 바로 검색(히스토리 기록·결과로 스크롤·키보드 내림). */
+{const g=$('searchGo'); if(g)g.onclick=()=>{const i=$('searchInput'); if(!i)return;
+  i.value=(i.value||'').trim();
+  if(!i.value){ i.focus(); return; }
+  try{pushHistQ(i.value);}catch(e){}
+  srchPage=1; renderSearch(); renderHist(); syncSearchClear();
+  try{ const r=$('searchResults'); if(r&&r.scrollIntoView)r.scrollIntoView({block:'start',behavior:'smooth'}); }catch(e){}
+  try{i.blur();}catch(e){}
+};}
 document.querySelectorAll('#secTabs button').forEach(b=>b.onclick=()=>setSecTab(b.dataset.st));
 /* ══ [v4.40] 주도 섹터 국내/해외 전환 ══════════════════════════════════════ */
 var sectorMkt='kr';
@@ -14988,6 +14957,7 @@ function openFolderPop(code,btn){
     if(ch.checked){if(!f.codes.includes(code))f.codes.push(code);}
     else f.codes=f.codes.filter(c=>c!==code);
     syncWatchUnion();                                   // [v1.99] 관심 = 폴더 합집합
+    try{ paintSearchHearts(); }catch(e){}               // [v18.0.5] 검색 결과 카드의 ♡ 상태 반영
     const after=watchlist.includes(code);
     if(!before&&after){feed&&feed.addCode(code);toast('buy','관심종목 추가',`${nmText(code)} → ${f.icon?f.icon+' ':''}${f.name}`);}
     if(before&&!after)toast('warn','관심종목 해제','모든 폴더에서 빠졌습니다');
@@ -15499,6 +15469,11 @@ function bindStockClicks(root){
     if(usMeta&&usMeta[c]){openUsSidePanel(c);return;}
     if(n.dataset.name)ensureStock(c,n.dataset.name,n.dataset.market);
     openStockSidePanel(c,n.dataset.name||'',n.dataset.market||'');
+  });
+  /* [v18.0.5] 검색 결과 카드의 관심(♡) 퀵 버튼 — 행 클릭(미리보기)으로 번지지 않게 막는다 */
+  root.querySelectorAll('.sx-heart').forEach(b=>{
+    b.onclick=(e)=>{ e.stopPropagation(); e.preventDefault(); try{ sxHeartToggle(b); }catch(err){} };
+    b.onkeydown=(e)=>{ e.stopPropagation(); };
   });
 }
 
@@ -20583,17 +20558,24 @@ let _ssPT=0;
 function paintSearchLive(){
   try{
     const box=$('searchResults'); if(!box)return false;
-    const rows=box.querySelectorAll('.sr[data-code]');
+    const rows=box.querySelectorAll('.sr[data-code],.sx[data-code]');
     if(!rows.length)return false;                 // 목록이 아직 없다 → 전체 렌더 필요
     let n=0;
+    const snap=(typeof pxSnapLoad==='function')?pxSnapLoad():{};
     rows.forEach(el=>{
       const code=el.dataset.code; if(!code)return;
       const us=el.classList.contains('us-row');
+      const isSx=el.classList.contains('sx');
       const q=us?(usQ[code]||null):(typeof dispQuote==='function'?dispQuote(code):null);
-      const px=q&&q.price!=null?q.price:(byCode[code]||{}).price;
+      const st=byCode[code]||{};
+      let px=(q&&q.price!=null)?q.price:(st.price!=null?st.price:null);
+      let prev=(q&&q.prevClose!=null)?q.prevClose:(q&&q.prev!=null?q.prev:(st.prevClose!=null?st.prevClose:null));
+      /* [v18.0.5] 시세 응답이 없어도 마지막 저장 시세(pxSnap)로 숫자를 채운다 — '—'로 비우지 않는다 */
+      if(px==null||!(prev>0)){ const sn=snap[code];
+        if(sn){ if(px==null&&sn.p!=null)px=sn.p; if(!(prev>0)&&sn.pc!=null)prev=sn.pc; } }
       if(px==null)return;
-      const prev=(q&&q.prevClose!=null)?q.prevClose:(q&&q.prev!=null?q.prev:(byCode[code]||{}).prevClose);
       const rate=(prev>0)?(px-prev)/prev*100:null;
+      const diff=(prev>0)?px-prev:null;
       const dir=rate==null?'flat':rate>0?'up':rate<0?'down':'flat';
       const pe=el.querySelector('.px'), ce=el.querySelector('.ch');
       if(pe){
@@ -20604,7 +20586,8 @@ function paintSearchLive(){
           const _pv=cur!=null?Number(cur):null;
           const _d=(_pv!=null&&isFinite(_pv)&&_pv!==px)?(px>_pv?1:-1):0;
           pe.setAttribute('data-v',String(px));
-          pe.innerHTML=(us?usBadgeHtml():mktBadgeHtml(code))+txt
+          /* [v18.0.5] 새 결과 카드(.sx)는 상태 배지를 자기 자리에 따로 두므로 .px 엔 숫자만 */
+          pe.innerHTML=((isSx&&!us)?'':(us?usBadgeHtml():mktBadgeHtml(code)))+txt
             +(us?`<small class="us-krw">${USDKR(px)}</small>`:'');
           pe.classList.remove('up','down','flat'); pe.classList.add('num',dir);
           tkFlash(pe,_d); if(ce)tkFlash(ce,_d);
@@ -20613,7 +20596,15 @@ function paintSearchLive(){
       if(ce&&rate!=null){
         ce.textContent=(us?'':arrow(dir)+' ')+((rate>=0?'+':'')+rate.toFixed(2)+'%');
         ce.classList.remove('up','down','flat'); ce.classList.add('num',dir);
-      }      n++;
+      }
+      if(isSx){
+        const de=el.querySelector('.sx-diff');
+        if(de&&diff!=null){ const t=signed(diff); if(de.textContent!==t)de.textContent=t;
+          de.classList.remove('up','down','flat'); de.classList.add('num',dir); }
+        const se=el.querySelector('.sx-state');
+        if(se&&!us){ try{ const h=mktBadgeHtml(code); if(se.innerHTML!==h)se.innerHTML=h; }catch(e){} }
+      }
+      n++;
     });
     /* 캔들은 값이 바뀐 것만 다시 그린다 — 함수 안에서 자체 판단한다 */
     try{ srCandlesPaint(box); }catch(e){}
