@@ -273,10 +273,11 @@ const main = async () => {
     await pg.waitForTimeout(600);
 
     /* 8. 상세 → 매수(주문 화면) */
-    await step('order-open', () => tap('#dBuyEntry'), { after: () => pg.waitForFunction(() => { const d = document.getElementById('stockOrderScreen'); return d && !d.hidden; }, null, { timeout: 8000 }) });
+    /* [v18.0.8] 차트 탭은 전체화면 모드라 #dBuyEntry 가 숨는다 → 전체화면의 빠른 주문 버튼(#ctOrderBtn)으로 연다 */
+    await step('order-open', () => pg.evaluate(() => { const fs = document.body.classList.contains('dt-chart-fs'); const b = document.getElementById(fs ? 'ctOrderBtn' : 'dBuyEntry'); if (b) b.click(); }), { after: () => pg.waitForFunction(() => { const d = document.getElementById('stockOrderScreen'); return d && !d.hidden; }, null, { timeout: 8000 }) });
     await pg.waitForTimeout(700);
     /* 8b. 주문 탭 전환(호가 탭) */
-    await step('order-tab-asking', () => tap('#orderWorkTabs button[data-order-tab="asking"], #orderWorkTabs button[data-order-tab="book"], #orderWorkTabs button:nth-child(2)'), { wait: 120 }).catch(() => { });
+    await step('order-tab-sell', () => tap('#orderWorkTabs button[data-order-tab="sell"]'), { wait: 120 }).catch(() => { });
     await pg.waitForTimeout(500);
     /* 9. 주문 → 종목 상세로 돌아가 홈으로 */
     await tap('#orderBackToDetail').catch(() => { });
