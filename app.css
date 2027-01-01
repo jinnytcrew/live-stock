@@ -7932,10 +7932,15 @@ html.dark .md-s .md-new{color:#ff9b9e}
 html.dark .lite-modal .modal-head{background:linear-gradient(135deg,#0b1424,#16233d 60%,#1d2c4c)}
 
 /* ═══ [v16.9] 관리자 그룹 탭 ═══════════════════════════════════════════════════ */
+/* [v18.2.6] 관리자 탭바가 페이지 맨 아래로 내려가던 문제 —
+   v18.2.4 의 position:sticky 는 #admWork 안에서만 붙는다. 관리자 화면을 끝까지
+   스크롤하면 sticky 의 경계(부모 #admWork 의 끝)에 걸려 '최근 관리자 작업'
+   카드 아래로 밀려났다(사용자 태블릿 캡처 23:54). 이제 sticky 를 쓰지 않고
+   #admWork 맨 위 제자리(문서 흐름)에 둔다 — 스크롤해도 카드·버튼과 겹치지 않고
+   탭을 누르면 admTabsInit 의 scrollIntoView 가 맨 위로 되돌린다. */
 .adm-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 16px;padding:6px;border-radius:16px;
-  /* [v18.2.4] 스크롤 시 탭바가 비쳐 아래 버튼과 겹쳐 보이던 문제 — 불투명 배경 · 헤더 아래 고정 · 그림자 */
-  background:var(--panel);border:1px solid var(--border);position:sticky;top:calc(var(--header-h,60px) + 6px);z-index:40;
-  box-shadow:0 8px 20px rgba(10,20,30,.10)}
+  background:var(--panel);border:1px solid var(--border);position:relative;z-index:1;
+  box-shadow:0 6px 16px rgba(10,20,30,.08)}
 .adm-tabs button{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:12px;
   border:0;background:none;font-size:13px;font-weight:900;letter-spacing:-.3px;color:var(--sub);
   cursor:pointer;transition:all .15s}
@@ -14914,4 +14919,49 @@ html[data-theme="dark"] .g2-fo-hero{background:radial-gradient(120% 130% at 100%
     .hc-pl{font-size:11.5px}
     .hc-grid{gap:4px}
   }
+}
+
+/* ═══ [v18.2.6] AI 자동매매 — 실제 사유 배너 · 자동 후보 · 1회 점검 카드 ═══════ */
+.ai-why{display:flex;flex-direction:column;gap:3px;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--border-soft)}
+.ai-why b{font-size:13px;font-weight:800;letter-spacing:-.2px;line-height:1.4}
+.ai-why span{font-size:11.5px;line-height:1.5;color:var(--sub);font-weight:600}
+.ai-why.on{border-color:var(--mint-line,var(--border));background:var(--mint-soft,var(--panel-2))}
+.ai-why.on b{color:var(--mint-ink,var(--tx))}
+.ai-why.warn{background:rgba(255,176,32,.14);border-color:rgba(255,176,32,.35)}
+.ai-why.warn b{color:#b06a00}
+html[data-theme="dark"] .ai-why.warn b{color:#ffd98f}
+.ai-why.danger{background:var(--up-bg);border-color:color-mix(in srgb,var(--up) 35%,transparent)}
+.ai-why.danger b{color:var(--up)}
+.ai-why.off b{color:var(--sub)}
+.ai-badge.skip{background:rgba(255,176,32,.18);color:#b06a00}
+html[data-theme="dark"] .ai-badge.skip{color:#ffd98f;background:#33270f}
+.ai-cand-list{display:flex;flex-wrap:wrap;gap:6px}
+.ai-cand-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border-radius:999px;background:var(--panel-2);border:1px solid var(--border-soft);font-size:12px;font-weight:700;min-width:0;max-width:100%}
+.ai-cand-chip b{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-cand-chip em{font-style:normal;color:var(--sub-2);font-size:10.5px;font-weight:600}
+.ai-cand-src{font-style:normal;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--mint-soft,var(--border-soft));color:var(--mint-ink,var(--sub));white-space:nowrap}
+.ai-an-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.ai-an-cash{font-size:11.5px;color:var(--sub);font-weight:700;margin-left:auto}
+.ai-an-item.skip{border-color:rgba(255,176,32,.35)}
+.ai-an-item.enter,.ai-an-item.trade{border-color:var(--mint-line,var(--border))}
+.ai-an-skip{font-size:12px;font-weight:800;color:#b06a00;margin-top:4px;line-height:1.45;word-break:keep-all}
+html[data-theme="dark"] .ai-an-skip{color:#ffd98f}
+.ai-an-enter{font-size:12px;font-weight:800;color:var(--mint-ink,var(--down));margin-top:4px;line-height:1.45;word-break:keep-all}
+.ai-an-src{font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--border-soft);color:var(--sub-2);white-space:nowrap}
+.ai-run-trades{margin-bottom:10px;padding:10px 12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--border-soft)}
+.ai-run-trades>b{display:block;font-size:12.5px;font-weight:800;margin-bottom:6px}
+.ai-run-tr{font-size:12px;font-weight:700;padding:4px 0;border-top:1px solid var(--border-soft);line-height:1.5}
+.ai-run-tr:first-of-type{border-top:0}
+.ai-run-tr i{font-style:normal;color:var(--sub-2);font-size:11px;font-weight:600}
+@media (max-width:430px){ .ai-an-cash{margin-left:0;flex:1 0 100%} .ai-why b{font-size:12.5px} }
+
+/* ═══ [v18.2.6] 공모주 투자 플래너 — 태블릿·데스크톱(≥720px) 2~3열 그리드 ═════
+   [증상] 태블릿(1280px)에서 카드가 왼쪽 1열(~300px)에만 쌓이고 오른쪽이 비었다
+          (사용자 캡처 00:13). #ipoCards 가 display:flex; flex-direction:column 이라
+          공모주 카드가 한 줄에 하나씩만 놓였다.
+   [고침] 720px 이상에서는 minmax(290px, 1fr) 자동 채움 그리드로 2~3열, 카드는 width:100%. */
+@media (min-width:720px){
+  #ipoCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;align-items:start}
+  #ipoCards>.ipo-card{width:100%;min-width:0}
+  #ipoCards>.empty{grid-column:1/-1}
 }

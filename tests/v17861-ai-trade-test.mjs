@@ -171,8 +171,15 @@ console.log('── ② 지표 · 전략 신호 ──────────�
   const indB = { rsi: 32, maS: 105, maM: 100, pmaS: 99, pmaM: 101, goldenCross: true, deadCross: false, crossUp20: false, crossDown20: false, price: 106, high20: 108, volRatio: 1, chgPct: 1, prevClose: 104 };
   let s = T.aiSignal('balanced', indB, cfgS);
   ok('균형형 — 골든크로스 + RSI 32 → 매수', s.action === 'buy' && s.code === 'gold' && /RSI 32/.test(s.reason), s.reason);
+  /* [v18.2.6] 균형형 매수 기준 완화 — 골든크로스 그 시점에 RSI≤40 을 함께 요구하던
+     규칙은 실전에서 신호 0건이었다(2026-12-28 사용자 로그). 이제 과매수(rsiSell-5=65)
+     만 아니면 추세 진입으로 본다. */
   s = T.aiSignal('balanced', { rsi: 45, maS: 105, maM: 100, goldenCross: true, deadCross: false, price: 106 }, cfgS);
-  ok('균형형 — 골든크로스여도 RSI 45(>40) → 관망', s.action === 'hold', s.reason);
+  ok('균형형 — 골든크로스 + RSI 45(≤65 과매수 아님) → 매수', s.action === 'buy' && s.code === 'gold', s.reason);
+  s = T.aiSignal('balanced', { rsi: 70, maS: 105, maM: 100, goldenCross: true, deadCross: false, price: 106 }, cfgS);
+  ok('균형형 — 골든크로스여도 RSI 70(>65 과매수) → 관망', s.action === 'hold', s.reason);
+  s = T.aiSignal('balanced', { rsi: 40, maS: 105, maM: 100, goldenCross: false, deadCross: false, crossUp20: false, price: 106 }, cfgS);
+  ok('균형형 — MA 정배열 + RSI 40(<45 눌림) → 매수(trend_dip)', s.action === 'buy' && s.code === 'trend_dip', s.reason);
   s = T.aiSignal('balanced', { rsi: 70, maS: 95, maM: 100, pmaS: 101, pmaM: 99, deadCross: true, price: 94 }, cfgS);
   ok('균형형 — 데드크로스 + RSI 70(≥65) → 매도', s.action === 'sell' && s.code === 'dead', s.reason);
   s = T.aiSignal('balanced', { rsi: 50, maS: 95, maM: 100, deadCross: true, price: 94 }, cfgS);

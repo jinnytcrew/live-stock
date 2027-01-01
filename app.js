@@ -31301,7 +31301,8 @@ try{
    ══════════════════════════════════════════════════════════════════════════════ */
 var AI_UI = { state: null, draft: null, tab: 'basic', logFilter: 'all', busy: false, dirty: false,
   analyze: null, analyzeBusy: false, toastSeen: 0, pollT: null, trialPreview: '', pushBusy: false,
-  styleSel: null, stylePreview: null };   /* [v17.8.62] 성향 중복 선택 — 카드 선택(대기)·서버 조합 미리보기 */
+  styleSel: null, stylePreview: null,   /* [v17.8.62] 성향 중복 선택 — 카드 선택(대기)·서버 조합 미리보기 */
+  scan: null, scanAt: 0, scanBusy: false, lastRun: null };   /* [v18.2.6] 자동 후보 스캔 · 1회 점검 결과 카드 */
 
 var AI_STRAT_OPTS = [['balanced', '⚖️ 균형형 (MA + RSI)'], ['dip', '📉 눌림목 반등형'], ['momentum', '🚀 모멘텀 추세형'],
   ['dca', '💰 적립식 분할매수 (DCA)'], ['custom', '🛠️ 커스텀 조합 (AND/OR)'], ['ipo', '🚀 신규 상장주 AI 전용']];
@@ -31500,8 +31501,46 @@ function aiNextEvalText(cfg) {
     return String(nh).padStart(2, '0') + ':' + String(nm).padStart(2, '0');
   } catch (e) { return '—'; }
 }
+function aiWhyText(S) {
+  const cfg = S.bot.cfg, st = S.bot.st, m = S.market || {}, cash = S.cash || {};
+  const on = !!cfg.on;
+  const n0 = (v) => Math.round(+v || 0).toLocaleString('ko-KR');
+  if (!on) {
+    const p = st.pausedReason;
+    const t = p === 'reset' ? '관리자 계좌 초기화로 자동 일시정지' : p === 'consec' ? '연속 손절로 자동 일시정지' : p === 'user' ? '사용자가 일시정지함' : '꺼져 있음';
+    return { lvl: 'off', t: '일시정지 — ' + t, d: p === 'reset' ? '▶ 운용 시작을 누르면 새 잔고·새 설정 기준으로 다시 시작합니다.' : '▶ 운용 시작을 누르면 서버가 다시 점검을 시작합니다.' };
+  }
+  const kToday = (() => { try { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); } catch (e) { return ''; } })();
+  if (st.haltedDay === kToday) return { lvl: 'danger', t: '오늘 정지 — ' + (st.haltedReason || '일일 손실 한도 도달'), d: '내일 자동으로 다시 시작합니다.' };
+  if (st.cooldownUntil > Date.now()) return { lvl: 'warn', t: '쿨다운 중 — ' + Math.ceil((st.cooldownUntil - Date.now()) / 60000) + '분 뒤 자동 재개', d: '연속 손절 보호 장치입니다.' };
+  if (!m.krOpen && !m.usOpen) return { lvl: 'warn', t: '장 닫힘 — 지금은 신호를 계산하지만 주문하지 않습니다', d: '국내 ' + (m.krReason || '마감') + ' · 09:00~15:30 정규장. 장이 열리면 ' + cfg.intervalMin + '분마다 자동 점검·매매합니다.' };
+  if (cash.mode === 'real' && typeof cash.usable === 'number') {
+    const ticket = Math.max(1, +cash.minTicket || 0);
+    if (cash.usable < ticket) {
+      const rs = +cash.reserve || 0, mc = +cash.minCashPct || 0;
+      return { lvl: 'danger', t: '예수금 부족 — 배정 ' + n0(cfg.budget) + '원 · 계좌 예수금 ' + n0(cash.cash) + '원 · 주문 가능 ' + n0(cash.usable) + '원',
+        d: '1회 주문 한도 ' + n0(ticket) + '원' + (mc > 0 ? ' · 최소 현금 ' + mc + '% 유지 ' + n0(rs) + '원' : '') + '. 예수금을 채우거나 [기본] 탭에서 실행 모드를 🧪 가상 시뮬레이션으로 바꾸면 바로 거래합니다.' };
+    }
+  }
+  return { lvl: 'on', t: '운용 중 — ' + cfg.intervalMin + '분마다 자동 점검' + (cfg.intradayOn ? ' · 5분봉 지표' : ' · 일봉 지표'),
+    d: '마지막 점검 ' + (st.lastEvalKst || '대기 중') + ' · 다음 점검 ' + aiNextEvalText(cfg) + (cash.mode === 'real' ? ' · 주문 가능 예수금 ' + n0(cash.usable) + '원' : '') };
+}
+function aiCandHtml(S) {
+  const cfg = S.bot.cfg;
+  const auto = (S.autoScan != null) ? !!S.autoScan : (cfg.targetMode === 'direct' && !(cfg.universe || []).length);
+  if (!auto) return '';
+  const sc = AI_UI.scan;
+  const list = (sc && sc.ok && Array.isArray(sc.list)) ? sc.list : [];
+  return `<div class="panel ai-panel ai-cand">
+    <div class="ai-sec-h"><b>🔎 자동 후보 스캔 <em>${list.length}종</em></b><span>직접 0종 → 관심종목 · 거래대금 상위 · 모멘텀(상승률) · 신규상장을 자동으로 모읍니다</span></div>
+    ${list.length ? `<div class="ai-cand-list">${list.map(x => `<span class="ai-cand-chip"><i class="ai-cand-src">${aiEsc(x.src || '자동')}</i>${x.us ? '🇺🇸' : '🇰🇷'} <b>${aiEsc(x.name || x.code)}</b><em>${aiEsc(x.code)}</em></span>`).join('')}</div>`
+      : `<div class="ai-muted">${AI_UI.scanBusy ? '후보를 찾는 중…' : '후보를 불러오지 못했습니다 — 잠시 뒤 자동으로 다시 시도합니다.'}</div>`}
+    <div class="ai-note">이 후보들을 ${cfg.intervalMin}분마다 점검해 확신도·RSI·거래량·예수금 조건을 통과한 종목만 주문합니다.</div>
+  </div>`;
+}
 function aiDashHtml(S) {
   const cfg = S.bot.cfg, st = S.bot.st, sm = S.bot.summary, m = S.market;
+  const cash = S.cash || {};
   const on = !!cfg.on;
   const stratLabel = (AI_STRAT_OPTS.find(x => x[0] === cfg.strategy) || ['', cfg.strategy])[1];
   const pauseTxt = on ? '' : (st.pausedReason === 'reset' ? '관리자 계좌 초기화로 자동 일시정지 — 다시 켜면 새 잔고 기준으로 재정렬합니다'
@@ -31510,6 +31549,7 @@ function aiDashHtml(S) {
   const halted = st.haltedDay === kToday;
   const cdLeft = st.cooldownUntil > Date.now() ? Math.ceil((st.cooldownUntil - Date.now()) / 60000) : 0;
   const ipoHalt = st.ipoHaltDay === kToday;
+  const why = aiWhyText(S);
   const badges = [];
   badges.push(`<span class="ai-bdg ${cfg.execMode === 'real' ? 'real' : 'sim'}">${cfg.execMode === 'real' ? '💼 모의계좌 실체결' : '🧪 가상 시뮬레이션'}</span>`);
   badges.push(`<span class="ai-bdg">${aiEsc(stratLabel)}</span>`);
@@ -31525,8 +31565,14 @@ function aiDashHtml(S) {
     }
   }
   badges.push(`<span class="ai-bdg">${cfg.intervalMin}분 주기</span>`);
+  if (cfg.intradayOn) badges.push(`<span class="ai-bdg">5분봉 지표</span>`);
   badges.push(`<span class="ai-bdg">${m.krOpen ? '🇰🇷 국내장 열림' : '🇰🇷 국내장 닫힘'} · ${m.usOpen ? '🇺🇸 미국장 열림' : '🇺🇸 닫힘'}</span>`);
+  const auto = (S.autoScan != null) ? !!S.autoScan : (cfg.targetMode === 'direct' && !(cfg.universe || []).length);
+  const scanN = (AI_UI.scan && AI_UI.scan.ok && Array.isArray(AI_UI.scan.list)) ? AI_UI.scan.list.length : null;
   const posChips = (sm.positions || []).map(p => `<span class="ai-pos ${p.pnl >= 0 ? 'up' : 'down'}">${p.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(p.name)} <i>${aiEsc(p.code)}</i> ${p.qty}주 · ${aiPct(p.roi)}${p.ipo ? ' · IPO' : ''}</span>`).join('');
+  const cashTxt = (cfg.execMode === 'real')
+    ? (' · 배정 ' + Math.round(cfg.budget).toLocaleString('ko-KR') + '원 · 계좌 예수금 ' + Math.round(+cash.cash || 0).toLocaleString('ko-KR') + '원 · 주문 가능 ' + Math.round(+cash.usable || 0).toLocaleString('ko-KR') + '원')
+    : (' · 배정 ' + Math.round(cfg.budget).toLocaleString('ko-KR') + '원 (가상 현금 ' + Math.round(+cash.cash || 0).toLocaleString('ko-KR') + '원)');
   return `<div class="panel ai-hero ${on ? 'on' : ''}">
     <div class="ai-hero-top">
       <div class="ai-hero-l">
@@ -31537,10 +31583,10 @@ function aiDashHtml(S) {
         <button type="button" class="ai-toggle ${on ? 'on' : ''}" data-ai-act="toggle">${on ? '⏸ 운용 일시정지' : '▶ 운용 시작'}</button>
       </div>
     </div>
+    <div class="ai-why ${why.lvl}"><b>${aiEsc(why.t)}</b><span>${aiEsc(why.d || '')}</span></div>
     ${halted ? `<div class="ai-alert danger">⛔ ${aiEsc(st.haltedReason || '일일 손실 한도 도달 — 오늘 자동매매 정지')} · 내일 자동 재개</div>` : ''}
     ${cdLeft > 0 ? `<div class="ai-alert warn">⏳ 쿨다운 중 — ${cdLeft}분 뒤 자동 재개</div>` : ''}
     ${ipoHalt ? `<div class="ai-alert warn">🚀 신규 상장주 연속 손절 — 오늘 신규 상장 매매 중지 (다른 전략은 계속)</div>` : ''}
-    ${!on && st.pausedReason === 'consec' ? `<div class="ai-alert warn">연속 손절 자동 일시정지 — 원인을 확인한 뒤 다시 시작하세요</div>` : ''}
     <div class="ai-stat-grid">
       <div class="ai-stat"><span>누적 수익률</span><b class="num ${sm.cumReturnPct >= 0 ? 'up' : 'down'}">${aiPct(sm.cumReturnPct)}</b><em>배정 ${Math.round(sm.budget).toLocaleString('ko-KR')}원</em></div>
       <div class="ai-stat"><span>평가손익</span><b class="num ${sm.unrealizedPnl >= 0 ? 'up' : 'down'}">${aiWon(sm.unrealizedPnl)}</b><em>보유 ${sm.openPositions}/${sm.maxPositions}종</em></div>
@@ -31553,7 +31599,7 @@ function aiDashHtml(S) {
     <div class="ai-hero-acts">
       <button type="button" class="ai-btn primary" data-ai-act="analyze">🔎 지금 신호 분석</button>
       <button type="button" class="ai-btn" data-ai-act="runonce">⚡ 1회 점검 실행</button>
-      <span class="ai-muted">${cfg.targetMode === 'direct' ? ('직접 ' + (cfg.universe || []).length + '종') : cfg.targetMode === 'watch' ? '관심종목 연동' : cfg.targetMode === 'holdings' ? '보유종목 연동' : '혼합 연동'} · 예산 ${Math.round(cfg.budget).toLocaleString('ko-KR')}원</span>
+      <span class="ai-muted">${auto ? ('직접 0종 → 자동 후보' + (scanN != null ? ' ' + scanN + '종' : ' 스캔')) : (cfg.targetMode === 'direct' ? ('직접 ' + (cfg.universe || []).length + '종') : cfg.targetMode === 'watch' ? '관심종목 연동' : cfg.targetMode === 'holdings' ? '보유종목 연동' : '혼합 연동')}${aiEsc(cashTxt)}</span>
     </div>
   </div>`;
 }
@@ -31567,7 +31613,7 @@ function aiTargetsHtml(S) {
   const mktTxt = { kr: '국내(KRX)', us: '미국(US)', both: '국내+미국' }[cfg.market] || cfg.market;
   return `<div class="panel ai-panel ai-targets">
     <div class="ai-sec-h"><b>📌 대상 종목 <em>최대 10종</em></b><span>시장 ${aiEsc(mktTxt)} · 대상 ${aiEsc(modeTxt)} — [기본] 탭에서 변경</span></div>
-    <div class="ai-uni" id="aiUni">${uni.length ? uni.map(x => `<span class="ai-chip">${x.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(x.name || x.code)} <i>${aiEsc(x.code)}</i><button type="button" data-ai-act="unidel" data-code="${aiEsc(x.code)}" aria-label="삭제">✕</button></span>`).join('') : '<span class="ai-muted">직접 선택 종목이 없습니다 — 아래에서 검색해 추가하세요. (직접 선택이 비어 있으면 관심종목을 사용합니다)</span>'}</div>
+    <div class="ai-uni" id="aiUni">${uni.length ? uni.map(x => `<span class="ai-chip">${x.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(x.name || x.code)} <i>${aiEsc(x.code)}</i><button type="button" data-ai-act="unidel" data-code="${aiEsc(x.code)}" aria-label="삭제">✕</button></span>`).join('') : '<span class="ai-muted">직접 선택 0종 — 비워 두면 관심종목 · 거래대금 상위 · 모멘텀(상승률) · 신규상장 후보를 자동으로 스캔합니다 (아래에서 직접 추가도 가능)</span>'}</div>
     <div class="ai-uni-add"><input id="aiUniQ" type="search" placeholder="종목명·코드·티커 검색 (예: 삼성전자, 005930, AAPL)" autocomplete="off"><button type="button" class="ai-btn" data-ai-act="unisearch">🔍 검색</button></div>
     <div id="aiUniRes" class="ai-uni-res"></div>
     <div class="ai-ipo-man"><b>🚀 신규 상장주 수동 지정</b>${ipoManual.length ? ipoManual.map(x => `<span class="ai-chip ipo">${aiEsc(x.name || x.code)} <i>${aiEsc(x.code)}</i><button type="button" data-ai-act="ipodel" data-code="${aiEsc(x.code)}" aria-label="삭제">✕</button></span>`).join('') : ' <span class="ai-muted">자동 탐지가 기본 · 직접 지정도 가능</span>'}</div>
@@ -31668,6 +31714,8 @@ function aiTabHtml(tab, cfg, S) {
   }
   if (tab === 'time') {
     return aiGrp('실행 간격', aiFldSel('점검 주기', 'intervalMin', [[5, '5분'], [10, '10분'], [15, '15분'], [30, '30분'], [60, '60분']], cfg), '서버는 1분마다 깨어나 이 간격마다 판정합니다')
+      + aiGrp('지표 봉', aiChk('5분봉 단타 지표 사용 (국내주식)', 'intradayOn', cfg, '켜면 1분봉을 5분봉으로 묶어 MA·RSI·거래량·고점을 계산합니다 — 초단타·단타·성장주·역발상 프리셋이 켜며, 일봉만 보면 하루 종일 지표가 그대로라 신호가 나오지 않습니다'),
+        '일봉 · 5분봉 중 실제로 쓰는 지표가 배너에 표시됩니다')
       + aiGrp('허용 시간대', aiFldSel('허용 시간대', 'sessionMode', [['regular', '정규장만'], ['extended', '프리·애프터 포함 (NXT 포함)']], cfg)
         + aiChk('장 시작 후 10분 회피', 'avoidOpenMin', cfg)
         + aiChk('장 마감 전 10분 회피', 'avoidCloseMin', cfg), '장 외 시간에는 시세를 조회하지 않습니다')
@@ -31728,22 +31776,63 @@ function aiRenderTabs() {
 }
 
 /* ── 분석 결과 · 로그 피드 ─────────────────────────────────────────────────── */
+function aiDecBadge(it) {
+  const d = it.decision || (it.action === 'buy' ? 'enter' : it.action === 'sell' ? 'sell' : 'hold');
+  if (d === 'enter') return '<span class="ai-badge buy">진입 가능</span>';
+  if (d === 'trade') return '<span class="ai-badge buy">체결</span>';
+  if (d === 'skip') return '<span class="ai-badge skip">스킵</span>';
+  if (d === 'sell') return '<span class="ai-badge sell">매도 신호</span>';
+  return '<span class="ai-badge hold">관망</span>';
+}
+function aiItemCardHtml(it, opt) {
+  opt = opt || {};
+  const n0 = (v) => Number(v || 0).toLocaleString('ko-KR');
+  const d = it.decision || (it.action === 'buy' ? 'enter' : it.action === 'sell' ? 'sell' : 'hold');
+  const pxTxt = it.fillPrice != null ? it.fillPrice : it.price;
+  const why = [];
+  if (d === 'skip' && it.skip) why.push(`<div class="ai-an-skip">⛔ ${aiEsc(it.skip)}</div>`);
+  else if (d === 'enter' && it.orderQty) why.push(`<div class="ai-an-enter">✅ 진입 조건 충족 — 예상 ${it.orderQty}주 · 약 ${n0(it.orderAmt)}원${opt.noTrade ? '' : ' (다음 점검에 주문)'}</div>`);
+  if (d === 'trade') why.push(`<div class="ai-an-enter">✅ ${it.trade === 'sell' ? '매도' : '매수'} 체결 — ${it.qty}주 · ${n0(pxTxt)}원${it.tag ? ' · ' + aiEsc(it.tag) : ''}${it.fillRoi != null ? ' (' + aiPct(it.fillRoi) + ')' : ''}</div>`);
+  return `<div class="ai-an-item ${d}">
+      <div class="ai-an-h"><b>${it.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(it.name || it.code)} <i>${aiEsc(it.code)}</i></b>${aiDecBadge(it)}${it.score ? `<span class="ai-an-score">확신도 ${it.score}</span>` : ''}${it.hasPos ? '<span class="ai-an-pos">보유중</span>' : ''}${it.src ? `<span class="ai-an-src">${aiEsc(it.src)}</span>` : ''}${it.indMode ? `<span class="ai-an-src">${aiEsc(it.indMode)}</span>` : ''}</div>
+      ${why.join('')}
+      <div class="ai-an-r">${aiEsc(it.reason || it.skip || '')}</div>
+      <div class="ai-an-m">현재가 ${pxTxt != null ? n0(pxTxt) : '—'}${it.chgPct != null ? ` (${aiPct(it.chgPct)})` : ''} · RSI ${it.rsi == null ? '—' : it.rsi} · MA ${it.maS == null ? '—' : it.maS} / ${it.maM == null ? '—' : it.maM}${it.maL != null ? ' / ' + it.maL : ''} · 거래량 ${it.volRatio == null ? '—' : it.volRatio}배${it.isIpo ? ` · 공모가 대비 ${aiPct(it.ipoRatio)}` : ''}</div>
+    </div>`;
+}
 function aiAnalyzeHtml() {
   const a = AI_UI.analyze;
-  if (AI_UI.analyzeBusy) return '<div class="panel ai-panel"><div class="empty">🔎 현재 시세·일봉으로 지표와 신호를 계산하는 중…</div></div>';
+  if (AI_UI.analyzeBusy) return '<div class="panel ai-panel"><div class="empty">🔎 현재 시세·5분봉으로 지표와 신호를 계산하는 중…</div></div>';
   if (!a) return '';
   if (!a.ok) return `<div class="panel ai-panel"><div class="empty">신호 분석에 실패했어요 (${aiEsc(a.err || a.__status || '')}).</div></div>`;
   const items = a.items || [];
-  const badge = (act) => act === 'buy' ? '<span class="ai-badge buy">매수</span>' : act === 'sell' ? '<span class="ai-badge sell">매도</span>' : '<span class="ai-badge hold">관망</span>';
+  const mkt = a.market || {};
+  const cash = a.cash || {};
+  const nEnter = items.filter(x => x.decision === 'enter').length, nSkip = items.filter(x => x.decision === 'skip').length;
   return `<div class="panel ai-panel ai-analyze">
-    <div class="ai-sec-h"><b>🔎 즉시 신호 분석 <em>${a.kstNow || ''}</em></b><span>체결 없음 미리보기 · 국내 ${a.market && a.market.krOpen ? '열림' : '닫힘'} / 미국 ${a.market && a.market.usOpen ? '열림' : '닫힘'} · 전략 ${aiEsc(a.strategy)}${a.styleCustom ? (' · ' + aiEsc('커스텀 (기반: ' + ((a.styleSummary && a.styleSummary.base) || a.investmentStyleLabel || '') + ')')) : (a.investmentStyleLabel ? ' · ' + aiEsc(a.investmentStyleLabel) : '')}</span></div>
+    <div class="ai-sec-h"><b>🔎 즉시 신호 분석 <em>${a.kstNow || ''}</em></b><span>체결 없음 미리보기 · 국내 ${mkt.krOpen ? '열림' : ('닫힘' + (mkt.krReason ? ' (' + aiEsc(mkt.krReason) + ')' : ''))} / 미국 ${mkt.usOpen ? '열림' : '닫힘'} · 전략 ${aiEsc(a.strategy)}${a.intradayOn ? ' · 5분봉 지표' : ' · 일봉 지표'}${a.styleCustom ? (' · ' + aiEsc('커스텀 (기반: ' + ((a.styleSummary && a.styleSummary.base) || a.investmentStyleLabel || '') + ')')) : (a.investmentStyleLabel ? ' · ' + aiEsc(a.investmentStyleLabel) : '')}</span></div>
+    ${items.length ? `<div class="ai-an-sum"><span class="ai-badge buy">진입 가능 ${nEnter}종</span><span class="ai-badge skip">스킵 ${nSkip}종</span><span class="ai-badge hold">관망 ${items.length - nEnter - nSkip - items.filter(x => (x.decision || x.action) === 'sell').length}종</span>${cash.mode === 'real' ? `<span class="ai-an-cash">배정 ${Number(a.cash && cash.budget || 0).toLocaleString('ko-KR')}원 · 계좌 예수금 ${Number(cash.cash || 0).toLocaleString('ko-KR')}원 · 주문 가능 ${Number(cash.usable || 0).toLocaleString('ko-KR')}원</span>` : ''}</div>` : ''}
+    ${a.halted ? `<div class="ai-alert danger">⛔ 오늘은 정지 상태입니다 — ${aiEsc(a.haltWhy || '')}</div>` : ''}
     ${a.test ? '<div class="ai-note">테스트 모드 — 실제 체결·기록 없이 판단만 보여 줍니다.</div>' : ''}
-    ${items.length ? `<div class="ai-an-list">${items.map(it => `<div class="ai-an-item">
-      <div class="ai-an-h"><b>${it.us ? '🇺🇸' : '🇰🇷'} ${aiEsc(it.name || it.code)} <i>${aiEsc(it.code)}</i></b>${badge(it.action)}${it.score ? `<span class="ai-an-score">확신도 ${it.score}</span>` : ''}${it.hasPos ? '<span class="ai-an-pos">보유중</span>' : ''}</div>
-      <div class="ai-an-r">${aiEsc(it.reason || '')}</div>
-      <div class="ai-an-m">현재가 ${it.price != null ? Number(it.price).toLocaleString('ko-KR') : '—'}${it.chgPct != null ? ` (${aiPct(it.chgPct)})` : ''} · RSI ${it.rsi == null ? '—' : it.rsi} · MA ${it.maS == null ? '—' : it.maS} / ${it.maM == null ? '—' : it.maM}${it.maL != null ? ' / ' + it.maL : ''} · 거래량 ${it.volRatio == null ? '—' : it.volRatio}배${it.isIpo ? ` · 공모가 대비 ${aiPct(it.ipoRatio)}` : ''}</div>
-    </div>`).join('')}</div>` : '<div class="empty">대상 종목이 없습니다 — 위 [대상 종목]에서 추가하거나 [기본] 탭에서 대상을 관심종목으로 바꿔 주세요.</div>'}
-    <div class="ai-note">표시된 지표는 네이버 일봉·현재가 기준의 규칙 계산이며 미래 수익을 보장하지 않습니다. 실제 체결은 운용 중일 때 서버 점검 주기마다 이뤄집니다.</div>
+    ${items.length ? `<div class="ai-an-list">${items.map(it => aiItemCardHtml(it)).join('')}</div>` : '<div class="empty">대상 종목이 없습니다 — 위 [대상 종목]에서 추가하거나 [기본] 탭에서 대상을 관심종목으로 바꿔 주세요.</div>'}
+    <div class="ai-note">표시된 지표는 네이버 ${a.intradayOn ? '5분봉(1분봉 집계)' : '일봉'}·현재가 기준의 규칙 계산이며 미래 수익을 보장하지 않습니다. 실제 체결은 운용 중일 때 서버 점검 주기마다 이뤄집니다.</div>
+  </div>`;
+}
+function aiRunResultHtml() {
+  const R = AI_UI.lastRun; if (!R) return '';
+  const n0 = (v) => Number(v || 0).toLocaleString('ko-KR');
+  const mkt = R.market || {};
+  const items = (R.items && R.items.length) ? R.items : (R.evals || []).map(e => Object.assign({}, e, {
+    decision: e.decision === 'trade' ? 'trade' : e.decision,
+  }));
+  const trades = R.trades || [];
+  const closed = R.skipped === 'market_closed';
+  return `<div class="panel ai-panel ai-analyze ai-runout">
+    <div class="ai-sec-h"><b>⚡ 1회 점검 결과 <em>${aiEsc(R.kstNow || '')}</em></b><span>${closed ? ('장 닫힘 — ' + aiEsc(mkt.krReason || '국내장 마감')) : ('체결 ' + trades.length + '건 · 후보 ' + items.length + '종')}</span></div>
+    ${closed ? '<div class="ai-alert warn">⏸ 장이 닫혀 있어 주문하지 않았습니다. 아래는 지금 계산한 종목별 신호·스킵 사유입니다.</div>' : ''}
+    ${trades.length ? `<div class="ai-run-trades"><b>체결 ${trades.length}건</b>${trades.map(t => `<div class="ai-run-tr"><span class="ai-badge ${t.side === 'buy' ? 'buy' : 'sell'}">${t.side === 'buy' ? '매수' : '매도'}</span> <b>${aiEsc(t.name || t.code)}</b> <i>${aiEsc(t.code)}</i> · ${t.qty}주 · ${n0(t.price)}원 · ${aiEsc(t.tag || '')}${t.roi ? ' (' + aiPct(t.roi) + ')' : ''}</div>`).join('')}</div>` : ''}
+    ${items.length ? `<div class="ai-an-list">${items.map(it => aiItemCardHtml(it, { noTrade: true })).join('')}</div>` : '<div class="empty">이번 점검에서 평가한 종목이 없습니다.</div>'}
+    ${!trades.length && !closed ? '<div class="ai-note">이번 점검에서는 체결이 없었습니다 — 위 카드의 스킵 사유를 확인하세요.</div>' : ''}
   </div>`;
 }
 function aiLogHtml(S) {
@@ -31776,13 +31865,15 @@ function aiLogHtml(S) {
 function aiRenderAll() {
   const root = $('aiRoot'); if (!root || !AI_UI.state) return;
   const S = AI_UI.state;
-  root.innerHTML = `<div id="aiDash">${aiDashHtml(S)}</div><div class="panel ai-panel ai-styles" id="aiStyles">${aiStylesHtml(S)}</div>`
+  root.innerHTML = `<div id="aiDash">${aiDashHtml(S)}</div><div id="aiCand">${aiCandHtml(S)}</div><div id="aiRunOut">${aiRunResultHtml()}</div><div class="panel ai-panel ai-styles" id="aiStyles">${aiStylesHtml(S)}</div>`
     + `<div id="aiTargetsWrap">${aiTargetsHtml(S)}</div><div id="aiFormWrap"></div><div id="aiAnalyze">${aiAnalyzeHtml()}</div><div id="aiLog">${aiLogHtml(S)}</div>`;
   aiRenderTabs();
 }
 function aiRefreshDash() {
   const S = AI_UI.state; if (!S) return;
   if ($('aiDash')) $('aiDash').innerHTML = aiDashHtml(S);
+  if ($('aiCand')) $('aiCand').innerHTML = aiCandHtml(S);
+  if ($('aiRunOut')) $('aiRunOut').innerHTML = aiRunResultHtml();
   if ($('aiStyles')) $('aiStyles').innerHTML = aiStylesHtml(S);
   const _ae = document.activeElement; const _inT = _ae && _ae.closest && _ae.closest('#aiTargetsWrap');
   if (!$('aiForm') || !AI_UI.dirty) { if ($('aiTargetsWrap') && !_inT) $('aiTargetsWrap').innerHTML = aiTargetsHtml(S); }
@@ -31790,9 +31881,22 @@ function aiRefreshDash() {
   if ($('aiLog')) $('aiLog').innerHTML = aiLogHtml(S);
   const ps = $('aiPushStat'); if (ps) ps.innerHTML = aiPushStatusHtml();
 }
+/* [v18.2.6] 자동 후보 스캔 — 직접 0종이면 서버가 관심·거래대금·모멘텀 후보를 모아 준다(45초 캐시·KV 쓰기 0) */
+async function aiFetchScan(force) {
+  const S = AI_UI.state; if (!S || AI_UI.scanBusy) return;
+  const cfg = S.bot.cfg || {};
+  const auto = (cfg.targetMode === 'direct' && !((cfg.universe || []).length));
+  if (!auto) { AI_UI.scan = null; return; }
+  if (!force && AI_UI.scan && AI_UI.scan.ok && (Date.now() - AI_UI.scanAt) < 60000) return;
+  AI_UI.scanBusy = true;
+  const j = await aiApi('scan', 'GET');
+  AI_UI.scanBusy = false;
+  AI_UI.scanAt = Date.now();
+  if (j && j.ok) { AI_UI.scan = j; if (currentView === 'aitrade') { if ($('aiCand')) $('aiCand').innerHTML = aiCandHtml(AI_UI.state); if ($('aiDash')) $('aiDash').innerHTML = aiDashHtml(AI_UI.state); } }
+}
 function renderAiTrade() {
   const root = $('aiRoot'); if (!root) return;
-  if (AI_UI.state && AI_UI.forUser !== currentUser) { AI_UI.state = null; AI_UI.draft = null; AI_UI.dirty = false; AI_UI.analyze = null; }
+  if (AI_UI.state && AI_UI.forUser !== currentUser) { AI_UI.state = null; AI_UI.draft = null; AI_UI.dirty = false; AI_UI.analyze = null; AI_UI.scan = null; AI_UI.lastRun = null; }
   if (typeof trialIsOn === 'function' && trialIsOn()) { aiRenderTrial(root); return; }
   if (!currentUser) { root.innerHTML = '<div class="panel ai-panel"><div class="empty">로그인하면 🤖 AI 자동매매를 사용할 수 있어요.</div></div>'; return; }
   if (!AI_UI.state) { aiLoadState(); return; }
@@ -31809,7 +31913,8 @@ async function aiLoadState() {
     AI_UI.styleSel = Array.isArray(j.bot.cfg.investmentStyles) ? j.bot.cfg.investmentStyles.slice() : [];
     AI_UI.stylePreview = null;
     try { const logs = j.bot.log || []; AI_UI.toastSeen = logs.length ? Math.max(...logs.map(l => +l.at || 0)) : Date.now(); } catch (e) {}
-    if (currentView === 'aitrade') { aiRenderAll(); aiEnsureStylePreview(); }
+    AI_UI.scan = null; AI_UI.scanAt = 0; AI_UI.lastRun = null;
+    if (currentView === 'aitrade') { aiRenderAll(); aiEnsureStylePreview(); aiFetchScan(true); }
   } else if (currentView === 'aitrade') {
     const root = $('aiRoot');
     if (root) root.innerHTML = `<div class="panel ai-panel"><div class="empty">AI 자동매매 상태를 불러오지 못했어요${j && j.err ? ' (' + aiEsc(j.err) + ')' : ''}.<br><button type="button" class="ai-btn" data-ai-act="reload">다시 시도</button></div></div>`;
@@ -31828,6 +31933,7 @@ async function aiPoll() {
   aiInAppToasts(prev, j);
   aiRefreshDash();
   aiRefreshStylePanel();
+  try { if ((Date.now() - (AI_UI.scanAt || 0)) > 60000) aiFetchScan(false); } catch (e) {}
 }
 
 /* 앱 내 실시간 토스트 — 새 체결·위험 로그만 */
@@ -31934,13 +32040,20 @@ async function aiRunOnce() {
   const S = AI_UI.state; if (!S) return;
   if (!S.bot.cfg.on) { toast('warn', 'AI 자동매매가 꺼져 있어요', '운용 시작 후 누르거나 "지금 신호 분석"을 사용하세요'); return; }
   AI_UI.busy = true;
-  const j = await aiApi('run-once', 'POST', {});
+  const j = await aiApi('run-once', 'POST', { withAnalysis: true });
   AI_UI.busy = false;
   if (j && j.ok) {
-    if (j.skipped === 'market_closed') { toast('warn', '장 외 시간입니다', '"지금 신호 분석"으로 미리 판단을 확인해 보세요'); return; }
-    if (j.bot) { AI_UI.state = j; aiRenderAll(); }
+    AI_UI.lastRun = { at: Date.now(), kstNow: j.kstNow || '', skipped: j.skipped || null, market: j.market || null,
+      trades: j.trades || [], evals: j.evals || [], items: j.items || [] };
+    if (j.bot) { AI_UI.state = j; }
+    aiRenderAll();
+    try { if ($('aiRunOut')) $('aiRunOut').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    if (j.skipped === 'market_closed') { toast('warn', '장 외 시간입니다', (j.market && j.market.krReason ? j.market.krReason + ' — ' : '') + '종목별 신호·스킵 사유를 아래에 표시했습니다'); return; }
     const tr = (j.trades || []).length;
-    toast(tr ? 'buy' : 'ok', tr ? ('1회 점검 — 체결 ' + tr + '건') : '1회 점검 완료', tr ? '' : '이번 점검에서는 체결이 없었습니다');
+    const ev = j.evals || [];
+    const nSkip = ev.filter(x => x.decision === 'skip').length;
+    toast(tr ? 'buy' : 'ok', tr ? ('1회 점검 — 체결 ' + tr + '건') : '1회 점검 완료',
+      tr ? '' : (ev.length ? ('후보 ' + ev.length + '종 · 진입 가능 ' + ev.filter(x => x.decision === 'trade' || x.decision === 'enter').length + '종 · 스킵 ' + nSkip + '종 — 사유는 아래 카드') : '이번 점검에서는 체결이 없었습니다'));
   } else toast('warn', '1회 점검 실패', (j && j.err) || '');
 }
 function aiDraftMut(fn) {
