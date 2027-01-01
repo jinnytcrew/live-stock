@@ -11266,10 +11266,16 @@ function openPermGate(){
     if(shake){stepBox.classList.remove('shake');void stepBox.offsetWidth;stepBox.classList.add('shake');}
     stepBox.scrollIntoView({behavior:'smooth',block:'nearest'});
   };
+  /* ══ [v18.2.2] 권한 전환은 상태가 'granted' 로 딱 한 번 바뀔 때만 알린다 ════
+     예전에는 paintState(초기) · watchPermChange(1200ms 폴링 + permissions.onchange)
+     · requestNoti().then() · 버튼 클릭이 모두 finish() 를 불러, 같은 순간에
+     '권한 허용 완료' 가 2~3번 겹쳐 떴다. finished 깃발로 한 번만 실행한다. */
+  let finished=false;
   const finish=()=>{
+    if(finished)return; finished=true;
     try{localStorage.setItem(PERM_KEY,'1');}catch(e){}
-    stopPermWatch();g.remove();paintPermBanner();
-    toast('buy','권한 허용 완료','가격·체결·클랜 알림을 받을 수 있어요');
+    stopPermWatch();try{g.remove();}catch(e){}paintPermBanner();
+    toast('ok','권한 허용 완료','가격·체결·클랜 알림을 받을 수 있어요');
     permTestNotification();
   };
   const paintState=(st)=>{
@@ -11296,8 +11302,9 @@ function openPermGate(){
   if(!storageOK())warn('⚠️ 이 브라우저는 저장소 사용이 차단돼 있습니다(시크릿 모드 등). 관심종목·계좌가 저장되지 않아 <b>원활한 이용이 불가</b>하니 일반 창에서 접속해 주세요.');
   paintState(notiState());
   /* 설정에서 바꾸면 즉시 반영 */
-  watchPermChange((st)=>{ if(st==='granted')finish(); else paintState(st); });
+  if(!finished)watchPermChange((st)=>{ if(finished)return; if(st==='granted')finish(); else paintState(st); });
   btn.onclick=()=>{
+    if(finished)return;
     const st=notiState();
     if(st==='granted'){finish();return;}
     if(st==='default'){
@@ -22963,8 +22970,49 @@ function executeOrderCore(s,o,tag){   /* o.bookId: 미체결 주문이 닿아 �
   return true;
   }finally{ _settling=false; }
 }
+/* ══ [v18.2.2] 토스트 중복 스택 방지 ═══════════════════════════════════════
+   권한 전환·동기화처럼 같은 순간에 여러 경로가 겹치면 같은 문구의 토스트가
+   2~3개씩 겹쳐 떴다(제보: '권한 허용 완료' 3중 스택). 출구인 toast() 한 곳에서
+   막는다 — ① 같은 제목+본문 토스트가 아직 떠 있으면 새로 만들지 않고 유지
+   시간만 연장 ② 떠난 뒤라도 4초 안에 같은 토스트를 또 보여 주지 않는다
+   ③ 동시 노출은 최대 3개(가장 오래된 것부터 정리). */
+const TOAST_KEEP_MS=5200, TOAST_DEDUPE_MS=4000, TOAST_MAX=3;
+const _toastLast=Object.create(null);
+function _toastTimers(el){
+  const ts=[];
+  ts.push(setTimeout(()=>{
+    el.style.transition='opacity .3s,transform .3s';el.style.opacity='0';el.style.transform='translateY(10px)';
+    ts.push(setTimeout(()=>{ try{el.remove();}catch(e){} },300));
+  },TOAST_KEEP_MS));
+  return ts;
+}
+function _toastPrune(now){
+  let n=0; for(const k in _toastLast){ n++; if(now-_toastLast[k]>60000) delete _toastLast[k]; }
+  if(n>200){ for(const k in _toastLast) delete _toastLast[k]; }
+}
 function toast(type,title,sub){
-  const w=$('toastWrap'),t=document.createElement('div');
+  const w=$('toastWrap'); if(!w)return;
+  const now=Date.now(), tkey=String(title==null?'':title)+'\u0001'+String(sub==null?'':sub);
+  /* ① 이미 화면에 떠 있는 같은 토스트 → 새로 쌓지 않고 유지 시간만 연장 */
+  for(const el of w.children){
+    if(el._tkey===tkey){
+      _toastLast[tkey]=now;
+      (el._ttimers||[]).forEach(clearTimeout);
+      el.style.transition='none';el.style.opacity='1';el.style.transform='none';
+      el._ttimers=_toastTimers(el);
+      return;
+    }
+  }
+  /* ② 최근 4초 안에 보여 준 같은 토스트 → 무시 */
+  if(now-(_toastLast[tkey]||0)<TOAST_DEDUPE_MS)return;
+  _toastLast[tkey]=now; _toastPrune(now);
+  /* ③ 동시 노출 상한 3개 — 넘치면 가장 오래된 토스트부터 정리 */
+  while(w.children.length>=TOAST_MAX){
+    const old=w.firstElementChild;
+    (old._ttimers||[]).forEach(clearTimeout);
+    old.remove();
+  }
+  const t=document.createElement('div');
   /* ══ [v9.73] 토스트에 들어오는 문자열을 한곳에서 막는다 ══════════════════
      toast 는 앱 곳곳에서 불리고, 인자에는 폴더 이름·종목명·송금 메모처럼
      사용자나 상대방이 적은 값이 자주 섞인다. 호출부마다 이스케이프를 챙기는
@@ -22978,7 +23026,9 @@ function toast(type,title,sub){
   const ICON={buy:'▲',sell:'▼',ok:'✓',on:'●',warn:'!'};
   t.className='toast '+type;
   t.innerHTML=`<span class="ic">${ICON[type]||'!'}</span><span>${htmlEsc(title)}${sub?`<small>${htmlEsc(sub)}</small>`:''}</span>`;
-  w.appendChild(t);setTimeout(()=>{t.style.transition='opacity .3s,transform .3s';t.style.opacity='0';t.style.transform='translateY(10px)';setTimeout(()=>t.remove(),300);},5200);   // [v2.1] 알림 유지 시간 연장
+  t._tkey=tkey;
+  w.appendChild(t);
+  t._ttimers=_toastTimers(t);   // [v2.1] 알림 유지 시간 5200ms
 }
 window.addEventListener('resize',()=>{drawChart();if(currentView==='home')renderMarket();});
 
