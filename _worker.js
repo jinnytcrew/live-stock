@@ -1,15 +1,11 @@
 var BUNDLED_VERSION = {
-  version: "18.2.4",
-  releasedAt: "2027-01-01 23:55",
+  version: "18.2.5",
+  releasedAt: "2027-01-02 00:05",
   notes: [
-    "🛠 v18.2.4 — 클랜·친구 수익률·보유 실시간 동기화 — 미집계·옛 보유 잔존 수정",
-    "클랜·친구 수익률은 누적(보유 평가손익 ÷ 매입원금)이 기본 · [누적 수익률 | 이번 달] 토글 · 0.00% 는 중립 회색",
-    "멤버 계좌와 그 순간 시세로 서버가 직접 계산 — 새 달·미접속 멤버도 미집계 없이 정확한 수익률",
-    "보유 초기화·거래가 클랜 재접속 없이도 반영 — 낡은 보유 스냅샷 정합성 보정(바뀔 때만 1회 쓰기)",
-    "친구 랭킹도 친구 계좌를 직접 평가 — 수익률·보유 종목 수·체결·최근 활동 12초 폴링과 시세 틱마다 갱신",
-    "내 줄은 이 기기 실계좌·실시세로 즉시 덮어써 내 자산 탭과 소수점까지 일치 · 클랜 평균·최고·미션 4종 실시간 재계산",
-    "명예의 전당 탭바 가림 수정 · KV 쓰기는 실제 변경 때만(해시 비교 · 0.10%p · 25초 throttle) · 점검 모드(sys:maintenance) 미변경 · 캐시 키 815 · SW v10.81",
-    "이용권 코드 등록 뒤 회원 등급이 Free 로 사라지던 버그 수정 — 계정 두 자리 모두 저장 · 발급 현황에 사용 계정·시각 표시 · 관리자 탭바 겹침 수정"
+    "🗂 v18.2.5 — 관리자 회원 목록·조회에 가입일 표시",
+    "관리자 회원 관리 — 회원 목록 표에 '가입일'(YYYY.MM.DD · KST) 열 추가 · 1명 조회에도 가입일",
+    "계정 문서의 created(가입 시각)를 createdAt·joinedAt 으로 함께 내려줌 — 가입일이 '—' 로 보이던 문제 수정",
+    "v18.2.4 배포 뒤 추가 요청 반영 · 캐시 키 816 · SW v10.82 · 점검 모드(sys:maintenance) 미변경"
   ]
 };
 
@@ -14114,8 +14110,10 @@ var coupon_default = async (req2) => {
     /* [v16.7] 저장 자리는 live-accounts:usr:<id> — 두 자리를 모두 확인한다 */
     try { const h2 = await usrRawRead(KV, id); const raw = h2 && h2.raw; if (raw) { dataBytes = raw.length;
       try { const u = JSON.parse(raw); dataAt = u.updatedAt || u.at || null; } catch (e) {} } } catch (e) {}
+    /* [v18.2.5] 계정 문서에는 가입 시각이 created 로 저장된다 — createdAt 도 함께 본다 */
+    const joined = acc.createdAt || acc.created || acc.joinedAt || acc.at || null;
     return J({ ok: true, id, tier: acc.tier || "free", until: acc.tierUntil || null,
-      createdAt: acc.createdAt || null, lastLogin: acc.lastLogin || null,
+      createdAt: joined, joinedAt: joined, lastLogin: acc.lastLogin || acc.lastAt || null,
       dataBytes, dataAt, google: !!acc.google });
   }
   /* ══ [v16.6] 사용자 데이터 관리 — 예수금 등 계좌 값을 관리자가 직접 처리 ══════
@@ -14203,8 +14201,11 @@ var coupon_default = async (req2) => {
     for (const k of res2.keys) {
       const id = k.name.slice(8);
       let acc = null; try { acc = await KV.get(k.name, "json"); } catch (e) {}
+      /* [v18.2.5] 가입일 — 계정 문서의 created(가입 시각)를 함께 내려준다 */
+      const _j = acc ? (acc.created || acc.createdAt || acc.joinedAt || acc.at || null) : null;
       rows.push({ id, tier: (acc && acc.tier) || "free", until: (acc && acc.tierUntil) || null,
-        name: (acc && acc.name) || "", suspended: !!(acc && acc.suspended) });
+        name: (acc && acc.name) || "", suspended: !!(acc && acc.suspended),
+        joinedAt: _j, createdAt: _j });
       if (rows.length >= 40) break;
     }
     return J({ ok: true, rows, cursor: res2.list_complete ? null : res2.cursor });
@@ -20575,7 +20576,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.4";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.5";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20941,7 +20942,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 23:55"; BUNDLED_VERSION.notes = ["🛠 v18.2.4 — 클랜·친구 수익률·보유 실시간 동기화 — 미집계·옛 보유 잔존 수정", "클랜·친구 수익률은 누적(보유 평가손익 ÷ 매입원금)이 기본 · [누적 수익률 | 이번 달] 토글 · 0.00% 는 중립 회색", "멤버 계좌와 그 순간 시세로 서버가 직접 계산 — 새 달·미접속 멤버도 미집계 없이 정확한 수익률", "보유 초기화·거래가 클랜 재접속 없이도 반영 — 낡은 보유 스냅샷 정합성 보정(바뀔 때만 1회 쓰기)", "친구 랭킹도 친구 계좌를 직접 평가 — 수익률·보유 종목 수·체결·최근 활동 12초 폴링과 시세 틱마다 갱신", "내 줄은 이 기기 실계좌·실시세로 즉시 덮어써 내 자산 탭과 소수점까지 일치 · 클랜 평균·최고·미션 4종 실시간 재계산", "명예의 전당 탭바 가림 수정 · KV 쓰기는 실제 변경 때만(해시 비교 · 0.10%p · 25초 throttle) · 점검 모드(sys:maintenance) 미변경 · 캐시 키 815 · SW v10.81", "이용권 코드 등록 뒤 회원 등급이 Free 로 사라지던 버그 수정 — 계정 두 자리 모두 저장 · 발급 현황에 사용 계정·시각 표시 · 관리자 탭바 겹침 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 23:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 00:05"; BUNDLED_VERSION.notes = ["🗂 v18.2.5 — 관리자 회원 목록·조회에 가입일 표시", "관리자 회원 관리 — 회원 목록 표에 '가입일'(YYYY.MM.DD · KST) 열 추가 · 1명 조회에도 가입일", "계정 문서의 created(가입 시각)를 createdAt·joinedAt 으로 함께 내려줌 — 가입일이 '—' 로 보이던 문제 수정", "v18.2.4 배포 뒤 추가 요청 반영 · 캐시 키 816 · SW v10.82 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 00:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

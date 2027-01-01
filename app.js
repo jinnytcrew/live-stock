@@ -27886,13 +27886,16 @@ function wireAdmTools(){
   const esc=htmlEsc;
   const tierNm=(k)=>{const t=(TIERS||[]).find(x=>x.k===k);return t?t.n:k;};
   const dts=(v)=>v?new Date(v).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+  /* [v18.2.5] 가입일 — YYYY.MM.DD (KST) */
+  const dday=(v)=>{ if(!v)return '—'; try{ const d=new Date(v); if(isNaN(d))return '—';
+    const k=new Date(d.getTime()+9*3600e3); return k.getUTCFullYear()+'.'+String(k.getUTCMonth()+1).padStart(2,'0')+'.'+String(k.getUTCDate()).padStart(2,'0'); }catch(e){ return '—'; } };
   const b1=$('auOne'); if(b1)b1.onclick=async()=>{
     const id=($('auId').value||'').trim().toLowerCase();
     if(!id){out('auOut','<b class="bad">아이디를 넣어 주세요</b>');return;}
     busy(b1,true,'1명 조회');
     try{const j=await admCall({act:'user',id});
       if(j&&j.ok)out('auOut',`<div class="au-card"><b>${esc(j.id)}</b> · <i>${tierNm(j.tier)}</i>${j.until?` (만료 ${dts(j.until)})`:''}
-        <div class="au-sub">가입 ${dts(j.createdAt)} · 마지막 로그인 ${dts(j.lastLogin)}${j.google?' · 구글 연동':''}</div>
+        <div class="au-sub">가입일 ${dday(j.createdAt||j.joinedAt)} · 마지막 로그인 ${dts(j.lastLogin)}${j.google?' · 구글 연동':''}</div>
         <div class="au-sub">클라우드 데이터 ${j.dataBytes?Math.round(j.dataBytes/1024)+'KB · 갱신 '+dts(j.dataAt):'없음'}</div></div>`);
       else out('auOut','<b class="bad">'+(j&&j.err==='notfound'?'없는 아이디입니다':'조회하지 못했습니다')+'</b>');
     }catch(e){out('auOut','<b class="bad">서버 연결 실패</b>');}
@@ -27901,8 +27904,8 @@ function wireAdmTools(){
   const b2=$('auList'); if(b2)b2.onclick=async()=>{
     busy(b2,true,'회원 목록');
     try{const j=await admCall({act:'users',q:($('auQ').value||'').trim()});
-      if(j&&j.ok)out('auOut',(j.rows.length?`<table class="au-tbl"><tr><th>아이디</th><th>등급</th><th>만료</th></tr>`+
-        j.rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${tierNm(r.tier)}</td><td>${r.until?dts(r.until):'—'}</td></tr>`).join('')+`</table>`
+      if(j&&j.ok)out('auOut',(j.rows.length?`<table class="au-tbl"><tr><th>아이디</th><th>등급</th><th>만료</th><th>가입일</th></tr>`+
+        j.rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${tierNm(r.tier)}</td><td>${r.until?dts(r.until):'—'}</td><td class="num">${dday(r.joinedAt||r.createdAt)}</td></tr>`).join('')+`</table>`
         :'<span>해당하는 회원이 없습니다</span>')+(j.cursor?'<div class="au-sub">…더 있음(앞글자를 좁혀 보세요)</div>':''));
       else out('auOut','<b class="bad">불러오지 못했습니다</b>');
     }catch(e){out('auOut','<b class="bad">서버 연결 실패</b>');}

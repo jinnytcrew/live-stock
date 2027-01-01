@@ -1873,7 +1873,7 @@ const main = async () => {
       await pg.evaluate(() => { const r = [...document.querySelectorAll('#clanRank .g2-lb')].find(x => /이정현/.test(x.textContent)); if (r) r.click(); }); await pg.waitForTimeout(600);
       R[tag].memberCard = await pg.evaluate(() => { const lg = document.querySelector('.lite-gate-body') || document.querySelector('.overlay:not([hidden])'); return lg ? lg.innerText.replace(/\s+/g, ' ').slice(0, 400) : null; });
       await shot(pg, `${PREFIX}-${tag}-clan-member`);
-      await pg.evaluate(() => { const x = document.querySelector('.lite-gate-x, .lg-x, .overlay:not([hidden]) .close, [data-lgclose]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { const x = document.getElementById('liteClose'); if (x) x.click(); }); await pg.waitForTimeout(400);
       /* 누적으로 되돌리고 친구 */
       await pg.evaluate(() => { const b = document.querySelector('#clanPane .perf-seg button[data-pb="cum"]'); if (b) b.click(); }); await pg.waitForTimeout(300);
       await view(pg, 'friend', 1600);

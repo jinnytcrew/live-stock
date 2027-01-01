@@ -184,10 +184,10 @@ const env = makeEnv(kv);
 kv.__writes.length = 0;
 
 /* ══ A. 소스 계약 ══════════════════════════════════════════════════════════════ */
-ok('A1 버전 18.2.4 (_worker APP_VER)', /var APP_VER = "18\.2\.4"/.test(WORKER_SRC));
-ok('A2 캐시 키 815 (index.html)', /app\.js\?v=815/.test(INDEX) && /app\.css\?v=815/.test(INDEX) && /APP_JS_KEY = '815'/.test(INDEX));
-ok('A3 SW v10.81', /SW_VER = 'v10\.81'/.test(SW));
-ok('A4 version-info 18.2.4', /version: '18\.2\.4'/.test(VERINFO));
+ok('A1 버전 18.2.5 (_worker APP_VER)', /var APP_VER = "18\.2\.5"/.test(WORKER_SRC));
+ok('A2 캐시 키 816 (index.html)', /app\.js\?v=816/.test(INDEX) && /app\.css\?v=816/.test(INDEX) && /APP_JS_KEY = '816'/.test(INDEX));
+ok('A3 SW v10.82', /SW_VER = 'v10\.82'/.test(SW));
+ok('A4 version-info 18.2.5', /version: '18\.2\.5'/.test(VERINFO));
 ok('A5 0.00% 중립 배지 CSS (.g2-lb-r.flat · .g2-fr-pill.flat)', /\.g2-lb-r\.flat/.test(CSS) && /\.g2-fr-pill\.flat/.test(CSS));
 ok('A6 기준 토글 [누적 | 이번 달] 배선', /data-pb="cum"/.test(APPJS) && /data-pb="month"/.test(APPJS) && /perfWireSeg/.test(APPJS));
 ok('A7 내 줄 로컬 오버레이 (acctPerf · clanMembersLive)', /function acctPerf\(/.test(APPJS) && /function clanMembersLive\(/.test(APPJS));
@@ -352,6 +352,10 @@ ok('J1 시세 조회가 실제로 쓰였다(가짜 네이버 응답)', quoteCall
   /* 발급 현황 — 누가 썼는지 보인다 */
   const ls = await call(env, 'coupon', { act: 'list', token: 'tok-test' });
   const it = ((ls.j && ls.j.items) || []).find(x => String(x.code).replace(/-/g, '') === 'LIVEQQQQQRRRRRSSSSS5') || {};
+  ok('K11 회원 목록에 가입일(joinedAt = 계정 created) 포함', nw1.joinedAt === T0 && nw1.createdAt === T0, JSON.stringify({ joinedAt: nw1.joinedAt }));
+  const u1 = await call(env, 'coupon', { act: 'user', token: 'tok-test', id: 'newbie@gmail.com' });
+  ok('K12 1명 조회에도 가입일(createdAt) — 계정의 created 필드를 읽는다', !!(u1.j && u1.j.ok && u1.j.createdAt === T0), JSON.stringify(u1.j && { createdAt: u1.j.createdAt }));
+  ok('A10 관리자 회원 목록 표에 가입일 열', /<th>가입일<\/th>/.test(APPJS) && /dday\(r\.joinedAt\|\|r\.createdAt\)/.test(APPJS));
   ok('K10 발급 현황에 사용 계정 ID·시각이 함께 온다', Array.isArray(it.usedBy) && it.usedBy[0] === 'newbie@gmail.com' && Array.isArray(it.uses) && it.uses[0].id === 'newbie@gmail.com', JSON.stringify({ usedBy: it.usedBy, uses: it.uses }));
 }
 
