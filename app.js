@@ -8494,6 +8494,9 @@ function flushQuotePaint(){
   if(nums)safeRun('q:nums',renderPortfolioNumbers);
   if(wr&&currentView==='watch'){ const codes=[...wr]; safeRun('q:watch',()=>codes.forEach(c=>updateWatchRow(c))); }
   if(hold&&currentView==='account')scheduleHoldingsPaint();
+  /* [v18.2.4] 클랜·친구 화면도 시세가 올 때마다 지금 숫자로 다시 그린다(0.7~0.9초에 한 번) */
+  if(currentView==='clan'&&clanTab==='league')safeRun('q:clan',clanLivePaint);
+  if(currentView==='friend')safeRun('q:friend',friendLivePaint);
 }
 /* 보유 표는 400ms 에 한 번까지만 다시 만든다 — 그 사이 오는 시세는 다음 차례에 묶인다 */
 function scheduleHoldingsPaint(){
@@ -10798,7 +10801,7 @@ async function renderClan(){
         <div class="g2-ch-nm">${htmlEsc(c.name)} <span class="ch-lv g2-ch-lv">Lv.${c.level?c.level.lv:1}</span></div>
         <div class="g2-ch-kpis">
           <span><i>멤버</i><b class="num">${c.members.length}/30</b></span>
-          <span><i>이번 달</i><b class="num ${c.stat&&c.stat.avg!=null?(c.stat.avg>=0?'up':'down'):''}">${c.stat&&c.stat.avg!=null?pctS(c.stat.avg):'—'}</b></span>
+          <span><i>평균</i><b class="num ${perfDir(clanLiveStats(clanMembersLive(c)).avg)}">${(function(){const a=clanLiveStats(clanMembersLive(c)).avg;return a==null?'—':pctS(a);})()}</b></span>
           <span><i>${c.open?'공개':'비공개'}</i><b>${c.leader===c.me?'리더':staff?'부리더':'멤버'}</b></span>
         </div>
       </div>
@@ -10901,6 +10904,66 @@ async function renderClanLobby(el){
   loadList('');
 }
 /* 탭별 동적 영역 */
+/* ══ [v18.2.4] 클랜 멤버 — 내 줄은 이 기기의 실계좌·실시세로 즉시 덮어쓴다 ═════════
+   서버 평가(계좌 문서 + 시세)는 다른 멤버의 값이고, 내 값은 이 기기의 지금 계좌
+   (내 자산 탭이 보여 주는 그 값)로 덮어써 내 자산 탭과 소수점까지 같게 맞춘다. */
+function clanMembersLive(c){
+  if(!c||!Array.isArray(c.members))return [];
+  let ap=null,mp=null;
+  try{ ap=acctPerf(); mp=monthPerf(); }catch(e){}
+  return c.members.map(m=>{
+    if(!ap||!mp||m.id!==c.me)return m;
+    return Object.assign({},m,{rate:Math.round(ap.rate*100)/100, mrate:Math.round(mp.rate*100)/100, mrateKind:'month',
+      hold:ap.hold, holds:ap.holds, best:ap.best, worst:ap.worst, tr:ap.trades,
+      lastAt:Date.now(), rateSrc:'local'});
+  });
+}
+function clanLiveStats(list){
+  const rs=list.map(m=>perfOf(m)).filter(v=>v!=null);
+  const avg=rs.length?Math.round(rs.reduce((a,v)=>a+v,0)/rs.length*100)/100:null;
+  return {n:list.length, rated:rs.length, avg, best:rs.length?Math.max(...rs):null,
+    trades:list.reduce((a,m)=>a+(+m.tr||0),0)};
+}
+function clanMissionsLive(c,list,st){
+  const src=Array.isArray(c.missions)?c.missions:[];
+  return src.map(x=>{
+    const k=String(x.k||''); let cur=x.cur;
+    if(/멤버/.test(k))cur=st.n;
+    else if(/체결/.test(k))cur=st.trades;
+    else if(/등록/.test(k))cur=st.rated;
+    else if(/평균/.test(k))cur=st.avg==null?0:Math.max(0,Math.round(st.avg*10)/10);
+    const goal=+x.goal||1;
+    return Object.assign({},x,{cur,done:cur>=goal});
+  });
+}
+function clanRowHTML(m,c,medal){
+  const r=perfOf(m), d=perfDir(r);
+  const other=perfOf(m,clanBasis==='month'?'cum':'month');
+  const w=(r==null||r===0)?0:Math.min(100,Math.max(4,Math.abs(r)*10));
+  const role=m.id===c.leader?'<i class="cr-l">리더</i>':m.role==='sub'?'<i class="cr-l sub">부리더</i>':'';
+  const lastT=m.lastAt||m.updatedAt||0;
+  return `<div class="cr g2-lb${m.id===c.me?' me':''}" data-mem="${m.id}">
+        <span class="g2-lb-m">${medal}</span>
+        <span class="g2-lb-av">${avatarOf(m.name)}</span>
+        <div class="g2-lb-b"><b class="cr-nm">${htmlEsc(m.name)} ${role}</b>
+          <span class="cr-meta">${m.msg?`“${htmlEsc(m.msg)}”${(m.tr||lastT)?' · ':''}`:''}${m.tr?m.tr+'건':''}${lastT?` · ${agoStr2(lastT)}`:''}</span>
+          <span class="cr-sub">보유 <b class="num">${m.hold||0}종목</b> · ${clanBasis==='cum'?'이번 달':'누적'} <b class="num ${perfDir(other)}">${perfPct(other)}</b></span>
+          <span class="g2-lb-gauge"><i class="${d}" style="width:${w}%"></i></span></div>
+        <span class="cr-r g2-lb-r num ${d}">${perfPct(r)}</span></div>`;
+}
+/* 입력 중이면 다시 그리지 않는다 — 12초 폴링·시세 틱이 치던 글자를 지우지 않게 */
+function clanPaneBusy(){
+  const p=$('clanPane'); if(!p)return false;
+  const a=document.activeElement;
+  return !!(a&&p.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+let _clanLiveAt=0;
+function clanLivePaint(){
+  if(currentView!=='clan'||clanTab!=='league'||!clanCache||!clanCache.clan)return;
+  const now=Date.now(); if(now-_clanLiveAt<700)return; _clanLiveAt=now;
+  if(clanPaneBusy())return;
+  try{ paintClan(); }catch(e){}
+}
 function paintClan(){
   const c=clanCache&&clanCache.clan;if(!c)return;
   const pane=$('clanPane');if(!pane)return;
@@ -10909,53 +10972,55 @@ function paintClan(){
   if(nt)nt.innerHTML=c.notice?`<div class="clan-notice"><b>📢 공지</b><span>${c.notice}</span></div>`:'';
   if(clanTab==='league'){
     const mp=monthPerf();
+    const list=clanMembersLive(c);
+    const st=clanLiveStats(list);
+    const ms=clanMissionsLive(c,list,st);
+    const meM=list.find(m=>m.id===c.me)||{};
+    const myRate=perfOf(meM);
+    const sorted=list.slice().sort((a,z)=>(perfOf(z)??-1e9)-(perfOf(a)??-1e9));
     pane.innerHTML=`
       <div class="g2-clan-kpis">
-        <div class="g2-ck"><span>클랜 평균</span><b class="num ${c.stat.avg==null?'':(c.stat.avg>=0?'up':'down')}">${c.stat.avg==null?'—':pctS(c.stat.avg)}</b></div>
-        <div class="g2-ck"><span>최고 수익률</span><b class="num ${c.stat.best==null?'':(c.stat.best>=0?'up':'down')}">${c.stat.best==null?'—':pctS(c.stat.best)}</b></div>
-        <div class="g2-ck"><span>멤버</span><b class="num">${c.stat.n}명</b></div>
-        <div class="g2-ck"><span>누적 체결</span><b class="num">${(c.stat.trades||0).toLocaleString()}건</b></div>
+        <div class="g2-ck"><span>클랜 평균</span><b class="num ${perfDir(st.avg)}">${st.avg==null?'—':pctS(st.avg)}</b></div>
+        <div class="g2-ck"><span>최고 수익률</span><b class="num ${perfDir(st.best)}">${st.best==null?'—':pctS(st.best)}</b></div>
+        <div class="g2-ck"><span>멤버</span><b class="num">${st.n}명</b></div>
+        <div class="g2-ck"><span>누적 체결</span><b class="num">${(st.trades||0).toLocaleString()}건</b></div>
       </div>
-      ${c.missions?`<div class="panel mission-wrap"><div class="mw-h">🎯 클랜 미션</div>
-        ${c.missions.map(m=>`<div class="ms-r ${m.done?'done':''}"><span class="ms-k">${m.done?'✅':'⬜'} ${m.k}</span>
+      ${ms.length?`<div class="panel mission-wrap"><div class="mw-h">🎯 클랜 미션</div>
+        ${ms.map(m=>`<div class="ms-r ${m.done?'done':''}"><span class="ms-k">${m.done?'✅':'⬜'} ${m.k}</span>
           <span class="ms-bar"><i style="width:${Math.min(100,m.cur/m.goal*100)}%"></i></span>
           <span class="ms-v num">${m.unit==='%'?m.cur.toFixed(1):m.cur.toLocaleString()}/${m.unit==='%'?Number(m.goal).toFixed(1):Number(m.goal).toLocaleString()}${m.unit}</span></div>`).join('')}
         </div>`:''}
-      <div class="g2-sec-h"><b>이번 달 수익률 리그</b><span>${c.ym||mp.ym} 시즌 · 자동 반영 · 이름을 누르면 상세</span></div>
+      <div class="g2-sec-h"><b>수익률 리그</b><span>${c.ym||mp.ym} 시즌 · 실시간 자동 반영 · 이름을 누르면 상세</span></div>
+      ${perfSegHTML()}
+      <div class="perf-note">${perfNoteText()}</div>
       <div class="clan-rank g2-clan-rank" id="clanRank"></div>
       <div class="clan-my panel">
-        <div class="cmy-l"><span class="cm-k">내 이번 달 수익률</span><b class="num ${mp.rate>=0?'up':'down'}">${pctS(mp.rate)}</b><i class="cmy-live">실시간 자동 반영</i></div>
-        <input id="clanMsg" maxlength="30" placeholder="한 줄 상태 메시지 (30자)" value="${(c.members.find(m=>m.id===c.me)||{}).msg||''}">
+        <div class="cmy-l"><span class="cm-k">내 ${clanBasis==='month'?'이번 달':'누적'} 수익률</span><b class="num ${perfDir(myRate)}">${perfPct(myRate)}</b><i class="cmy-live">실시간 자동 반영</i></div>
+        <div class="cmy-sub">누적 <b class="num ${perfDir(perfOf(meM,'cum'))}">${perfPct(perfOf(meM,'cum'))}</b> · 이번 달 <b class="num ${perfDir(perfOf(meM,'month'))}">${perfPct(perfOf(meM,'month'))}</b> · 보유 <b class="num">${meM.hold||0}종목</b></div>
+        <input id="clanMsg" maxlength="30" placeholder="한 줄 상태 메시지 (30자)" value="${meM.msg||''}">
         <button class="btn-primary" id="clanMsgSave">메시지 저장</button>
       </div>
       <div id="clanHof"></div>`;
+    perfWireSeg(pane.querySelector('.perf-seg'),()=>paintClan());
     const rk=$('clanRank');
-    rk.innerHTML=c.members.map((m,i)=>{
+    rk.innerHTML=sorted.map((m,i)=>{
       const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i class="g2-lb-n">${i+1}</i>`;
-      const role=m.id===c.leader?'<i class="cr-l">리더</i>':m.role==='sub'?'<i class="cr-l sub">부리더</i>':'';
-      const rate=m.rate;
-      const w=(rate==null)?0:Math.min(100,Math.max(4,Math.abs(rate)*10));
-      return `<div class="cr g2-lb${m.id===c.me?' me':''}" data-mem="${m.id}">
-        <span class="g2-lb-m">${medal}</span>
-        <span class="g2-lb-av">${avatarOf(m.name)}</span>
-        <div class="g2-lb-b"><b class="cr-nm">${htmlEsc(m.name)} ${role}</b>
-          <span class="cr-meta">${m.msg?`“${htmlEsc(m.msg)}”${(m.tr||m.updatedAt)?' · ':''}`:''}${m.tr?m.tr+'건':''}${m.updatedAt?` · ${agoStr2(m.updatedAt)}`:''}${m.rateSrc==='srv'?' · 서버 평가':''}</span>
-          <span class="g2-lb-gauge"><i class="${rate==null?'':(rate>=0?'up':'down')}" style="width:${w}%"></i></span></div>
-        <span class="cr-r g2-lb-r num ${rate==null?'':(rate>=0?'up':'down')}">${rate==null?'미집계':pctS(rate)}</span></div>`;}).join('')
-      ||'<div class="empty">아직 멤버가 없어요<br><span style="font-size:11.5px;color:var(--sub-2)">초대 코드를 친구에게 보내면 함께할 수 있어요.</span></div>';
+      return clanRowHTML(m,c,medal);
+    }).join('')||'<div class="empty">아직 멤버가 없어요<br><span style="font-size:11.5px;color:var(--sub-2)">초대 코드를 친구에게 보내면 함께할 수 있어요.</span></div>';
     rk.querySelectorAll('[data-mem]').forEach(b=>b.onclick=()=>openMemberCard(b.dataset.mem));
     $('clanMsgSave').onclick=async()=>{
       /* [v5.03] 클랜에는 전 계좌를 합친 값을 보낸다 — 계좌를 바꿔도 기록이 흔들리지 않는다 */
-      const _hp=allHoldingPerf().sort((a,b)=>b.rate-a.rate);
-      const r=await clanCall('sync',{msg:$('clanMsg').value,rate:monthPerf().rate,ym:monthPerf().ym,
-        tr:allTrades().length, hold:_hp.length,
-        holds:_hp.slice(0,12).map(x=>({n:x.name,c:x.code,r:x.rate,us:x.us})),
-        best:_hp[0]?{n:_hp[0].name,c:_hp[0].code,r:_hp[0].rate}:null,
-        worst:_hp.length>1?{n:_hp[_hp.length-1].name,c:_hp[_hp.length-1].code,r:_hp[_hp.length-1].rate}:null});
+      const mp2=monthPerf(), ap=acctPerf();
+      const hp=ap.holds.slice().sort((a,b)=>(b.r==null?-1e9:b.r)-(a.r==null?-1e9:a.r));
+      const r=await clanCall('sync',{msg:$('clanMsg').value,rate:mp2.rate,crate:Math.round(ap.rate*100)/100,ym:mp2.ym,
+        tr:ap.trades, hold:ap.hold,
+        holds:hp.slice(0,12).map(x=>({n:x.n,c:x.c,r:x.r,us:x.us})),
+        best:hp[0]?{n:hp[0].n,c:hp[0].c,r:hp[0].r}:null,
+        worst:hp.length>1?{n:hp[hp.length-1].n,c:hp[hp.length-1].c,r:hp[hp.length-1].r}:null});
       if(r.ok){clanCache=r;paintClan();toast('buy','상태 메시지 저장','');}else toast('warn','저장 실패',clanErrMsg(r));};
     const hof=$('clanHof');
-    if(hof)hof.innerHTML=(c.hof&&c.hof.length)?`<div class="sec-title" style="margin-top:18px">명예의 전당 <span class="sec-sub">· 지난 시즌 1위</span></div>
-      <div class="panel hof-wrap">${c.hof.map(h=>`<div class="hof-r"><span class="hof-ym">${htmlEsc(h.ym)}</span><b>${htmlEsc(h.name)}</b><span class="num ${h.rate>=0?'up':'down'}">${pctS(h.rate)}</span></div>`).join('')}</div>`:'';
+    if(hof)hof.innerHTML=(c.hof&&c.hof.length)?`<div class="sec-title clan-hof-t" style="margin-top:18px">명예의 전당 <span class="sec-sub">· 지난 시즌 1위</span></div>
+      <div class="panel hof-wrap">${c.hof.map(h=>`<div class="hof-r"><span class="hof-ym">${htmlEsc(h.ym)}</span><b>${htmlEsc(h.name)}</b><span class="num ${dirOf(h.rate)}">${pctS(h.rate)}</span></div>`).join('')}</div>`:'';
   }
   else if(clanTab==='chat'){
     if(!pane.querySelector('.clan-chat')){
@@ -11019,7 +11084,7 @@ function paintClan(){
 /* 멤버 상세 + 운영진 권한 */
 function openMemberCard(id){
   const c=clanCache&&clanCache.clan;if(!c)return;
-  const m=c.members.find(x=>x.id===id);if(!m)return;
+  const m=clanMembersLive(c).find(x=>x.id===id);if(!m)return;
   /* [v17.8.42] 보유 종목·BEST/WORST 에 종목 코드가 그대로 뜨던 문제 — 서버가 보낸 이름이
      코드와 같거나 비어 있으면 이 기기의 종목 명부(byCode/STOCKS)에서 이름을 찾는다.
      (사진: '005930' → '삼성전자') */
@@ -11035,12 +11100,13 @@ function openMemberCard(id){
   const isLeader=c.leader===c.me;
   openLiteGate(m.name+' 님',`
     <div class="ps-grid" style="grid-template-columns:repeat(2,1fr)">
-      <div class="ps-c"><span>이번 달 수익률</span><b class="num ${m.rate==null?'':(m.rate>=0?'up':'down')}">${m.rate==null?'미집계':pctS(m.rate)}</b></div>
+      <div class="ps-c"><span>누적 수익률</span><b class="num ${perfDir(m.rate)}">${perfPct(m.rate)}</b></div>
+      <div class="ps-c"><span>이번 달 수익률</span><b class="num ${perfDir(m.mrate)}">${perfPct(m.mrate)}${m.mrateKind==='cum'?'<em class="mc-k">누적 기준</em>':''}</b></div>
       <div class="ps-c"><span>누적 체결</span><b class="num">${(m.tr||0).toLocaleString()}건</b></div>
       <div class="ps-c"><span>보유 종목</span><b class="num">${m.hold||0}종목</b></div>
       <div class="ps-c"><span>역할</span><b>${m.id===c.leader?'리더':m.role==='sub'?'부리더':'멤버'}</b></div>
       <div class="ps-c"><span>가입</span><b>${m.joinedAt?new Date(m.joinedAt).toLocaleDateString('ko-KR'):'—'}</b></div>
-      <div class="ps-c"><span>최근 활동</span><b>${m.updatedAt?agoStr2(m.updatedAt):'—'}</b></div>
+      <div class="ps-c"><span>최근 활동</span><b>${(m.lastAt||m.updatedAt)?agoStr2(m.lastAt||m.updatedAt):'—'}</b></div>
     </div>
     ${(m.best||m.worst)?`<div class="mc-bw">
       ${m.best?`<div class="mc-b up"><span>🥇 수익률 BEST</span><b>${htmlEsc(holdName(m.best))}</b><i class="num up">${m.best.r==null?'—':pctS(m.best.r)}</i></div>`:''}
@@ -11054,7 +11120,7 @@ function openMemberCard(id){
       ${isLeader?`<button class="btn-ghost" id="mcRole">${m.role==='sub'?'부리더 해제':'부리더 임명'}</button>
       <button class="btn-ghost" id="mcTransfer">리더 위임</button>`:''}
       <button class="btn-ghost" id="mcKick">내보내기</button></div>`:''}
-    <div class="pm-note">자산 금액은 공유되지 않으며, 수익률은 월초 총자산 대비로 계산됩니다.</div>`);
+    <div class="pm-note">자산 금액은 공유되지 않습니다. 누적 수익률 = 보유 평가손익 ÷ 매입원금(내 자산 탭과 같은 계산), 이번 달 수익률 = 월초 총자산 대비입니다.</div>`);
   const rl=$('mcRole');if(rl)rl.onclick=async()=>{
     const r=await clanCall('role',{target:m.id,role:m.role==='sub'?'':'sub'});
     if(r.ok){clanCache=r;closeLiteGate();paintClan();toast('buy','역할 변경','');}};
@@ -11117,23 +11183,30 @@ function openClanAdmin(){
     const r=await clanCall('newcode');
     if(r.ok){clanCache=r;closeLiteGate();renderClan();toast('buy','새 초대 코드',r.clan.code);}};
 }
-/* ── 수익률 자동 반영(버튼 없이) ── */
-let _clanRate=null,_clanAt=0;
+/* ── 수익률 자동 반영(버튼 없이) ──
+   ══ [v18.2.4] KV 쓰기 보호 — 표시는 서버가 계좌로 실시간 계산하므로,
+   여기서 올리는 값(rate/crate/holds…)은 폴백·지난 시즌 기록용이다.
+   · 체결 수·보유 종목이 바뀌면(보유 초기화 포함) 즉시 올린다.
+   · 수익률만 움직이면 0.10%p 이상 변했을 때만, 그리고 25초에 한 번까지만.
+   · 아무것도 안 바뀌면 10분에 한 번. 서버도 해시가 같으면 KV 에 쓰지 않는다. */
+let _clanRate=null,_clanCrate=null,_clanBookSig=null,_clanAt=0;
 function clanAutoSync(force){
   if(!currentUser||!clanCache||!clanCache.clan)return;
-  const mp=monthPerf();
-  const moved=_clanRate==null||Math.abs(mp.rate-_clanRate)>=0.03;
+  const mp=monthPerf(), ap=acctPerf();
+  const bookSig=ap.hold+'|'+ap.trades+'|'+ap.holds.map(h=>h.c).join(',');
+  const moved=_clanRate==null||Math.abs(mp.rate-_clanRate)>=0.10
+    ||_clanCrate==null||Math.abs(ap.rate-_clanCrate)>=0.10||_clanBookSig!==bookSig;
   const stale=Date.now()-_clanAt>10*60e3;
   if(!force&&!moved&&!stale)return;
   if(!force&&Date.now()-_clanAt<25e3)return;
-  _clanRate=mp.rate;_clanAt=Date.now();
+  _clanRate=mp.rate;_clanCrate=ap.rate;_clanBookSig=bookSig;_clanAt=Date.now();
   /* [v5.03] 자동 동기화도 전 계좌 합계로 */
-  const hp=allHoldingPerf().sort((a,b)=>b.rate-a.rate);
-  clanCall('sync',{rate:mp.rate,ym:mp.ym,tr:allTrades().length,hold:hp.length,
-    holds:hp.slice(0,12).map(x=>({n:x.name,c:x.code,r:x.rate,us:x.us})),
-    best:hp[0]?{n:hp[0].name,r:hp[0].rate}:null,
-    worst:hp.length>1?{n:hp[hp.length-1].name,r:hp[hp.length-1].rate}:null}).then(r=>{
-    if(r&&r.ok){clanCache=r;if(currentView==='clan')paintClan();else paintClanDots();}});
+  const hp=ap.holds.slice().sort((a,b)=>(b.r==null?-1e9:b.r)-(a.r==null?-1e9:a.r));
+  clanCall('sync',{rate:mp.rate,crate:Math.round(ap.rate*100)/100,ym:mp.ym,tr:ap.trades,hold:ap.hold,
+    holds:hp.slice(0,12).map(x=>({n:x.n,c:x.c,r:x.r,us:x.us})),
+    best:hp[0]?{n:hp[0].n,c:hp[0].c,r:hp[0].r}:null,
+    worst:hp.length>1?{n:hp[hp.length-1].n,c:hp[hp.length-1].c,r:hp[hp.length-1].r}:null}).then(r=>{
+    if(r&&r.ok){clanCache=r;if(currentView==='clan'){try{clanLivePaint();}catch(e){}}else paintClanDots();}});
 }
 setInterval(()=>{try{clanAutoSync(false);}catch(e){}},60e3);
 /* 채팅·순위 폴링 — 클랜 화면이면 12초, 아니면 90초(새 메시지 알림용) */
@@ -11148,7 +11221,7 @@ setInterval(()=>{try{
   clanCall('get',{ym:monthPerf().ym}).then(r=>{
     if(!r||!r.ok||!r.clan)return;
     clanCache=r;
-    if(onClan)paintClan();else paintClanDots();
+    if(onClan){ if(clanPaneBusy()){ /* 입력 중이면 글자를 지우지 않는다 */ } else paintClan(); }else paintClanDots();
     const chat=r.clan.chat||[];
     const fresh=chat.filter(m=>!m.sys&&m.id!==r.clan.me&&(!lastMid||m.ts>lastMid.ts));
     if(!onClan&&fresh.length&&chat.length>before)notifyClanChat(r.clan,fresh[fresh.length-1]);
@@ -11440,16 +11513,21 @@ async function renderFriend(){
       return;}
   }
   const f=frCache||{friends:[],reqIn:[],reqOut:[],me:{}};
-  const mp=monthPerf();
-  const rank=[...(f.friends||[]),{id:currentUser,name:(f.me&&f.me.name)||currentUser,rate:mp.rate,msg:(f.me&&f.me.msg)||'',tr:tradeLog.length,ts:Date.now(),self:1}]
-    .sort((a,z)=>(z.rate??-1e9)-(a.rate??-1e9));
+  const mp=monthPerf(), ap=acctPerf();
+  /* [v18.2.4] 내 줄은 이 기기의 실계좌·실시세로 즉시 계산 — 내 자산 탭과 같은 값 */
+  const selfM={id:currentUser,name:(f.me&&f.me.name)||currentUser,
+    rate:Math.round(ap.rate*100)/100,mrate:Math.round(mp.rate*100)/100,mrateKind:'month',
+    msg:(f.me&&f.me.msg)||'',tr:ap.trades,hold:ap.hold,holds:ap.holds,ts:Date.now(),self:1};
+  const selfRate=perfOf(selfM), selfDir=perfDir(selfRate);
+  const rank=[...(f.friends||[]),selfM].sort((a,z)=>(perfOf(z)??-1e9)-(perfOf(a)??-1e9));
+  const frDraft=($('frIdIn')&&$('frIdIn').value)||'';
   el.innerHTML=`
     <div class="g2-fr-hero">
       <div class="g2-fr-me">
         <span class="g2-fr-av">${avatarOf((f.me&&f.me.name)||currentUser)}</span>
         <div class="g2-fr-idb"><b>${(f.me&&f.me.name)||currentUser}</b>
           <button class="g2-fr-code" id="frIdCopy" title="탭하면 복사">@${currentUser} <i>복사</i></button></div>
-        <div class="g2-fr-rate"><span>이번 달 수익률</span><b class="num ${mp.rate>=0?'up':'down'}">${pctS(mp.rate)}</b><em>자동 반영</em></div>
+        <div class="g2-fr-rate"><span>${clanBasis==='month'?'이번 달 수익률':'누적 수익률'}</span><b class="num ${selfDir}">${pctS(selfRate)}</b><em>실시간 자동 반영</em></div>
       </div>
       <div class="g2-fr-search">
         <span class="g2-fr-si" aria-hidden="true">🔎</span>
@@ -11460,21 +11538,29 @@ async function renderFriend(){
     ${(f.reqIn&&f.reqIn.length)?`<div class="g2-sec-h"><b>받은 친구 신청</b><span>${f.reqIn.length}건</span></div>
       <div class="g2-list-card">${f.reqIn.map(x=>`<div class="g2-lrow"><span class="g2-lrow-av">${avatarOf(x.name)}</span><div class="g2-lrow-b"><b>${htmlEsc(x.name)}</b><span>@${x.id}</span></div>
         <span class="fr-btns g2-lrow-btns"><button class="fr-ok g2-mini ok" data-ac="${x.id}">수락</button><button class="fr-no g2-mini" data-rj="${x.id}">거절</button></span></div>`).join('')}</div>`:''}
-    <div class="g2-sec-h"><b>친구 수익률 랭킹</b><span>${mp.ym} · 월초 자산 대비</span></div>
-    ${rank.length>1?`<div class="g2-fr-rank">${rank.map((x,i)=>`
+    <div class="g2-sec-h"><b>친구 수익률 랭킹</b><span>${mp.ym} · ${clanBasis==='cum'?'누적 평가손익 기준':'월초 자산 대비'}</span></div>
+    ${perfSegHTML()}
+    <div class="perf-note">${perfNoteText()}</div>
+    ${rank.length>1?`<div class="g2-fr-rank">${rank.map((x,i)=>{
+      const r=perfOf(x), d=perfDir(r);
+      const other=perfOf(x,clanBasis==='month'?'cum':'month');
+      return `
       <div class="g2-fr-row${x.self?' me':''}">
         <span class="g2-fr-med">${i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i>${i+1}</i>`}</span>
         <span class="g2-fr-av sm">${avatarOf(x.name)}</span>
         <div class="g2-fr-rowb"><b>${htmlEsc(x.name)}${x.self?' <i class="cr-l">나</i>':''}</b>
-          <span>${x.msg?`“${htmlEsc(x.msg)}”${(x.tr||x.ts)?' · ':''}`:''}${x.tr?x.tr+'건':''}${x.ts?` · ${agoStr2(x.ts)}`:''}</span></div>
-        <span class="g2-fr-pill num ${x.rate==null?'':(x.rate>=0?'up':'down')}">${x.rate==null?'미집계':pctS(x.rate)}</span>
+          <span>${x.msg?`“${htmlEsc(x.msg)}” · `:''}보유 ${x.hold||0}종목${x.tr?` · ${x.tr}건`:''}${x.ts?` · ${agoStr2(x.ts)}`:''}</span>
+          <span class="fr-sub2">${clanBasis==='cum'?'이번 달':'누적'} <b class="num ${perfDir(other)}">${perfPct(other)}</b></span></div>
+        <span class="g2-fr-pill num ${d}">${perfPct(r)}</span>
         ${x.self?'':`<i class="cr-x g2-fr-x" data-del="${x.id}" title="친구 삭제">✕</i>`}
-      </div>`).join('')}</div>`
+      </div>`;}).join('')}</div>`
       :`<div class="g2-empty-card"><div class="g2-ev-art" aria-hidden="true"><svg viewBox="0 0 140 78"><circle cx="56" cy="36" r="16" fill="var(--mint-soft)"/><circle cx="88" cy="36" r="16" fill="var(--mint-line)"/><rect x="34" y="56" width="76" height="9" rx="4.5" fill="var(--mint-soft)"/></svg></div><b>아직 친구가 없어요</b><span>위에서 아이디로 신청해 보세요!</span></div>`}
     ${(f.reqOut&&f.reqOut.length)?`<div class="g2-sec-h"><b>보낸 신청</b><span>${f.reqOut.length}건</span></div>
       <div class="g2-list-card">${f.reqOut.map(x=>`<div class="g2-lrow"><span class="g2-lrow-av">${avatarOf(x.name)}</span><div class="g2-lrow-b"><b>${htmlEsc(x.name)}</b><span>@${x.id}</span></div>
         <button class="fr-no g2-mini" data-cx="${x.id}">취소</button></div>`).join('')}</div>`:''}
     <div class="g2-note">친구에게는 <b>이름·이번 달 수익률·상태 메시지·체결 건수</b>만 공개되고 자산 금액은 공유되지 않습니다.</div>`;
+  try{ perfWireSeg(el.querySelector('.perf-seg'),()=>renderFriend()); }catch(e){}
+  if(frDraft&&$('frIdIn'))$('frIdIn').value=frDraft;
   $('frIdCopy').onclick=()=>{try{navigator.clipboard.writeText(currentUser);toast('buy','아이디 복사',currentUser);}catch(e){}};
   $('frAddGo').onclick=async()=>{
     const t=($('frIdIn').value||'').trim();
@@ -11493,15 +11579,36 @@ async function renderFriend(){
 }
 function frAutoSync(force){
   if(!currentUser)return;
-  const mp=monthPerf();
-  const moved=_frRate==null||Math.abs(mp.rate-_frRate)>=0.03;
+  const mp=monthPerf(), ap=acctPerf();
+  const bookSig=ap.hold+'|'+ap.trades+'|'+ap.holds.map(h=>h.c).join(',');
+  const moved=_frRate==null||Math.abs(mp.rate-_frRate)>=0.10
+    ||_frCrate==null||Math.abs(ap.rate-_frCrate)>=0.10||_frBookSig!==bookSig;
   if(!force&&!moved&&Date.now()-_frAt<10*60e3)return;
   if(!force&&Date.now()-_frAt<25e3)return;
-  _frRate=mp.rate;_frAt=Date.now();
-  frCall('sync',{rate:mp.rate,msg:(frCache&&frCache.me&&frCache.me.msg)||'',tr:tradeLog.length}).then(r=>{
-    if(r&&r.ok){frCache=r;frDot();if(currentView==='friend')renderFriend();}});
+  _frRate=mp.rate;_frCrate=ap.rate;_frBookSig=bookSig;_frAt=Date.now();
+  frCall('sync',{rate:mp.rate,crate:Math.round(ap.rate*100)/100,msg:(frCache&&frCache.me&&frCache.me.msg)||'',tr:ap.trades}).then(r=>{
+    if(r&&r.ok){frCache=r;frDot();
+      if(currentView==='friend'&&!friendBodyBusy())renderFriend();}});
+}
+let _frCrate=null,_frBookSig=null,_frLiveAt=0,_frPollAt=0;
+function friendBodyBusy(){
+  const el=$('friendBody'); if(!el)return false;
+  const a=document.activeElement;
+  return !!(a&&el.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+function friendLivePaint(){
+  if(currentView!=='friend'||!frCache)return;
+  const now=Date.now(); if(now-_frLiveAt<900)return; _frLiveAt=now;
+  if(friendBodyBusy())return;
+  try{ renderFriend(); }catch(e){}
 }
 setInterval(()=>{try{frAutoSync(false);}catch(e){}},60e3);
+/* [v18.2.4] 친구 화면을 보는 동안 12초마다 서버 평가를 다시 받아 온다(친구 수익률·보유·체결) */
+setInterval(()=>{try{
+  if(!currentUser||currentView!=='friend'||document.hidden||!frCache)return;
+  if(Date.now()-_frPollAt<12e3)return; _frPollAt=Date.now();
+  frCall('get',{}).then(r=>{ if(r&&r.ok){ frCache=r; frDot(); if(currentView==='friend'&&!friendBodyBusy())renderFriend(); } });
+}catch(e){}},3000);
 setTimeout(()=>{try{if(currentUser)frAutoSync(true);}catch(e){}},6000);
 /* ══ [v2.5] 신규 기능 렌더러 묶음 ══ */
 /* 비교함(최대 4종목) */
@@ -11966,6 +12073,69 @@ function monthPerf(){
   let mb=userPrefs.monthBase;
   if(!mb||mb.ym!==ym||!(mb.base>0)){mb={ym,base:cur};userPrefs.monthBase=mb;savePrefs();return {ym,rate:0,base:cur};}
   return {ym,rate:mb.base?(cur-mb.base)/mb.base*100:0,base:mb.base};
+}
+/* ══ [v18.2.4] 계좌 누적 수익률 — 내 자산 탭과 같은 계산 ═════════════════════════
+   누적 수익률 = Σ(평가금액 − 매입원금) ÷ 매입원금   (보유 0종목이면 0.00%)
+   · 내 자산 탭의 '수익률'(평가손익 ÷ 매입원금)과 같은 식·같은 가격(livePx)을 쓴다.
+   · 클랜·친구는 전 계좌 합계(v5.03). 계좌가 하나면 내 자산 탭과 소수점까지 같다.
+   · 보유 목록·BEST/WORST·체결 수도 여기서 한 번에 뽑아 클랜·친구가 같은 값을 쓴다. */
+function acctPerf(){
+  const num=(v)=>{const n=Number(v);return isFinite(n)?n:0;};
+  let fx=0; try{ fx=num(usFx()); }catch(e){}
+  const map={};
+  for(const b of allBooks()){
+    for(const h of (b.holdings||[])){
+      if(!h||!h.code)continue; const q=num(h.qty); if(q<=0)continue;
+      const cd=String(h.code).toUpperCase();
+      const cur=map[cd]||(map[cd]={code:cd,qty:0,cost:0,us:h.us?1:0});
+      cur.qty+=q; cur.cost+=num(h.avg)*q; cur.us=h.us?1:0;
+    }
+  }
+  let cost=0,ev=0; const rated=[],unrated=[];
+  for(const cd in map){
+    const m=map[cd]; const avg=m.qty?m.cost/m.qty:0;
+    const nm=m.us?((usMeta[cd]&&usMeta[cd].kr)||cd):(nmText(cd)||cd);
+    if(m.us&&!(fx>0)){ unrated.push({c:cd,n:nm,r:null,us:1}); continue; }
+    const px=num(livePx(cd,avg))||avg;
+    const mul=m.us?fx:1;
+    const c=avg*m.qty*mul, v=px*m.qty*mul;
+    cost+=c; ev+=v;
+    const r=c>0?(v/c-1)*100:0;
+    rated.push({c:cd,n:nm,r:Math.round(r*100)/100,us:m.us?1:0});
+  }
+  rated.sort((a,b)=>b.r-a.r);
+  const holds=rated.concat(unrated);
+  const pnl=ev-cost;
+  return {rate:cost>0?pnl/cost*100:0, pnl, cost, ev,
+    holds, hold:holds.length,
+    best:rated[0]||null, worst:rated.length>1?rated[rated.length-1]:null,
+    trades:allTrades().length};
+}
+/* 수익률 기준 — 누적(기본, 내 자산 탭과 같은 값) | 이번 달(월초 총자산 대비) */
+let clanBasis='cum';
+try{ const _pb=localStorage.getItem('perfBasis'); if(_pb==='month'||_pb==='cum')clanBasis=_pb; }catch(e){}
+function setPerfBasis(b){ clanBasis=(b==='month')?'month':'cum'; try{ localStorage.setItem('perfBasis',clanBasis); }catch(e){} }
+function perfPct(n){ return n==null?'—':pctS(n); }
+function perfDir(n){ return n==null?'flat':dirOf(n); }
+function perfOf(m,basis){
+  if(!m)return null;
+  const b=basis||clanBasis;
+  if(b==='month'){ const v=(m.mrate!=null)?m.mrate:m.rate; return v==null?null:+v; }
+  const v=(m.rate!=null)?m.rate:null; return v==null?null:+v;
+}
+function perfSegHTML(){
+  return `<div class="perf-seg" role="tablist" aria-label="수익률 기준">`+
+    `<button type="button" data-pb="cum" class="${clanBasis==='cum'?'on':''}" role="tab" aria-selected="${clanBasis==='cum'}">누적 수익률</button>`+
+    `<button type="button" data-pb="month" class="${clanBasis==='month'?'on':''}" role="tab" aria-selected="${clanBasis==='month'}">이번 달</button></div>`;
+}
+function perfNoteText(){
+  return clanBasis==='cum'
+    ? '누적 = 보유 평가손익 ÷ 매입원금 · 내 자산 탭과 같은 계산'
+    : '이번 달 = 월초 총자산 대비 · 월초 기록이 없는 멤버는 누적 평가수익률';
+}
+function perfWireSeg(root,onChange){
+  if(!root)return;
+  root.querySelectorAll('[data-pb]').forEach(b=>b.onclick=()=>{ setPerfBasis(b.dataset.pb); try{onChange&&onChange();}catch(e){} });
 }
 /* ── [v2.5] 초성 검색 ── */
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -28785,12 +28955,19 @@ function wireCouponAdmin(){
             const used=`${x.used||0}/${x.maxUse||1}`;
             const done=(x.used||0)>=(x.maxUse||1);
             const exp=x.expireAt&&Date.now()>x.expireAt;
+            /* [v18.2.4] 누가 언제 썼는지 — 발급 현황만 보고 1초에 확인 */
+            const _um={}; (x.uses||[]).forEach(u=>{ if(u&&u.id)_um[String(u.id).toLowerCase()]=u.at; });
+            const _who=(x.usedBy||[]).map(id=>{
+              const at=_um[String(id).toLowerCase()];
+              const ts=at?new Date(at).toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+              return `<span>👤 ${htmlEsc(id)}${ts?` · ${ts}`:''}</span>`;}).join('');
             return `<div class="cpn-item${done||exp?' off':''}">
               <code>${htmlEsc(x.code)}</code>
               <span class="cpn-tag">${TIER_NAME_C[x.tier]||x.tier}</span>
               <span>${d}</span>
               <span class="cpn-used">${used}${done?' · 소진':''}${exp?' · 기간만료':''}</span>
               ${x.memo?`<em>${htmlEsc(x.memo)}</em>`:''}
+              ${_who?`<div class="cpn-by">${_who}</div>`:''}
             </div>`;}).join('')}</div>`);
       }else cpMsg('cpOut',`<b>${htmlEsc((j&&j.msg)||'불러오지 못했습니다')}</b>`,true);
     }catch(e){ cpMsg('cpOut','<b>연결에 실패했습니다</b>',true); }

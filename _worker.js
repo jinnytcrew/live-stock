@@ -1,12 +1,15 @@
 var BUNDLED_VERSION = {
-  version: "18.2.3",
-  releasedAt: "2027-01-01 23:15",
+  version: "18.2.4",
+  releasedAt: "2027-01-01 23:55",
   notes: [
-    "📊 v18.2.3 — 모바일 보유 종목 카드형 리뉴얼 · 좌우 스크롤 0px · 모든 값 한눈에",
-    "900px 미만 보유 종목 — 9열 가로 스크롤 표 → 카드형(상단 종목·평가금액·평가손익(+수익률) · 하단 수량·평단·현재가·비중 4칸 균등 · 맨 아래 3px 비중 바)",
-    "'좌우로 밀면 평단·평가금액·비중·봉까지 보입니다 →' 안내문 모바일 숨김",
-    "행 클릭(종목 상세·해외 openUS)·시세 틱 모션 그대로 · 데스크톱(900px 이상) 기존 넓은 표 유지",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 814 · SW v10.80"
+    "🛠 v18.2.4 — 클랜·친구 수익률·보유 실시간 동기화 — 미집계·옛 보유 잔존 수정",
+    "클랜·친구 수익률은 누적(보유 평가손익 ÷ 매입원금)이 기본 · [누적 수익률 | 이번 달] 토글 · 0.00% 는 중립 회색",
+    "멤버 계좌와 그 순간 시세로 서버가 직접 계산 — 새 달·미접속 멤버도 미집계 없이 정확한 수익률",
+    "보유 초기화·거래가 클랜 재접속 없이도 반영 — 낡은 보유 스냅샷 정합성 보정(바뀔 때만 1회 쓰기)",
+    "친구 랭킹도 친구 계좌를 직접 평가 — 수익률·보유 종목 수·체결·최근 활동 12초 폴링과 시세 틱마다 갱신",
+    "내 줄은 이 기기 실계좌·실시세로 즉시 덮어써 내 자산 탭과 소수점까지 일치 · 클랜 평균·최고·미션 4종 실시간 재계산",
+    "명예의 전당 탭바 가림 수정 · KV 쓰기는 실제 변경 때만(해시 비교 · 0.10%p · 25초 throttle) · 점검 모드(sys:maintenance) 미변경 · 캐시 키 815 · SW v10.81",
+    "이용권 코드 등록 뒤 회원 등급이 Free 로 사라지던 버그 수정 — 계정 두 자리 모두 저장 · 발급 현황에 사용 계정·시각 표시 · 관리자 탭바 겹침 수정"
   ]
 };
 
@@ -7783,10 +7786,20 @@ async function accSave(st, id, acc) {
     const pk = accKeyOf(key);
     await kvPutIfChanged((k, b) => st.set(k, b), (k) => st.get(k), pk, body);
   } catch (e) { return false; }
-  /* [v16.8] 반대 접두사에도 같은 내용을 남겨 두 라우트가 항상 같은 등급을 본다.
-     첫 번째 키는 위에서 이미 썼으므로 건너뛴다(예전에는 같은 키를 한 번 더 썼다). */
+  /* ══ [v18.2.4] 두 자리(live-accounts:acc:<id> · app:acc:<id>)에 같은 내용을 남긴다 ══
+     [무엇이 문제였나] 여기서는 mk[1](app:acc:<id>)만 거울처럼 썼다. 그런데 쿠폰 라우트
+     (/api/coupon)는 store 가 app 접두사라 st.set(acc:<id>) 가 이미 app:acc 에 쓰고,
+     live-accounts:acc 에는 등급이 전혀 가지 않았다. 그러다 그 사람이 클랜 가입 등으로
+     live-accounts 쪽 accSave 를 부르면 낡은(등급 없는) 사본이 app:acc 까지 덮어써
+     '코드는 소진됐는데 회원 목록엔 Free'가 됐다(2027-01-01 meidel1205@gmail.com 제보).
+     [고침] 어느 쪽 store 로 부르든 두 자리를 같은 내용으로 맞춘다. 내용이 같으면
+     kvPutIfChanged 가 건너뛰므로 추가 쓰기는 없다. */
   try {
-    if (KV) await kvPutIfChanged((k, b) => KV.put(k, b), (k) => KV.get(k), mk[1], body);
+    if (KV) {
+      for (const kk of mk) {
+        try { await kvPutIfChanged((k, b) => KV.put(k, b), (k) => KV.get(k), kk, body); } catch (e) {}
+      }
+    }
   } catch (e) {}
   await accIndex(st, key, acc);
   _accSig[key] = body;
@@ -8185,6 +8198,10 @@ var clan_default = async (req2) => {
       /* [v17.8.41] 서버가 멤버 계좌를 직접 평가해 '미집계'를 없앤다 */
       let lv1 = null;
       try { lv1 = await clanLiveEval(st, c, db); } catch (e) { lv1 = null; }
+      /* [v18.2.4] 계좌가 그 뒤에 바뀌었는데 멤버 스냅샷이 낡았으면 저장된 값도 맞춘다
+         — 보유 초기화·거래 뒤에 그 사람이 클랜을 다시 열지 않아도 옛 보유가 남지 않게.
+         바뀐 게 있을 때만 1회 쓴다(snapAt 으로 표시해 되풀이하지 않는다). */
+      if (lv1) { try { if (reconcileClanSnap(c, lv1)) await saveClan(c, { index: false }); } catch (e) { } }
       return json2({ ok: true, clan: pub(c, uid, lv1) });
     }
     if (act === "create") {
@@ -8252,6 +8269,8 @@ var clan_default = async (req2) => {
       const m = c.members[uid] || { name: uname, role: "", joinedAt: Date.now() };
       m.name = uname;
       if (b.rate != null && isFinite(+b.rate)) m.rate = Math.max(-99, Math.min(999, Math.round(+b.rate * 100) / 100));
+      /* [v18.2.4] 누적 수익률(평가손익 ÷ 매입원금)도 함께 받는다 — 기본 표시이자 폴백 */
+      if (b.crate != null && isFinite(+b.crate)) m.crate = Math.max(-99, Math.min(999, Math.round(+b.crate * 100) / 100));
       if (b.msg !== void 0) m.msg = clip(b.msg, 30);
       if (b.tr != null && isFinite(+b.tr)) m.tr = Math.max(0, Math.min(999999, Math.round(+b.tr)));
       if (b.hold != null && isFinite(+b.hold)) m.hold = Math.max(0, Math.min(999, Math.round(+b.hold)));
@@ -8270,11 +8289,11 @@ var clan_default = async (req2) => {
       if (b.worst !== void 0) m.worst = pick(b.worst);
       /* [v7.8] 클랜도 같은 이유로 매번 저장하고 있었다 — 바뀐 게 있을 때만 쓴다 */
       const now2 = Date.now();
-      const changed2 = JSON.stringify({ r: m.rate, s: m.msg, t: m.tr, h: m.hold,
-        hs: m.holds, b: m.best, w: m.worst }) !== (m._sig || "");
+      const _sigNow = JSON.stringify({ r: m.rate, s: m.msg, t: m.tr, h: m.hold,
+        hs: m.holds, b: m.best, w: m.worst, c: m.crate });
+      const changed2 = _sigNow !== (m._sig || "");
       if (changed2 || now2 - (m.updatedAt || 0) > 30 * 60 * 1000) {   /* (v17.8.50) 5분→30분 — 앱을 켜 둔 것만으로 쓰기가 나가던 길 */
-        m._sig = JSON.stringify({ r: m.rate, s: m.msg, t: m.tr, h: m.hold,
-          hs: m.holds, b: m.best, w: m.worst });
+        m._sig = _sigNow;
         m.updatedAt = now2;
         c.members[uid] = m;
         await saveClan(c);
@@ -8499,7 +8518,9 @@ async function touchIndex(st, c) {
     /* 탐색 목록에 실제로 보이는 값이 그대로면 다시 쓰지 않는다 */
     const prev = idx[c.cid];
     const ms = Object.values(c.members || {});
-    const rated = ms.filter((m) => m.rate != null);
+    /* [v18.2.4] 탐색 목록의 평균도 기본 기준(누적)을 쓴다 */
+    const _rOf = (m) => (m.crate != null && isFinite(+m.crate)) ? +m.crate : m.rate;
+    const rated = ms.filter((m) => _rOf(m) != null);
     idx[c.cid] = {
       cid: c.cid,
       name: c.name,
@@ -8507,7 +8528,7 @@ async function touchIndex(st, c) {
       intro: c.intro || "",
       open: c.open !== false,
       n: ms.length,
-      avg: rated.length ? Math.round(rated.reduce((a, m) => a + m.rate, 0) / rated.length * 100) / 100 : null,
+      avg: rated.length ? Math.round(rated.reduce((a, m) => a + _rOf(m), 0) / rated.length * 100) / 100 : null,
       lv: levelOf(c),
       at: Date.now()
     };
@@ -8569,7 +8590,8 @@ function missionsOf(c, ms, avg2) {
   return [
     { k: "\uBA64\uBC84 \uBAA8\uC73C\uAE30", cur: ms.length, goal: 5, unit: "\uBA85" },
     { k: "\uD074\uB79C \uB204\uC801 \uCCB4\uACB0", cur: trades, goal: 100, unit: "\uAC74" },
-    { k: "\uC218\uC775\uB960 \uB4F1\uB85D \uBA64\uBC84", cur: rated, goal: Math.max(3, Math.ceil(ms.length * 0.6)), unit: "\uBA85" },
+    /* [v18.2.4] 누적 수익률은 보유 0종목이어도 0.00% 로 집계되므로 '등록 멤버'는 곧 전원이다 */
+    { k: "\uC218\uC775\uB960 \uB4F1\uB85D \uBA64\uBC84", cur: rated, goal: Math.max(1, ms.length), unit: "\uBA85" },
     { k: "\uD074\uB79C \uD3C9\uADE0 \uC218\uC775\uB960", cur: avg2 == null ? 0 : Math.max(0, Math.round(avg2 * 10) / 10), goal: c.goal || 5, unit: "%" }
   ].map((x) => ({ ...x, done: x.cur >= x.goal }));
 }
@@ -8582,7 +8604,38 @@ function missionsOf(c, ms, avg2) {
      · BEST/WORST 를 계산해 채운다. 시세는 종목을 모아 한 번에 받아 온다.
    · 멤버가 직접 올린 값(m.rate)이 있으면 그것을 우선한다(본인 화면과 같음).
    · 서버 계산값으로 채운 항목은 rateSrc:'srv' 로 표시한다. */
-var _clanEvalMem = {};
+/* ══ [v18.2.4] 클랜·친구 공용 — 계좌 실시간 평가 ═══════════════════════════════
+   [무엇이 문제였나]
+   ① 클랜 리그·친구 랭킹이 '월초 총자산 대비'(prefs.monthBase)만 수익률로 썼다.
+      새 달이 막 시작되면 모두의 monthBase 가 그날 총자산으로 다시 잡혀 전원 0.00% 가
+      되고(내 계좌는 +4.94% 인데 리그엔 0.00%), 그 달에 앱을 안 켠 멤버는 monthBase 가
+      지난달 그대로라 계산이 안 돼 rate=null → '미집계'가 됐다.
+   ② 멤버가 자기 화면에서 올려 둔 스냅샷(m.holds·m.best·m.rate)을 서버 평가보다
+      먼저 썼다. 보유 종목을 초기화해도 그 사람이 다시 클랜을 열지 않으면 옛 보유가
+      그대로 남았다(이정현 님 상세의 삼성전자 -27.83%).
+   ③ 친구 랭킹은 상대가 마지막으로 올린 숫자(fr:<id>.profile)만 읽어서, 그 뒤에 바뀐
+      계좌(초기화·체결·시세)가 전혀 반영되지 않았다.
+   [고침]
+   · 멤버의 저장된 계좌(usr:<id>)와 그 순간의 시세로 누적 수익률을 직접 계산한다.
+       누적 = Σ(평가금액 − 매입원금) ÷ 매입원금    ← 내 자산 탭의 수익률과 같은 식
+       (보유 0종목이면 0.00% — 미집계가 아니다)
+   · 이번 달 수익률 = (현재 총자산 − 월초 기록) ÷ 월초 기록. 그 달 월초 기록이 없으면
+     누적 평가수익률로 대신한다(미집계를 만들지 않는다).
+   · 클랜·친구 모두 이 평가값을 쓴다. 자기 자신은 화면이 로컬 실계좌·실시세로 덮어쓴다.
+   · 가격은 앱의 보유 평가(dispQuote)와 같은 값을 고른다 — 정규장이면 KRX 현재가,
+     그 밖에는 NXT 마지막 체결가 → KRX 종가 순.
+   · 결과는 8초만 메모리에 둔다. 값이 그대로면 KV 에 쓰지 않는다(쓰기는 sync 때 해시 비교). */
+var _clanEvalMem = {};               /* (구) 클랜 단위 캐시 — 다른 곳에서 읽지 않는다 */
+var _acctEvalMem = {};               /* id → { at, v }  계좌 평가 결과(짧은 TTL) */
+var ACCT_EVAL_TTL = 8000;
+/* 앱의 보유 평가(dispQuote)가 고르는 가격과 같은 값 */
+function afDispPx(q) {
+  if (!q) return 0;
+  if (q.regular) return q.reg > 0 ? q.reg : (q.price > 0 ? q.price : 0);
+  if (q.over > 0) return q.over;                      /* NXT 마지막 체결가 (장 마감 뒤 통합가) */
+  if (q.reg > 0) return q.reg;
+  return q.price > 0 ? q.price : 0;
+}
 function usrBooksOf(u) {
   const out = [];
   if (!u || typeof u !== "object") return out;
@@ -8611,113 +8664,187 @@ function usrTradeCount(u) {
   }
   return n;
 }
-async function clanLiveEval(st, c, db) {
-  const uids = Object.keys(c.members || {});
-  if (!uids.length) return null;
-  const mem = _clanEvalMem[c.cid];
-  if (mem && Date.now() - mem.at < 60000) return mem.m;
+function _rate2(x) {
+  if (x == null || !isFinite(+x)) return null;
+  return Math.max(-99, Math.min(999, Math.round(+x * 100) / 100));
+}
+/* 계좌 문서 하나 → 수익률·보유·체결 (금액은 밖으로 내보내지 않는다) */
+function acctEvalCompute(u, quotes, fx, ym) {
+  if (!u || typeof u !== "object") return null;
+  const byCode = {};
+  let cashTot = 0, usdTot = 0;
+  for (const b of usrBooksOf(u)) {
+    cashTot += Math.max(0, +b.cash || 0);
+    usdTot += Math.max(0, +b.usdCash || 0);
+    for (const h of (b.holdings || [])) {
+      if (!h || !h.code) continue;
+      const qty = Number(h.qty) || 0;
+      if (!(qty > 0)) continue;
+      const cd = String(h.code).toUpperCase();
+      const avg = Number(h.avg) || 0;
+      const isUs = !!h.us;
+      const cur = byCode[cd] || (byCode[cd] = { c: cd, n: "", us: isUs ? 1 : 0, qty: 0, cost: 0 });
+      cur.qty += qty;
+      cur.cost += avg * qty * (isUs ? (fx || 0) : 1);
+      const nm = String(h.name || "").trim();
+      if (!cur.n && nm) cur.n = nm;
+    }
+  }
+  let holdCost = 0, holdVal = 0, holdN = 0;
+  const rated = [], unrated = [];
+  for (const cd of Object.keys(byCode)) {
+    const h = byCode[cd];
+    holdN++;
+    const q = quotes[cd];
+    const px = q && q.px > 0 ? q.px : 0;
+    const mul = h.us ? (fx || 0) : 1;
+    const nm = String(h.n || (q && q.name) || "").trim() || cd;
+    if (!px || !mul || !(h.cost > 0)) { unrated.push({ c: cd, n: nm.slice(0, 14), r: null, us: h.us }); continue; }
+    const cost = h.cost, val = px * h.qty * mul;
+    holdCost += cost; holdVal += val;
+    rated.push({ c: cd, n: nm.slice(0, 14), r: Math.round((val / cost - 1) * 100 * 100) / 100, us: h.us });
+  }
+  rated.sort((a, b) => b.r - a.r);
+  const holds = rated.concat(unrated).slice(0, 12);
+  const assets = cashTot + (fx ? usdTot * fx : 0) + holdVal;
+  const pnl = holdVal - holdCost;
+  const cRate = holdCost > 0 ? (pnl / holdCost) * 100 : 0;      /* 누적 — 보유 0종목이면 0.00% */
+  const mb = u.prefs && u.prefs.monthBase;
+  let mRate, mRateKind;
+  if (mb && String(mb.ym || "").slice(0, 7) === ym && +mb.base > 0 && assets > 0) {
+    mRate = (assets - +mb.base) / +mb.base * 100; mRateKind = "month";
+  } else {
+    mRate = cRate; mRateKind = "cum";                           /* 월초 기록이 없으면 누적 기준 */
+  }
+  return {
+    cRate: _rate2(cRate), mRate: _rate2(mRate), mRateKind,
+    hold: holdN, holds,
+    best: rated.length ? rated[0] : null,
+    worst: rated.length > 1 ? rated[rated.length - 1] : null,
+    tr: usrTradeCount(u), srcAt: +u.savedAt || 0,
+    assets: Math.round(assets), cost: Math.round(holdCost), pnl: Math.round(pnl)
+  };
+}
+/* 여러 사람의 계좌를 한 번에 — 시세는 종목을 모아 한 번만 받는다 */
+async function acctEvalMany(store, ids, db) {
+  const out = {}, need = [], now = Date.now();
+  for (const id of (ids || [])) {
+    if (!id) continue;
+    const c = _acctEvalMem[id];
+    if (c && now - c.at < ACCT_EVAL_TTL) out[id] = c.v;
+    else if (!need.includes(id)) need.push(id);
+  }
+  if (!need.length) return out;
   const docs = {};
   try {
-    const store = (st && st.acc) ? st.acc : st;          /* stores() 는 {acc, clan} 를 준다 */
-    const got = await Promise.all(uids.map((id) => usrLoad(store, id, db).catch(() => null)));
-    uids.forEach((id, i) => { if (got[i]) docs[id] = got[i]; });
+    const got = await Promise.all(need.map((id) => usrLoad(store, id, db).catch(() => null)));
+    need.forEach((id, i) => { if (got[i] && typeof got[i] === "object") docs[id] = got[i]; });
   } catch (e) { }
   const krSet = {}, usSet = {};
   Object.values(docs).forEach((u) => {
     usrBooksOf(u).forEach((b) => (b.holdings || []).forEach((h) => {
       if (!h || !h.code || !(Number(h.qty) > 0)) return;
       const code = String(h.code).toUpperCase();
-      if (h.us) usSet[code] = 1;
-      else if (/^[0-9]{6}$/.test(code)) krSet[code] = 1;
+      if (h.us) usSet[code] = 1; else krSet[code] = 1;
     }));
   });
   const krCodes = Object.keys(krSet).slice(0, 40);
   const usCodes = Object.keys(usSet).slice(0, 12);
   const quotes = {};
-
   try {
-    if (krCodes.length) { const q = await afKrQuotes(krCodes); Object.keys(q).forEach((k) => { quotes[k] = q[k]; }); }
+    if (krCodes.length) {
+      const q = await afKrQuotes(krCodes);
+      Object.keys(q).forEach((k) => { const qq = q[k]; if (qq) quotes[k] = { px: afDispPx(qq), name: qq.name || "" }; });
+    }
   } catch (e) { }
   let fx = null;
   if (usCodes.length) {
     try { fx = await afFxRate(); } catch (e) { fx = null; }
-    if (fx) { try { const q = await afUsQuotes(usCodes); Object.keys(q).forEach((k) => { quotes[k] = q[k]; }); } catch (e) { } }
+    if (fx) { try { const q = await afUsQuotes(usCodes); Object.keys(q).forEach((k) => { const qq = q[k]; if (qq && qq.price > 0) quotes[k] = { px: qq.price, name: qq.name || "" }; }); } catch (e) { } }
   }
   const ym = (function () { const k = new Date(Date.now() + 9 * 36e5); return k.getUTCFullYear() + "-" + pad2(k.getUTCMonth() + 1); })();
-  const out = {};
-  for (const id of uids) {
-    const u = docs[id];
-    if (!u) continue;
-    let assets = 0, holdCost = 0, holdVal = 0, holdN = 0;
-    const holds = [];
-    for (const b of usrBooksOf(u)) {
-      assets += Math.max(0, +b.cash || 0);
-      if (fx && +b.usdCash) assets += Math.max(0, +b.usdCash) * fx;
-      for (const h of (b.holdings || [])) {
-        if (!h || !h.code || !(Number(h.qty) > 0)) continue;
-        const q = quotes[String(h.code).toUpperCase()];
-        const px = (q && q.price > 0) ? q.price : 0;
-        const avg = Number(h.avg) || 0;
-        const mul = h.us ? (fx || 0) : 1;
-        if (!px || !mul) continue;
-        holdCost += avg * Number(h.qty) * mul;
-        holdVal += px * Number(h.qty) * mul;
-        holdN++;
-        const r = avg > 0 ? (px / avg - 1) * 100 : 0;
-        /* ══ [v17.8.42] 클랜 멤버 상세에 종목 코드가 그대로 뜨던 문제 ═══════════
-           [증상] 사용자 사진(2026-11-26): 이정현 님 상세의 '수익률 BEST'와
-           '보유 종목'에 003930 대신 '005930'이 표시됐다.
-           [원인] 보유 기록에 name 이 없으면 코드를 이름처럼 넘겼다(사진의 005930).
-           [고침] 시세 응답의 종목명(afPickQuote.name — 국내·해외 모두 있음)으로
-           채우고, 화면이 직접 이름을 찾을 수 있도록 코드(c)도 함께 보낸다. */
-        const cd = String(h.code).toUpperCase();
-        const nm = String(h.name || (q && q.name) || "").trim() || cd;
-        holds.push({ c: cd, n: nm.slice(0, 14), r: Math.round(r * 100) / 100, us: h.us ? 1 : 0 });
-      }
-    }
-    assets += holdVal;
-    const mb = u.prefs && u.prefs.monthBase;
-    let rate = null;
-    if (mb && String(mb.ym || "").slice(0, 7) === ym && +mb.base > 0 && assets > 0) rate = (assets - +mb.base) / +mb.base * 100;
-    else if (holdCost > 0) rate = (holdVal - holdCost) / holdCost * 100;      /* 달 기준을 모를 때: 보유 평가손익률 */
-    holds.sort((a, b) => b.r - a.r);
-    out[id] = {
-      rate: rate == null ? null : Math.max(-99, Math.min(999, Math.round(rate * 100) / 100)),
-      rateKind: (mb && String(mb.ym || "").slice(0, 7) === ym) ? "month" : "hold",
-      tr: usrTradeCount(u), hold: holdN,
-      holds: holds.slice(0, 12),
-      best: holds.length ? holds[0] : null,
-      worst: holds.length > 1 ? holds[holds.length - 1] : null,
-      assets: Math.round(assets), at: Date.now()
-    };
+  for (const id of need) {
+    let v = null;
+    try { v = docs[id] ? acctEvalCompute(docs[id], quotes, fx, ym) : null; } catch (e) { v = null; }
+    _acctEvalMem[id] = { at: now, v };
+    out[id] = v;
   }
-  _clanEvalMem[c.cid] = { at: Date.now(), m: out };
-  try { const ks = Object.keys(_clanEvalMem); if (ks.length > 50) ks.slice(0, 30).forEach((k) => delete _clanEvalMem[k]); } catch (e) { }
+  try { const ks = Object.keys(_acctEvalMem); if (ks.length > 400) ks.slice(0, 200).forEach((k) => delete _acctEvalMem[k]); } catch (e) { }
   return out;
 }
+async function clanLiveEval(st, c, db) {
+  const uids = Object.keys(c.members || {});
+  if (!uids.length) return null;
+  const store = (st && st.acc) ? st.acc : st;          /* stores() 는 {acc, clan} 를 준다 */
+  try { return await acctEvalMany(store, uids, db); } catch (e) { return null; }
+}
+/* ══ [v18.2.4] 클랜 문서의 낡은 스냅샷 정합성 보정 ═════════════════════════════
+   계좌 문서(savedAt)가 멤버가 마지막으로 올린 스냅샷(updatedAt)보다 새로우면
+   저장된 holds·best·worst·hold·tr·crate 를 지금 계좌 기준으로 맞춘다.
+   · 바뀐 게 있을 때만 true 를 돌려준다(호출부가 그때만 KV 에 쓴다).
+   · snapAt 에 반영한 계좌 판(savedAt)을 적어 두어 같은 판으로 되풀이 쓰지 않는다. */
+function reconcileClanSnap(c, ev) {
+  if (!ev) return false;
+  let dirty = false;
+  for (const id of Object.keys(c.members || {})) {
+    const m = c.members[id], e = ev[id];
+    if (!m || !e || !e.srcAt) continue;
+    const mark = Math.max(+m.updatedAt || 0, +m.snapAt || 0);
+    if (!(e.srcAt > mark)) continue;
+    const before = JSON.stringify({ h: m.hold, hs: m.holds, b: m.best, w: m.worst, t: m.tr, c: m.crate });
+    m.hold = e.hold; m.holds = e.holds; m.best = e.best; m.worst = e.worst; m.tr = e.tr; m.crate = e.cRate;
+    m.snapAt = e.srcAt;
+    m._sig = JSON.stringify({ r: m.rate, s: m.msg || "", t: m.tr, h: m.hold, hs: m.holds, b: m.best, w: m.worst, c: m.crate });
+    const after = JSON.stringify({ h: m.hold, hs: m.holds, b: m.best, w: m.worst, t: m.tr, c: m.crate });
+    if (before !== after) dirty = true;
+    dirty = true;        /* snapAt 만 바뀐 경우도 한 번은 저장해야 되풀이하지 않는다 */
+  }
+  return dirty;
+}
+
 function pub(c, uid, live) {
   const ev = live || null;
+  /* ══ [v18.2.4] 표시값은 '서버가 방금 계산한 계좌 평가'가 기준이다 ═══════════
+     [무엇이 문제였나] 멤버가 자기 화면에서 올려 둔 스냅샷(m.holds·m.best·m.rate)을
+     먼저 썼다. 그래서 보유 종목을 초기화해도 그 사람이 다시 클랜을 열지 않으면
+     옛 보유가 그대로 남았고(삼성전자 -27.83%), 새 달에는 전원이 0.00%/미집계였다.
+     [고침] 계좌 평가(e)가 있으면 rate(누적)·mrate(이번 달)·holds·best·worst·hold·tr
+     전부 그것을 쓴다. m.* 는 계좌를 읽지 못했을 때의 폴백일 뿐이다.
+     · rate  = 누적 수익률(평가손익 ÷ 매입원금, 내 자산 탭과 같은 값) — 기본 표시
+     · mrate = 이번 달 수익률(월초 총자산 대비). 월초 기록이 없으면 누적 기준(cum) */
   const members = Object.entries(c.members).map(([id, m]) => {
     const e = ev && ev[id];
-    const rate = (m.rate != null) ? m.rate : (e && e.rate != null ? e.rate : null);
+    let rate, mrate, mrateKind, hold, holds2, best, worst, tr, src;
+    if (e) {
+      rate = e.cRate; mrate = e.mRate; mrateKind = e.mRateKind;
+      hold = e.hold; holds2 = e.holds; best = e.best; worst = e.worst; tr = e.tr; src = "acct";
+    } else {
+      rate = (m.crate != null && isFinite(+m.crate)) ? +m.crate : (m.rate != null ? +m.rate : 0);
+      mrate = (m.rate != null) ? +m.rate : rate;
+      mrateKind = (m.rate != null) ? "month" : "cum";
+      hold = m.hold || 0;
+      holds2 = Array.isArray(m.holds) ? m.holds : [];
+      best = m.best || null; worst = m.worst || null; tr = m.tr || 0; src = "self";
+    }
+    const lastAt = Math.max(+m.updatedAt || 0, e && e.srcAt ? +e.srcAt : 0);
     return {
-    id,
-    name: m.name,
-    rate,
-    rateSrc: (m.rate != null) ? "self" : (e && e.rate != null ? "srv" : null),
-    rateKind: (m.rate != null) ? "month" : (e ? e.rateKind : null),
-    msg: m.msg || "",
-    role: m.role || "",
-    tr: (m.tr || 0) || (e ? (e.tr || 0) : 0),
-    hold: (m.hold || 0) || (e ? (e.hold || 0) : 0),
-    /* ══ [v5.4] 보유 종목·BEST/WORST 가 화면까지 오지 않던 이유 ═══════════════
-       저장은 되고 있었는데, 이 함수가 내보낼 항목을 하나씩 골라 담으면서
-       새로 넣은 세 가지를 빠뜨렸다. 그래서 화면에는 '1종목' 만 보였다. */
-    holds: (Array.isArray(m.holds) && m.holds.length) ? m.holds : (e && e.holds ? e.holds : []),
-    best: m.best || (e ? e.best : null) || null,
-    worst: m.worst || (e ? e.worst : null) || null,
-    joinedAt: m.joinedAt || 0,
-    updatedAt: m.updatedAt
+      id,
+      name: m.name,
+      rate: _rate2(rate) == null ? 0 : _rate2(rate),
+      rateSrc: src,
+      rateKind: "cum",
+      mrate: _rate2(mrate) == null ? 0 : _rate2(mrate),
+      mrateKind,
+      msg: m.msg || "",
+      role: m.role || "",
+      tr: tr || 0,
+      hold: hold || 0,
+      holds: holds2,
+      best: best || null,
+      worst: worst || null,
+      joinedAt: m.joinedAt || 0,
+      updatedAt: m.updatedAt || 0,
+      lastAt
     };
   }).sort((a, z) => (z.rate ?? -1e9) - (a.rate ?? -1e9));
   const rated = members.filter((m) => m.rate != null);
@@ -9604,7 +9731,7 @@ var friends_default = async (req2) => {
      저장이 계속 일어났다. 있던 값을 모두 그대로 물려받는다. */
   const _p0 = me.profile || {};
   me.profile = { ..._p0, name: uname,
-    rate: _p0.rate ?? null, msg: _p0.msg || "", tr: _p0.tr || 0, ts: _p0.ts || 0 };
+    rate: _p0.rate ?? null, crate: (_p0.crate ?? null), msg: _p0.msg || "", tr: _p0.tr || 0, ts: _p0.ts || 0 };
   const act = String(b.action || "");
   let savedErr = "";
   try {
@@ -9617,11 +9744,12 @@ var friends_default = async (req2) => {
            그때부터 클랜·친구·계정이 모두 멈춘다(첨부 사진의 오류다).
            → 수익률·소개글·거래수가 실제로 달라졌을 때만 저장한다.
              바뀐 게 없으면 5분에 한 번만 시각을 갱신한다. */
-        const before = { r: me.profile.rate, m: me.profile.msg, t: me.profile.tr };
+        const before = { r: me.profile.rate, m: me.profile.msg, t: me.profile.tr, c: me.profile.crate };
         if (b.rate != null && isFinite(+b.rate)) me.profile.rate = Math.max(-99, Math.min(999, Math.round(+b.rate * 100) / 100));
+        if (b.crate != null && isFinite(+b.crate)) me.profile.crate = Math.max(-99, Math.min(999, Math.round(+b.crate * 100) / 100));
         if (b.msg !== void 0) me.profile.msg = clip2(b.msg, 30);
         if (b.tr != null && isFinite(+b.tr)) me.profile.tr = Math.max(0, Math.round(+b.tr));
-        const changed = before.r !== me.profile.rate || before.m !== me.profile.msg || before.t !== me.profile.tr;
+        const changed = before.r !== me.profile.rate || before.c !== me.profile.crate || before.m !== me.profile.msg || before.t !== me.profile.tr;
         /* ══ [v17.1] 여기가 두 가지를 한꺼번에 잘못하고 있었다 ═══════════════
            ① 바뀐 게 없어도 5분마다 저장했다 — 친구 화면을 자주 여는 사람 하나가
               하루 288회를 쓴다. 사람이 몇 명만 되어도 한도가 무너진다.
@@ -9636,7 +9764,7 @@ var friends_default = async (req2) => {
           catch (e) { savedErr = String((e && e.message) || e).slice(0, 60); }
         }
       }
-      return json4({ ok: true, degraded: savedErr || void 0, ...await view(st, uid, me) });
+      return json4({ ok: true, degraded: savedErr || void 0, ...await view(st, uid, me, db) });
     }
     if (act === "add") {
       /* [v17.8.10] 친구 신청이 항상 '그런 아이디가 없어요'로 끝나던 이유:
@@ -9680,7 +9808,7 @@ var friends_default = async (req2) => {
       }
       await save(uid, me);
       await save(t, other);
-      return json4({ ok: true, ...await view(st, uid, me) });
+      return json4({ ok: true, ...await view(st, uid, me, db) });
     }
     if (act === "accept" || act === "reject") {
       const t = clip2(b.target, 48);
@@ -9694,7 +9822,7 @@ var friends_default = async (req2) => {
       }
       await save(uid, me);
       await save(t, other);
-      return json4({ ok: true, ...await view(st, uid, me) });
+      return json4({ ok: true, ...await view(st, uid, me, db) });
     }
     if (act === "cancel") {
       const t = clip2(b.target, 48);
@@ -9703,7 +9831,7 @@ var friends_default = async (req2) => {
       other.reqIn = other.reqIn.filter((x) => x !== uid);
       await save(uid, me);
       await save(t, other);
-      return json4({ ok: true, ...await view(st, uid, me) });
+      return json4({ ok: true, ...await view(st, uid, me, db) });
     }
     if (act === "remove") {
       const t = clip2(b.target, 48);
@@ -9712,18 +9840,51 @@ var friends_default = async (req2) => {
       other.friends = other.friends.filter((x) => x !== uid);
       await save(uid, me);
       await save(t, other);
-      return json4({ ok: true, ...await view(st, uid, me) });
+      return json4({ ok: true, ...await view(st, uid, me, db) });
     }
     return json4({ ok: false, err: "action" });
   } catch (e) {
     return json4({ ok: false, err: "server", detail: String(e).slice(0, 80) });
   }
 };
-async function view(st, uid, me) {
+/* ══ [v18.2.4] 친구 랭킹도 계좌를 직접 평가한다 ═══════════════════════════════
+   [무엇이 문제였나] 친구 목록은 상대가 마지막으로 /api/friends sync 를 부를 때
+   올려 둔 숫자(fr:<id>.profile.rate)만 읽었다. 그래서 상대가 앱을 안 열거나
+   보유 종목을 초기화하면 친구 화면은 옛 수익률·체결 수를 그대로 보여 줬다.
+   [고침] 클랜과 같은 평가(acctEvalMany)로 친구 계좌를 그 순간의 시세로 계산한다.
+     · rate  = 누적 수익률(평가손익 ÷ 매입원금) — 기본 표시
+     · mrate = 이번 달 수익률(월초 총자산 대비, 월초 기록이 없으면 누적 기준)
+     · hold·holds·best·worst·tr·ts(최근 활동 = 마지막 계좌 저장) 까지 함께. */
+async function view(st, uid, me, db) {
+  const store = (db && db.__st) ? db.__st : st.acc;
+  const ids = [];
+  const addId = (x) => { if (x && !ids.includes(x)) ids.push(x); };
+  (me.friends || []).slice(0, 100).forEach(addId);
+  (me.reqIn || []).slice(0, 30).forEach(addId);
+  (me.reqOut || []).slice(0, 30).forEach(addId);
+  addId(uid);
+  let ev = {};
+  try { ev = await acctEvalMany(store, ids, db) || {}; } catch (e) { ev = {}; }
   const get2 = async (id) => {
     const v = await st.soc.get("fr:" + id, { type: "json" }).catch(() => null) || blank();
     const p = v.profile || {};
-    return { id, name: p.name || id, rate: p.rate ?? null, msg: p.msg || "", tr: p.tr || 0, ts: p.ts || 0 };
+    const e = ev[id] || null;
+    const rate = e ? e.cRate : (p.crate != null && isFinite(+p.crate) ? +p.crate : (p.rate != null ? +p.rate : 0));
+    const mrate = e ? e.mRate : (p.rate != null ? +p.rate : rate);
+    return {
+      id, name: p.name || id,
+      rate: _rate2(rate) == null ? 0 : _rate2(rate),
+      mrate: _rate2(mrate) == null ? 0 : _rate2(mrate),
+      mrateKind: e ? e.mRateKind : (p.rate != null ? "month" : "cum"),
+      rateSrc: e ? "acct" : "self",
+      msg: p.msg || "",
+      hold: e ? e.hold : 0,
+      holds: e ? e.holds : [],
+      best: e ? e.best : null,
+      worst: e ? e.worst : null,
+      tr: e ? e.tr : (p.tr || 0),
+      ts: Math.max(p.ts || 0, e ? (e.srcAt || 0) : 0)
+    };
   };
   const friends = [];
   for (const id of me.friends.slice(0, 100)) friends.push(await get2(id));
@@ -9732,7 +9893,10 @@ async function view(st, uid, me) {
   for (const id of me.reqIn.slice(0, 30)) reqIn.push(await get2(id));
   const reqOut = [];
   for (const id of me.reqOut.slice(0, 30)) reqOut.push(await get2(id));
-  return { me: { id: uid, ...me.profile }, friends, reqIn, reqOut };
+  const meOut = { id: uid, ...me.profile };
+  const mE = ev[uid];
+  if (mE) { meOut.rate = _rate2(mE.cRate); meOut.mrate = _rate2(mE.mRate); meOut.mrateKind = mE.mRateKind; meOut.tr = mE.tr; meOut.hold = mE.hold; meOut.ts = Math.max(meOut.ts || 0, mE.srcAt || 0); }
+  return { me: meOut, friends, reqIn, reqOut };
 }
 
 // netlify/functions/fundamentals.js
@@ -13112,6 +13276,9 @@ var coupon_default = async (req2) => {
     list.push(id);
     cur.usedBy = list;
     cur.used = list.length;
+    /* [v18.2.4] 누가 언제 썼는지 남긴다 — 관리자 발급 현황에서 바로 확인한다 */
+    cur.uses = Array.isArray(cur.uses) ? cur.uses : [];
+    cur.uses.push({ id: id, at: Date.now() });
     try { await KV.put(CK, JSON.stringify(cur)); } catch (e) {}
 
     /* ② 정말 얻었는지 다시 읽어 확인한다 */
@@ -13127,6 +13294,7 @@ var coupon_default = async (req2) => {
       try {
         const back = { ...chk, usedBy: (chk.usedBy || []).filter(x => x !== id) };
         back.used = back.usedBy.length;
+        back.uses = (Array.isArray(chk.uses) ? chk.uses : []).filter(x => !(x && x.id === id));
         await KV.put(CK, JSON.stringify(back));
       } catch (e) {}
       return J({ ok: false, err: "soldout", msg: "사용 횟수를 모두 채운 코드입니다" });
@@ -13134,7 +13302,20 @@ var coupon_default = async (req2) => {
 
     const before = tierOf(acc);
     const after  = tierGrant(acc, cpn.tier, +cpn.days || 0, cpnPretty(code));
-    await accSave(store, id, acc);
+    /* ══ [v18.2.4] 등급 저장이 실패하면 코드 소진도 되돌린다 ═════════════════════
+       [무엇이 위험했나] accSave 결과를 보지 않고 지나갔다. 저장이 실패해도 usedBy 가
+       남아 '코드는 소진됐는데 등급은 없는' 상태가 됐다. */
+    let saved = false;
+    try { saved = await accSave(store, id, acc); } catch (e) { saved = false; }
+    if (saved === false) {
+      try {
+        const back = { ...chk, usedBy: (chk.usedBy || []).filter(x => x !== id) };
+        back.used = back.usedBy.length;
+        back.uses = (Array.isArray(chk.uses) ? chk.uses : []).filter(x => !(x && x.id === id));
+        await KV.put(CK, JSON.stringify(back));
+      } catch (e) {}
+      return J({ ok: false, err: "savefail", msg: "등급을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요" });
+    }
 
     return J({ ok: true, before: before.key, ...tierPayload(acc),
       msg: (before.lv === after.lv)
@@ -13171,7 +13352,10 @@ var coupon_default = async (req2) => {
       const r = await KV.list({ prefix: "cpn:", limit: 200 });
       for (const k of (r.keys || [])) {
         const v = await KV.get(k.name, "json");
-        if (v) out.push({ code: cpnPretty(k.name.slice(4)), ...v, usedBy: undefined,
+        /* [v18.2.4] 누가 썼는지(계정 ID·사용 시각)를 관리자 발급 현황에 그대로 보여 준다 */
+        if (v) out.push({ ...v, code: cpnPretty(k.name.slice(4)),
+                          usedBy: Array.isArray(v.usedBy) ? v.usedBy.slice(0, 50) : [],
+                          uses: Array.isArray(v.uses) ? v.uses.slice(-50) : [],
                           users: (v.usedBy || []).length });
       }
     } catch (e) {}
@@ -20391,7 +20575,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.3";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.4";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20757,7 +20941,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 23:15"; BUNDLED_VERSION.notes = ["📊 v18.2.3 — 모바일 보유 종목 카드형 리뉴얼 · 좌우 스크롤 0px · 모든 값 한눈에", "900px 미만 보유 종목 — 9열 가로 스크롤 표 → 카드형(상단 종목·평가금액·평가손익(+수익률) · 하단 수량·평단·현재가·비중 4칸 균등 · 맨 아래 3px 비중 바)", "'좌우로 밀면 평단·평가금액·비중·봉까지 보입니다 →' 안내문 모바일 숨김", "행 클릭(종목 상세·해외 openUS)·시세 틱 모션 그대로 · 데스크톱(900px 이상) 기존 넓은 표 유지", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 814 · SW v10.80"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 23:15"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 23:55"; BUNDLED_VERSION.notes = ["🛠 v18.2.4 — 클랜·친구 수익률·보유 실시간 동기화 — 미집계·옛 보유 잔존 수정", "클랜·친구 수익률은 누적(보유 평가손익 ÷ 매입원금)이 기본 · [누적 수익률 | 이번 달] 토글 · 0.00% 는 중립 회색", "멤버 계좌와 그 순간 시세로 서버가 직접 계산 — 새 달·미접속 멤버도 미집계 없이 정확한 수익률", "보유 초기화·거래가 클랜 재접속 없이도 반영 — 낡은 보유 스냅샷 정합성 보정(바뀔 때만 1회 쓰기)", "친구 랭킹도 친구 계좌를 직접 평가 — 수익률·보유 종목 수·체결·최근 활동 12초 폴링과 시세 틱마다 갱신", "내 줄은 이 기기 실계좌·실시세로 즉시 덮어써 내 자산 탭과 소수점까지 일치 · 클랜 평균·최고·미션 4종 실시간 재계산", "명예의 전당 탭바 가림 수정 · KV 쓰기는 실제 변경 때만(해시 비교 · 0.10%p · 25초 throttle) · 점검 모드(sys:maintenance) 미변경 · 캐시 키 815 · SW v10.81", "이용권 코드 등록 뒤 회원 등급이 Free 로 사라지던 버그 수정 — 계정 두 자리 모두 저장 · 발급 현황에 사용 계정·시각 표시 · 관리자 탭바 겹침 수정"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 23:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
@@ -23823,4 +24007,6 @@ export {
    검사할 수 있도록 내부 심벌을 함께 내보낸다(런타임 동작에는 영향이 없다). */
 export const __kvtest = { setEnv, govKV, kvGovStat, KVGOV, KVW, swrRoute, SWR_CFG, kvEssential,
   afUsPhaseAt, afUsExpireAt, afUsNextFireAt, afUsFireAt, afExpandedDay, afLimitBand, afPickQuote,
-  maintLoad, maintInvalidate, MAINT_CACHE, maintSessSign, MAINT_KEY };
+  maintLoad, maintInvalidate, MAINT_CACHE, maintSessSign, MAINT_KEY,
+  acctEvalCompute, acctEvalMany, clanLiveEval, reconcileClanSnap, afDispPx,
+  _acctEvalMem, _usrCache, _usrSig, _accCache };

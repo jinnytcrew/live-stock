@@ -200,6 +200,24 @@ const FRIENDS_DEMO = { ok: true, friends: [
   { id: 'seoyeon', name: '이서연', rate: 3.17, msg: '', tr: 6, ts: Date.now() - 7200000 },
   { id: 'dohyun', name: '박도현', rate: -1.84, msg: '현금 비중 늘리는 중', tr: 3, ts: Date.now() - 86400000 } ],
   reqIn: [ { id: 'jihoon', name: '최지훈' } ], reqOut: [], me: { name: '한연우', msg: '2027 새해 복 많이 받으세요' } };
+/* ══ [v18.2.4] 클랜·친구 실시간 수익률 QA — 라이브 실제 값 그대로(+4.94% · 0.00% · 미집계 0) ══ */
+let V1824_DEMO = false;
+const C1824_HOLD = [{ code: '445680', qty: 74, avg: 67600, name: '큐리옥스바이오시스템즈' }, { code: '032620', qty: 1001, avg: 4945, name: 'GC메디아이' }];
+const CLAN1824 = () => ({ ok: true, me: 'tester', clan: { cid: 'c1', code: 'LQXRZP', emblem: '🛡️', name: '주식 배틀', intro: '', open: true, leader: 'tester', me: 'tester', createdAt: Date.now() - 20 * 864e5,
+  level: { lv: 2, pct: 40, exp: 100 }, goal: null, ym: '2027-01',
+  members: [
+    { id: 'tester', name: '한연우', rate: 4.94, mrate: 0, mrateKind: 'month', rateSrc: 'acct', msg: '주식 대폭락중...', role: '', tr: 24, hold: 2,
+      holds: [{ c: '445680', n: '큐리옥스바이오시스템즈', r: 15.53, us: 0 }, { c: '032620', n: 'GC메디아이', r: -5.76, us: 0 }],
+      best: { c: '445680', n: '큐리옥스바이오시스템즈', r: 15.53 }, worst: { c: '032620', n: 'GC메디아이', r: -5.76 }, joinedAt: Date.now() - 20 * 864e5, updatedAt: Date.now(), lastAt: Date.now() },
+    { id: 'meidel1205@gmail.com', name: '이동국', rate: 0, mrate: 0, mrateKind: 'month', rateSrc: 'acct', msg: '', role: '', tr: 0, hold: 0, holds: [], best: null, worst: null, joinedAt: Date.now() - 3600e3, updatedAt: Date.now() - 3000e3, lastAt: Date.now() - 3000e3 },
+    { id: 'dalkinamu@gmail.com', name: '이정현', rate: 0, mrate: 0, mrateKind: 'cum', rateSrc: 'acct', msg: '', role: '', tr: 1, hold: 0, holds: [], best: null, worst: null, joinedAt: Date.now() - 19 * 864e5, updatedAt: Date.now() - 36 * 864e5, lastAt: Date.now() - 3600e3 },
+    { id: 'yunichoigo@gmail.com', name: '한병윤', rate: 0, mrate: 0, mrateKind: 'cum', rateSrc: 'acct', msg: '', role: '', tr: 0, hold: 0, holds: [], best: null, worst: null, joinedAt: Date.now() - 18 * 864e5, updatedAt: Date.now() - 58 * 864e5, lastAt: Date.now() - 5 * 864e5 } ],
+  stat: { avg: 1.24, best: 4.94, n: 4, trades: 25, rated: 4 },
+  missions: [ { k: '멤버 모으기', cur: 4, goal: 5, unit: '명', done: false }, { k: '클랜 누적 체결', cur: 25, goal: 100, unit: '건', done: false }, { k: '수익률 등록 멤버', cur: 4, goal: 4, unit: '명', done: true }, { k: '클랜 평균 수익률', cur: 1.2, goal: 5, unit: '%', done: false } ],
+  chat: [], feed: [], pending: [], hof: [ { ym: '2026-12', name: '한연우', rate: -3.42 }, { ym: '2026-11', name: '한연우', rate: 0.27 } ] } });
+const FRIENDS1824 = () => ({ ok: true, me: { id: 'tester', name: '한연우', rate: 4.94, mrate: 0, msg: '' }, friends: [
+    { id: 'yunichoigo@gmail.com', name: '한병윤', rate: 0, mrate: 0, mrateKind: 'cum', msg: '', hold: 0, holds: [], best: null, worst: null, tr: 0, ts: Date.now() - 5 * 864e5 },
+    { id: 'dalkinamu@gmail.com', name: '이정현', rate: 0, mrate: 0, mrateKind: 'cum', msg: '', hold: 0, holds: [], best: null, worst: null, tr: 1, ts: Date.now() - 3600e3 } ], reqIn: [], reqOut: [] });
 const CLAN_DEMO = { ok: true, me: 'tester', clan: { cid: 'c1', code: 'K7X2M9', emblem: '🛡️', name: '만촌동 베어스', intro: '꾸준히, 같이, 오래 — 대구 만촌동 모의투자 클랜', open: true, leader: 'minjun', me: 'tester', createdAt: Date.now() - 31 * 86400e3,
   level: { lv: 4, pct: 62, exp: 1240 }, goal: 12.5,
   members: [ { id: 'minjun', name: '김민준', rate: 8.42, msg: '반도체 위주로 갑니다', tr: 14, updatedAt: Date.now() - 1800000, role: 'leader' },
@@ -248,6 +266,7 @@ function apiBody(url, method) {
   ] };
   if (p === 'fxall') return { ok: true, rates: { KRW: 1472.5, USD: 1, JPY: 0.00642, EUR: 0.000921, CNY: 0.00494 } };
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
+  if (V1824_DEMO && p === 'quote') { QUOTES['445680'] = { code: '445680', name: '큐리옥스바이오시스템즈', price: 78100, prevClose: 71100, open: 71800, high: 82000, low: 70800, volume: 673788, value: 51508000000, market: 'KOSDAQ' }; QUOTES['032620'] = { code: '032620', name: 'GC메디아이', price: 4660, prevClose: 4650, open: 4570, high: 4775, low: 4440, volume: 2675326, value: 12393000000, market: 'KOSDAQ' }; NAME['445680'] = '큐리옥스바이오시스템즈'; NAME['032620'] = 'GC메디아이'; }
   if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => synQuote(c)).filter(Boolean) }; }
   if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
   /* [v18.1.0] /api/book 모의 응답 — 2컬럼 주문 화면 호가창 검증용(매도 10단·매수 10단) */
@@ -300,8 +319,8 @@ function apiBody(url, method) {
   if (p === 'coupon') return V1820_DEMO ? { ok: true, items: EVENTS_DEMO } : { ok: true, items: [] };
   if (p === 'accounts') return { ok: true, stored: 'kept', rv: 0, user: USER };
   if (p === 'version') return { ok: true, version: APP_VER, notes: [], releasedAt: '2026-12-30 21:00' };
-  if (p === 'clan') return V1820_DEMO ? JSON.parse(JSON.stringify(CLAN_DEMO)) : { ok: true };
-  if (p === 'friends') return V1820_DEMO ? JSON.parse(JSON.stringify(FRIENDS_DEMO)) : { ok: true, items: [] };
+  if (p === 'clan') return V1824_DEMO ? CLAN1824() : (V1820_DEMO ? JSON.parse(JSON.stringify(CLAN_DEMO)) : { ok: true });
+  if (p === 'friends') return V1824_DEMO ? FRIENDS1824() : (V1820_DEMO ? JSON.parse(JSON.stringify(FRIENDS_DEMO)) : { ok: true, items: [] });
   if (p === 'ai-trade') return { ok: true };
   if (p.startsWith('ai-trade/')) return aiState();
   if (p === 'fundamentals') return { ok: true, summary: { code: q.get('code') }, per: 12.4, pbr: 1.3, eps: 14200, bps: 138000, div: 2.1, cap: 109000000000000, high52: 192000, low52: 141000 };
@@ -1789,6 +1808,80 @@ const main = async () => {
     await d.ctx.close();
     fs.writeFileSync(path.join('/workspace/work_v1808', 'v1823-report.json'), JSON.stringify({ R, errors }, null, 1));
     console.log('v1823 QA done');
+  }
+
+  if (MODE === 'v1824') {
+    /* ══ [v18.2.4] 클랜·친구 실시간 수익률 QA ══════════════════════════════════
+       390 라이트/다크 — 미집계 0 · 0.00% 중립 배지 · 내 줄 +4.94% · 토글 · 탭바 가림 실측 */
+    const R = {};
+    V1824_DEMO = true;
+    Object.assign(USER, { cash: 3895, usdCash: 0, watchlist: ['445680', '032620'], holdings: C1824_HOLD });
+    USER.acctList = [{ id: 'a1', type: 'isa', name: 'ISA' }];
+    USER.acctActive = 'a1';
+    USER.acctBooks = { a1: { cash: 3895, usdCash: 0, usdSettling: [], holdings: C1824_HOLD, tradeLog: [] } };
+    USER.tradeLog = Array.from({ length: 24 }, (_, i) => ({ ts: Date.now() - (24 - i) * 60000, code: '445680', side: i % 2 ? 'sell' : 'buy', qty: 1, price: 70000 }));
+    const readClan = (pg) => pg.evaluate(() => {
+      const txt = (e) => e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : null;
+      return {
+        kpi: [...document.querySelectorAll('#clanPane .g2-ck')].map(e => txt(e)),
+        missions: [...document.querySelectorAll('#clanPane .ms-r')].map(e => txt(e)),
+        rows: [...document.querySelectorAll('#clanRank .g2-lb')].map(r => ({ nm: txt(r.querySelector('.cr-nm')), pill: txt(r.querySelector('.g2-lb-r')), cls: r.querySelector('.g2-lb-r').className, sub: txt(r.querySelector('.cr-sub')), meta: txt(r.querySelector('.cr-meta')), w: r.querySelector('.g2-lb-gauge i').style.width })),
+        my: txt(document.querySelector('#clanPane .clan-my .cmy-l')), sub: txt(document.querySelector('#clanPane .clan-my .cmy-sub')),
+        seg: [...document.querySelectorAll('#clanPane .perf-seg button')].map(b => ({ t: txt(b), on: b.classList.contains('on') })),
+        note: txt(document.querySelector('#clanPane .perf-note')),
+        hof: [...document.querySelectorAll('#clanHof .hof-r')].map(e => txt(e)),
+        docW: document.documentElement.scrollWidth, viewW: window.innerWidth,
+        over: (() => { const o = []; const p = document.getElementById('clanPane'); if (!p) return o; const pr = p.getBoundingClientRect(); p.querySelectorAll('*').forEach(el => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; if (r.right > pr.right + 1 || el.scrollWidth > el.clientWidth + 1) o.push(String(el.className || el.tagName).slice(0, 30)); }); return [...new Set(o)].slice(0, 8); })(),
+      };
+    });
+    const readFriend = (pg) => pg.evaluate(() => {
+      const txt = (e) => e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : null;
+      return {
+        hero: txt(document.querySelector('.g2-fr-me')), rate: txt(document.querySelector('.g2-fr-rate')),
+        rows: [...document.querySelectorAll('.g2-fr-rank .g2-fr-row')].map(r => ({ nm: txt(r.querySelector('.g2-fr-rowb b')), meta: txt(r.querySelector('.g2-fr-rowb span')), sub: txt(r.querySelector('.fr-sub2')), pill: txt(r.querySelector('.g2-fr-pill')), cls: r.querySelector('.g2-fr-pill').className })),
+        seg: [...document.querySelectorAll('#friendBody .perf-seg button')].map(b => ({ t: txt(b), on: b.classList.contains('on') })),
+        note: txt(document.querySelector('#friendBody .perf-note')), docW: document.documentElement.scrollWidth, viewW: window.innerWidth,
+      };
+    });
+    const overl = (pg) => pg.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight + 500);
+      return new Promise(res => setTimeout(() => {
+        const tb = document.querySelector('.tabbar'); const tr = tb ? tb.getBoundingClientRect() : null;
+        const hof = document.querySelector('#clanHof .hof-wrap'); const hr = hof ? hof.getBoundingClientRect() : null;
+        const foot = document.querySelector('#view-clan .clan-foot'); const fr = foot ? foot.getBoundingClientRect() : null;
+        res({ tbTop: tr ? Math.round(tr.top) : null, tbH: tr ? Math.round(tr.height) : null, hofBottom: hr ? Math.round(hr.bottom) : null, footBottom: fr ? Math.round(fr.bottom) : null, hofOverTab: (hr && tr) ? Math.round(hr.bottom - tr.top) : null, footOverTab: (fr && tr) ? Math.round(fr.bottom - tr.top) : null, scrollY: Math.round(window.scrollY), docH: document.documentElement.scrollHeight, tabbarVar: getComputedStyle(document.documentElement).getPropertyValue('--tabbar-h') });
+      }, 350));
+    });
+    for (const [tag, theme] of [['m390-light', 'light'], ['m390-dark', 'dark']]) {
+      const { ctx, pg } = await mkCtx({ width: 390, height: 844 }, { theme });
+      await boot(pg, theme);
+      await view(pg, 'clan', 1600);
+      R[tag] = {};
+      R[tag].clan = await readClan(pg);
+      await shot(pg, `${PREFIX}-${tag}-clan`);
+      await pg.evaluate(() => window.scrollTo(0, 420)); await pg.waitForTimeout(300);
+      await shot(pg, `${PREFIX}-${tag}-clan-league`);
+      R[tag].overlap = await overl(pg);
+      await shot(pg, `${PREFIX}-${tag}-clan-bottom`);
+      await pg.evaluate(() => window.scrollTo(0, 0));
+      /* 토글 — 이번 달 */
+      await pg.evaluate(() => { const b = document.querySelector('#clanPane .perf-seg button[data-pb="month"]'); if (b) b.click(); }); await pg.waitForTimeout(500);
+      R[tag].clanMonth = await readClan(pg);
+      await pg.evaluate(() => window.scrollTo(0, 420)); await pg.waitForTimeout(200);
+      await shot(pg, `${PREFIX}-${tag}-clan-month`);
+      /* 멤버 상세 — 이정현(보유 초기화) */
+      await pg.evaluate(() => { const r = [...document.querySelectorAll('#clanRank .g2-lb')].find(x => /이정현/.test(x.textContent)); if (r) r.click(); }); await pg.waitForTimeout(600);
+      R[tag].memberCard = await pg.evaluate(() => { const lg = document.querySelector('.lite-gate-body') || document.querySelector('.overlay:not([hidden])'); return lg ? lg.innerText.replace(/\s+/g, ' ').slice(0, 400) : null; });
+      await shot(pg, `${PREFIX}-${tag}-clan-member`);
+      await pg.evaluate(() => { const x = document.querySelector('.lite-gate-x, .lg-x, .overlay:not([hidden]) .close, [data-lgclose]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); }); await pg.waitForTimeout(400);
+      /* 누적으로 되돌리고 친구 */
+      await pg.evaluate(() => { const b = document.querySelector('#clanPane .perf-seg button[data-pb="cum"]'); if (b) b.click(); }); await pg.waitForTimeout(300);
+      await view(pg, 'friend', 1600);
+      R[tag].friend = await readFriend(pg);
+      await shot(pg, `${PREFIX}-${tag}-friend`);
+      await ctx.close();
+    }
+    console.log('V1824 ' + JSON.stringify(R));
   }
 
   if (MODE === 'splash') {

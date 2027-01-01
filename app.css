@@ -6139,6 +6139,9 @@ html[data-theme="dark"] .toast.ok .ic{background:#22c55e;color:#062012}
   border-radius:99px;padding:1.5px 7px}
 .cpn-used{margin-left:auto;font-weight:800;color:var(--sub-2)}
 .cpn-item em{flex:1 1 100%;font-style:normal;font-size:10.5px;color:var(--sub-2)}
+/* [v18.2.4] 발급 현황 — 실제 사용 계정·시각 */
+.cpn-by{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;font-weight:700;color:var(--sub)}
+.cpn-by span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cpn-hint{font-size:10.5px;line-height:1.6;color:var(--sub-2);margin:6px 0 2px}
 /* [v11.8] 잠긴 탭 — 원래 내용은 지우지 않고 감춘다(등급이 오르면 그대로 복귀) */
 .pro-hidden{display:none !important}
@@ -7930,7 +7933,9 @@ html.dark .lite-modal .modal-head{background:linear-gradient(135deg,#0b1424,#162
 
 /* ═══ [v16.9] 관리자 그룹 탭 ═══════════════════════════════════════════════════ */
 .adm-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 16px;padding:6px;border-radius:16px;
-  background:var(--border-soft);border:1px solid var(--border);position:sticky;top:6px;z-index:30}
+  /* [v18.2.4] 스크롤 시 탭바가 비쳐 아래 버튼과 겹쳐 보이던 문제 — 불투명 배경 · 헤더 아래 고정 · 그림자 */
+  background:var(--panel);border:1px solid var(--border);position:sticky;top:calc(var(--header-h,60px) + 6px);z-index:40;
+  box-shadow:0 8px 20px rgba(10,20,30,.10)}
 .adm-tabs button{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:12px;
   border:0;background:none;font-size:13px;font-weight:900;letter-spacing:-.3px;color:var(--sub);
   cursor:pointer;transition:all .15s}
@@ -7940,7 +7945,7 @@ html.dark .lite-modal .modal-head{background:linear-gradient(135deg,#0b1424,#162
 .adm-tabs button i{font-style:normal;font-size:10.5px;font-weight:900;padding:1px 7px;border-radius:99px;
   background:color-mix(in srgb,var(--brand,#12203a) 10%,transparent);color:var(--sub-2)}
 .adm-tabs button.on i{background:rgba(255,255,255,.2);color:#fff}
-html.dark .adm-tabs{background:rgba(255,255,255,.05)}
+html.dark .adm-tabs,html[data-theme="dark"] .adm-tabs{background:var(--panel-2,#151b26);box-shadow:0 8px 20px rgba(0,0,0,.35)}
 @media (max-width:760px){
   .adm-tabs{gap:5px;padding:5px}
   .adm-tabs button{padding:9px 12px;font-size:12px}
@@ -14648,6 +14653,23 @@ html[data-theme="dark"] .g2-tier-hero{background:radial-gradient(120% 120% at 10
 .g2-lb-r{flex:0 0 auto;min-width:62px;text-align:center;padding:6px 8px;border-radius:10px;font-size:12px;font-weight:900;background:var(--panel-2);font-variant-numeric:tabular-nums}
 .g2-lb-r.up{color:#fff!important;background:linear-gradient(135deg,#F04452,#FF7B84)}
 .g2-lb-r.down{color:#fff!important;background:linear-gradient(135deg,#2F74FF,#6F9CFF)}
+/* ══ [v18.2.4] 클랜·친구 수익률 표시 — 0.00% 는 중립(회색), 누적/이번 달 토글 ══ */
+.g2-lb-r.flat,.g2-fr-pill.flat{color:var(--flat)!important;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--border)}
+.g2-lb-gauge i.flat{background:var(--border)}
+.perf-seg{display:inline-flex;gap:3px;background:var(--panel-2);border:1px solid var(--border);border-radius:12px;padding:3px;margin:0 0 8px}
+.perf-seg>button{border:0;background:transparent;color:var(--sub);font-family:inherit;font-size:12px;font-weight:800;padding:6px 11px;border-radius:9px;cursor:pointer;min-height:32px;white-space:nowrap}
+.perf-seg>button.on{background:var(--panel);color:var(--mint-strong);box-shadow:0 1px 6px rgba(6,34,29,.10),inset 0 0 0 1px var(--mint-line)}
+html[data-theme="dark"] .perf-seg>button.on{background:#152524;color:var(--mint-bright)}
+.perf-note{font-size:10.5px;font-weight:700;color:var(--sub-2);margin:0 2px 8px;line-height:1.45}
+.cr-sub{font-size:10px;font-weight:700;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr-sub b{font-weight:900}
+.g2-fr-rowb .fr-sub2{font-size:10px}
+.cmy-sub{font-size:11px;font-weight:700;color:var(--sub);margin:3px 0 8px}
+.cmy-sub b{font-weight:900}
+.mc-k{font-style:normal;font-size:9.5px;font-weight:800;color:var(--sub-2);margin-left:4px}
+/* 명예의 전당이 플로팅 탭바에 가리지 않게 — 클랜 화면 하단 여백 보강 */
+@media(max-width:899px){#view-clan{padding-bottom:calc(var(--tabbar-h,64px) + 34px + env(safe-area-inset-bottom,0px))}
+  #view-clan .hof-wrap{margin-bottom:6px}}
 /* 친구 */
 .g2-fr-hero{background:linear-gradient(150deg,var(--mint-soft),var(--panel) 62%);border:1px solid var(--mint-line);border-radius:22px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
 .g2-fr-me{display:flex;align-items:center;gap:11px;min-width:0}
