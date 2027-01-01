@@ -80,14 +80,14 @@ const mint = (env, body, headers) => call(env, 'maintenance', { method: 'POST', 
 
 /* ══ A. 소스 계약 ═══════════════════════════════════════════════════════════ */
 {
-  ok('A1. _worker.js APP_VER = 18.0.8', /var APP_VER = "18\.0\.8"/.test(WORKER_SRC));
-  ok('A2. version-info.js version = 18.0.8 · history[0] = 18.0.8', /version: '18\.0\.8'/.test(VERINFO) && /history: \[\s*\{ v: '18\.0\.8'/.test(VERINFO));
-  ok('A3. index.html — app.js?v=810 · app.css?v=810 · APP_JS_KEY 810 · 배지 v18.1.0',
-    INDEX.includes('/app.js?v=810') && INDEX.includes('/app.css?v=810') && /APP_JS_KEY = '810'/.test(INDEX) && INDEX.includes("'v18.1.0'"));
-  ok('A4. sw.js SW_VER = v10.76', /SW_VER = 'v10\.76'/.test(SW));
-  ok('A5. 워커 BUNDLED_VERSION(18.0.8) · 동기화 블록 릴리스 노트 일치',
-    /var BUNDLED_VERSION = \{\s*version: "18\.0\.8",\s*releasedAt: "([^"]+)"/.test(WORKER_SRC) &&
-    WORKER_SRC.includes('BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 19:50"'));
+  ok('A1. _worker.js APP_VER = 18.2.0', /var APP_VER = "18\.2\.0"/.test(WORKER_SRC));
+  ok('A2. version-info.js version = 18.2.0 · history[0] = 18.0.8', /version: '18\.2\.0'/.test(VERINFO) && /history: \[\s*\{ v: '18\.2\.0'/.test(VERINFO));
+  ok('A3. index.html — app.js?v=811 · app.css?v=811 · APP_JS_KEY 811 · 배지 v18.2.0',
+    INDEX.includes('/app.js?v=811') && INDEX.includes('/app.css?v=811') && /APP_JS_KEY = '811'/.test(INDEX) && INDEX.includes("'v18.2.0'"));
+  ok('A4. sw.js SW_VER = v10.77', /SW_VER = 'v10\.77'/.test(SW));
+  ok('A5. 워커 BUNDLED_VERSION(18.2.0) · 동기화 블록 릴리스 노트 일치',
+    /var BUNDLED_VERSION = \{\s*version: "18\.2\.0",\s*releasedAt: "([^"]+)"/.test(WORKER_SRC) &&
+    WORKER_SRC.includes('BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 22:30"'));
   ok('A6. kvEssential(sys:maintenance) = true · 다른 sys 키는 false',
     T.kvEssential('sys:maintenance') === true && T.kvEssential('sys:other') === false);
   ok('A7. onRequest 점검 게이트 — maintenance 를 뺀 모든 라우트 차단',
@@ -118,7 +118,7 @@ const mint = (env, body, headers) => call(env, 'maintenance', { method: 'POST', 
     st.status === 200 && st.j.ok === true && st.j.enabled === false && st.headers.get('cache-control') === 'no-store',
     JSON.stringify(st.j));
   ok('B2. OFF 공개 상태 — 문구·설정 미노출(title/message/endAt 없음)', !('title' in st.j) && !('message' in st.j) && !('endAt' in st.j));
-  ok('B3. OFF 공개 상태 — 버전 18.0.8', st.j.ver === '18.1.0');
+  ok('B3. OFF 공개 상태 — 버전 18.2.0', st.j.ver === '18.2.0');
   const v = await call(env, 'version');
   ok('B4. OFF 일반 API — /api/version 200 정상', v.status === 200 && !(v.j && v.j.maintenance), 'status=' + v.status);
   const bn = await call(env, 'banner');

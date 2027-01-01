@@ -189,6 +189,32 @@ function aiState() { if (!AI_STATE) AI_STATE = buildAiState(); return AI_STATE; 
 
 const APP_VER = (fs.readFileSync(path.join(ROOT, 'version-info.js'), 'utf8').match(/version:\s*'([^']+)'/) || [])[1] || '17.8.64';
 
+let V1820_DEMO = false;
+const EVENTS_DEMO = [
+  { id: 'ev1', type: 'tier', tier: 'plus', days: 7, title: '2027 새해 첫 거래 인증 이벤트', desc: '새해 첫 매매를 인증하면 이용권 7일 코드를 바로 드립니다.', joinMode: 'instant', joined: 1284, maxJoin: 3000, endAt: Date.now() + 5 * 86400e3, mission: '국내·해외 아무 종목이나 1주 이상 매수하기', mine: false },
+  { id: 'ev2', type: 'cash', amount: 1000000, title: '친구 초대하고 예수금 받기', desc: '친구가 가입하면 나와 친구 모두에게 100만 원 예수금을 드려요.', joinMode: 'entry', joined: 642, maxJoin: 1000, endAt: Date.now() + 2 * 86400e3, mission: '내 친구 아이디로 친구 신청 보내기', mine: true },
+  { id: 'ev3', type: 'bundle', items: [1, 2, 3, 4], title: '출석체크 7일 연속 상자', desc: '7일 연속 출석하면 랜덤 박스를 엽니다.', joinMode: 'instant', joined: 2210, endAt: Date.now() + 20 * 86400e3, mine: false },
+];
+const FRIENDS_DEMO = { ok: true, friends: [
+  { id: 'minjun', name: '김민준', rate: 8.42, msg: '반도체 위주로 갑니다', tr: 14, ts: Date.now() - 1800000 },
+  { id: 'seoyeon', name: '이서연', rate: 3.17, msg: '', tr: 6, ts: Date.now() - 7200000 },
+  { id: 'dohyun', name: '박도현', rate: -1.84, msg: '현금 비중 늘리는 중', tr: 3, ts: Date.now() - 86400000 } ],
+  reqIn: [ { id: 'jihoon', name: '최지훈' } ], reqOut: [], me: { name: '한연우', msg: '2027 새해 복 많이 받으세요' } };
+const CLAN_DEMO = { ok: true, me: 'tester', clan: { cid: 'c1', code: 'K7X2M9', emblem: '🛡️', name: '만촌동 베어스', intro: '꾸준히, 같이, 오래 — 대구 만촌동 모의투자 클랜', open: true, leader: 'minjun', me: 'tester', createdAt: Date.now() - 31 * 86400e3,
+  level: { lv: 4, pct: 62, exp: 1240 }, goal: 12.5,
+  members: [ { id: 'minjun', name: '김민준', rate: 8.42, msg: '반도체 위주로 갑니다', tr: 14, updatedAt: Date.now() - 1800000, role: 'leader' },
+    { id: 'tester', name: '한연우', rate: 5.13, msg: '2027 새해 복 많이 받으세요', tr: 9, updatedAt: Date.now() - 600000, role: 'member' },
+    { id: 'seoyeon', name: '이서연', rate: 3.17, msg: '', tr: 6, updatedAt: Date.now() - 7200000 },
+    { id: 'dohyun', name: '박도현', rate: -1.84, msg: '현금 비중 늘리는 중', tr: 3, updatedAt: Date.now() - 86400000 },
+    { id: 'jihoon', name: '최지훈', rate: 0.42, msg: '', tr: 2, updatedAt: Date.now() - 172800000 } ],
+  stat: { avg: 3.06, best: 8.42, n: 5, trades: 34 }, missions: [ { k: '이번 달 클랜 평균 +5%', cur: 3.1, goal: 5, unit: '%', done: false }, { k: '클랜 누적 체결 100건', cur: 34, goal: 100, unit: '건', done: false } ],
+  chat: [], feed: [ { t: '한연우 님이 삼성전자를 매수했습니다', ts: Date.now() - 600000 } ], pending: [], hof: [ { ym: '2026-12', name: '김민준', rate: 12.4 } ] } };
+const REWARD_DEMO = [
+  { at: Date.now() - 3600000, kind: 'tier', label: '이용권 7일 코드', src: '2027 새해 첫 거래 인증 이벤트', code: 'NEW-2027-TIER-7D', used: false },
+  { at: Date.now() - 86400000, kind: 'cash', label: '예수금 100만 원', src: '친구 초대 이벤트', used: true },
+  { at: Date.now() - 2 * 86400000, kind: 'entry', label: '2027 신년 랜덤박스 응모', src: '출석체크 7일 상자', used: false },
+];
+
 function apiBody(url, method) {
   const u = new URL(url, 'http://x');
   const p = u.pathname.replace(/^\/api\//, '');
@@ -271,11 +297,11 @@ function apiBody(url, method) {
   if (p === 'picks') return { ok: true, items: rankItems('rise').slice(0, 6) };
   if (p === 'banner') return { ok: true, items: [] };
   if (p === 'push') return { ok: true };
-  if (p === 'coupon') return { ok: true, items: [] };
+  if (p === 'coupon') return V1820_DEMO ? { ok: true, items: EVENTS_DEMO } : { ok: true, items: [] };
   if (p === 'accounts') return { ok: true, stored: 'kept', rv: 0, user: USER };
   if (p === 'version') return { ok: true, version: APP_VER, notes: [], releasedAt: '2026-12-30 21:00' };
-  if (p === 'clan') return { ok: true };
-  if (p === 'friends') return { ok: true, items: [] };
+  if (p === 'clan') return V1820_DEMO ? JSON.parse(JSON.stringify(CLAN_DEMO)) : { ok: true };
+  if (p === 'friends') return V1820_DEMO ? JSON.parse(JSON.stringify(FRIENDS_DEMO)) : { ok: true, items: [] };
   if (p === 'ai-trade') return { ok: true };
   if (p.startsWith('ai-trade/')) return aiState();
   if (p === 'fundamentals') return { ok: true, summary: { code: q.get('code') }, per: 12.4, pbr: 1.3, eps: 14200, bps: 138000, div: 2.1, cap: 109000000000000, high52: 192000, low52: 141000 };
@@ -339,14 +365,16 @@ const main = async () => {
         window.Date = FakeDate;
       } catch (e) { }
     }, process.env.MINT_CLOCK);
-    if (opt.auth !== false) await pg.addInitScript(([user, theme]) => {
+    if (opt.auth !== false) await pg.addInitScript(([user, theme, seen, reward]) => {
       localStorage.setItem('session', JSON.stringify('tester'));
       localStorage.setItem('accounts', JSON.stringify({ tester: { pass: 'x', name: '한연우', email: 'jinnytcrew@gmail.com' } }));
       localStorage.setItem('user:tester', JSON.stringify(user));
       localStorage.setItem('settings', JSON.stringify({ orderPass: false, realHours: false, theme: theme }));
       localStorage.setItem('permOnboard1', '1');
+      if (seen) localStorage.setItem('ls_whatsnew_v1820', '1');
+      if (reward) localStorage.setItem('rewardLog:tester', JSON.stringify(reward));
       try { sessionStorage.setItem('permBanHide', '1'); sessionStorage.setItem('updGateSkip', '1'); } catch (e) { }
-    }, [USER, opt.theme || 'light']);
+    }, [USER, opt.theme || 'light', opt.seen !== false, opt.reward || null]);
     return { ctx, pg };
   };
   const boot = async (pg, theme) => {
@@ -1407,6 +1435,137 @@ const main = async () => {
     await shot(t.pg, `${PREFIX}-tablet-1280-light-detail-exrow`);
     console.log('DETAIL', JSON.stringify(await t.pg.evaluate(() => [...document.querySelectorAll('#view-trade .ex-box')].map(b => { const r = b.getBoundingClientRect(); const px = b.querySelector('.ex-px').getBoundingClientRect(); const eb = b.querySelector('.ex-b').getBoundingClientRect(); const v = b.querySelector('.ex-v').getBoundingClientRect(); return { cls: b.className, w: Math.round(r.width), h: Math.round(r.height), badgeLeft: Math.round(eb.left - r.left), priceRight: Math.round(r.right - px.right), sideBySide: px.left > eb.right && px.top < v.top + 6 && v.left < px.left }; }))));
     await t.ctx.close();
+  }
+
+  /* ══ [v18.2.0] 2세대 QA — What's New 자동 오픈·슬라이드·로고·스플래시·9개 메뉴 캡처 ══ */
+  if (MODE === 'v1820') {
+    const DL = '/workspace/downloads';
+    const R = {};
+    V1820_DEMO = true;
+    const wnState = (pg) => pg.evaluate(() => {
+      const g = document.getElementById('wnGate'); const cur = window.__wn ? window.__wn.idx : -1;
+      const sl = document.querySelectorAll('.wn-slide')[cur];
+      return { open: !!g && g.hidden === false, idx: cur, count: (document.getElementById('wnCount') || {}).textContent || '',
+        dots: document.querySelectorAll('.wn-dot').length,
+        h: sl ? (sl.querySelector('.wn-h') || {}).textContent : '', eyebrow: sl ? (sl.querySelector('.wn-eyebrow') || {}).textContent : '',
+        over: sl ? [...sl.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1.5 && !el.closest('svg'); }).length : -1,
+        slideOverX: sl ? (sl.scrollWidth - sl.clientWidth) : -1 };
+    });
+    /* 1) 자동 오픈 (390 라이트) */
+    const a = await mkCtx({ width: 390, height: 844 }, { theme: 'light', seen: false });
+    await a.pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await a.pg.waitForFunction(() => { const g = document.getElementById('wnGate'); return g && g.hidden === false; }, null, { timeout: 25000 }).catch(() => { });
+    await a.pg.waitForTimeout(520);
+    R.cover390 = await wnState(a.pg);
+    R.coverTexts = await a.pg.evaluate(() => { const g = document.getElementById('wnGate'); return { pill: (g.querySelector('.wn-pill') || {}).textContent, hi: (g.querySelector('.wn-cover-hi') || {}).textContent, h1: (g.querySelector('.wn-cover h1') || {}).textContent, sub: (g.querySelector('.wn-cover-sub') || {}).textContent, en: (g.querySelector('.wn-cover-en') || {}).textContent, start: (g.querySelector('#wnStart') || {}).textContent, skip: (g.querySelector('#wnSkip') || {}).textContent }; });
+    await a.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-cover-390.png') });
+    console.log('WN cover390', JSON.stringify(R.cover390), JSON.stringify(R.coverTexts));
+    /* 2) 업그레이드 둘러보기 → 슬라이드 1 */
+    await a.pg.click('#wnStart'); await a.pg.waitForTimeout(520);
+    R.slide1 = await wnState(a.pg);
+    await a.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-slide1-390.png') });
+    console.log('WN slide1', JSON.stringify(R.slide1));
+    /* 3) 다음×4 → 슬라이드 5 */
+    for (let i = 0; i < 4; i++) { await a.pg.click('#wnNext'); await a.pg.waitForTimeout(420); }
+    R.slide5 = await wnState(a.pg);
+    await a.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-slide5-390.png') });
+    console.log('WN slide5', JSON.stringify(R.slide5));
+    /* 4) 전체 슬라이드 넘침 감사 */
+    R.audit = []; R.titles = [];
+    for (let i = 0; i <= 10; i++) { await a.pg.evaluate((k) => window.__wn.go(k), i); await a.pg.waitForTimeout(120); const st = await wnState(a.pg); R.audit.push({ i, over: st.over, x: st.slideOverX, count: st.count }); if (i > 0) R.titles.push(st.eyebrow + ' | ' + st.h); }
+    console.log('WN audit', JSON.stringify(R.audit));
+    console.log('WN titles', JSON.stringify(R.titles));
+    /* 5) 마지막 장 + 시작하기 → 닫힘 + 저장 */
+    R.last = await wnState(a.pg);
+    R.doneTxt = await a.pg.evaluate(() => (document.getElementById('wnDone') || {}).textContent);
+    await a.pg.click('#wnDone'); await a.pg.waitForTimeout(420);
+    R.afterDone = await a.pg.evaluate(() => ({ hidden: document.getElementById('wnGate').hidden, flag: localStorage.getItem('ls_whatsnew_v1820') }));
+    /* 6) 설정 재열람 버튼 */
+    await a.pg.evaluate(() => { const b = document.getElementById('wnReopen'); if (b) b.click(); });
+    await a.pg.waitForTimeout(450);
+    R.reopen = await wnState(a.pg);
+    await a.pg.evaluate(() => window.__wn && window.__wn.close()); await a.pg.waitForTimeout(300);
+    console.log('WN last/done/reopen', R.last.count, R.doneTxt, JSON.stringify(R.afterDone), JSON.stringify(R.reopen));
+    await a.ctx.close();
+    /* 7) 다크 390 커버 · 1280 커버 */
+    const d = await mkCtx({ width: 390, height: 844 }, { theme: 'dark', seen: false });
+    await d.pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await d.pg.waitForFunction(() => { const g = document.getElementById('wnGate'); return g && g.hidden === false; }, null, { timeout: 25000 }).catch(() => { });
+    await d.pg.waitForTimeout(520);
+    await d.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-dark-390.png') });
+    R.dark = await wnState(d.pg); console.log('WN dark', JSON.stringify(R.dark));
+    await d.pg.evaluate(() => window.__wn.go(5)); await d.pg.waitForTimeout(420);
+    await d.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-dark-slide5-390.png') });
+    await d.ctx.close();
+    const w = await mkCtx({ width: 1280, height: 800 }, { theme: 'light', seen: false });
+    await w.pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await w.pg.waitForFunction(() => { const g = document.getElementById('wnGate'); return g && g.hidden === false; }, null, { timeout: 25000 }).catch(() => { });
+    await w.pg.waitForTimeout(520);
+    R.w1280 = await wnState(w.pg);
+    await w.pg.screenshot({ path: path.join(DL, 'live-stock-v1820-whatsnew-cover-1280.png') });
+    console.log('WN 1280', JSON.stringify(R.w1280));
+    await w.ctx.close();
+
+    /* 8) 입장 로딩 화면 — app.js 차단 + rAF 정지 후 정적 캡처 */
+    const sp = async (tag, vp, theme) => {
+      const mobile = vp.width < 600;
+      const c = await br.newContext({ viewport: vp, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
+      await c.addInitScript((t) => { try { localStorage.setItem('settings', JSON.stringify({ theme: t })); window.requestAnimationFrame = function () { return 0; }; window.cancelAnimationFrame = function () { }; } catch (e) { } }, theme);
+      const p = await c.newPage();
+      const errs = []; p.on('pageerror', e => errs.push(String(e.message || e).slice(0, 120)));
+      await p.route('**/app.js*', r => r.abort());
+      await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' }).catch(() => { });
+      await p.waitForTimeout(1100);
+      const info = await p.evaluate(() => {
+        const g = document.getElementById('bootGate'); if (!g) return null;
+        g.classList.remove('gone'); g.style.display = ''; g.style.opacity = '1';
+        const m = document.getElementById('bgMsg'); if (m) m.textContent = '국내·해외 종목 정보를 여는 중';
+        const pc = document.getElementById('bgPct'); if (pc) pc.textContent = '58%';
+        const f = document.getElementById('bgFill'); if (f) f.style.width = '58%';
+        const st = g.querySelectorAll('.bg-step'); if (st[0]) st[0].classList.add('done'); if (st[1]) st[1].classList.add('on');
+        const cs = getComputedStyle(g); const r = g.getBoundingClientRect();
+        return { dark: g.classList.contains('bg-dark'), bg: cs.backgroundImage.slice(0, 60), w: Math.round(r.width), h: Math.round(r.height),
+          name: (g.querySelector('.bg-name') || {}).textContent, gen: (g.querySelector('.bg-gen') || {}).textContent, ver: (g.querySelector('#bgVerBadge') || {}).textContent,
+          legal: (g.querySelector('.bg-legal') || {}).textContent, steps: [...g.querySelectorAll('.bg-step')].map(x => x.textContent),
+          docW: document.documentElement.scrollWidth, blur: [...g.querySelectorAll('*')].filter(el => /blur/.test(getComputedStyle(el).backdropFilter || '')).length };
+      });
+      await p.waitForTimeout(300);
+      await p.screenshot({ path: path.join(DL, `live-stock-v1820-splash-${tag}.png`) });
+      console.log('SPLASH', tag, JSON.stringify(info), 'errs=' + errs.length);
+      R['splash_' + tag] = info;
+      await c.close();
+    };
+    await sp('1280-light', { width: 1280, height: 800 }, 'light');
+    await sp('390-light', { width: 390, height: 844 }, 'light');
+    await sp('390-dark', { width: 390, height: 844 }, 'dark');
+
+    /* 9) 9개 메뉴 전면 리뉴얼 캡처 (390 라이트) */
+    const m = await mkCtx({ width: 390, height: 844 }, { theme: 'light', reward: REWARD_DEMO });
+    await boot(m.pg, 'light');
+    await m.pg.waitForTimeout(1200);
+    const menus = [['us', 'us'], ['sector', 'sector'], ['tier', 'tier'], ['clan', 'clan'], ['friend', 'friend'], ['event', 'event'], ['mydata', 'mydata'], ['folio', 'folio'], ['pro', 'pro']];
+    R.menus = {};
+    for (const [v, nm] of menus) {
+      await m.pg.evaluate((vv) => { try { window.__diag.showView(vv); } catch (e) { } window.scrollTo(0, 0); }, v);
+      await m.pg.waitForTimeout(v === 'us' || v === 'sector' ? 2600 : 1500);
+      const scan = await m.pg.evaluate(() => {
+        const vw = window.innerWidth; const over = [];
+        for (const el of document.querySelectorAll('.view:not([hidden]) *')) {
+          const c = getComputedStyle(el); if (c.display === 'none' || c.visibility === 'hidden') continue;
+          const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
+          if ((r.right > vw + 1.5 || r.left < -1.5) && !el.closest('.g2-seg') && !el.closest('.g2-hot-strip') && !el.closest('.g2-chiprow') && !el.closest('.uz-track') && !el.closest('.uz-tick')) { let p = el.parentElement, sc = false; while (p && p !== document.body) { const pc = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(pc.overflowX)) { sc = true; break; } p = p.parentElement; } if (!sc) over.push({ c: String(el.className || el.tagName).slice(0, 34), id: el.id || '', l: Math.round(r.left), r: Math.round(r.right) }); }
+        }
+        const view = document.querySelector('.view:not([hidden])');
+        const g2 = view ? view.querySelectorAll('[class*="g2-"]').length : 0;
+        return { docW: document.documentElement.scrollWidth, g2, over: over.slice(0, 6), title: view ? (view.querySelector('.page-title,.g2-pro-head h2,.g2-us-hero') || {}).textContent || '' : '' };
+      });
+      await m.pg.screenshot({ path: path.join(DL, `live-stock-v1820-menu-${nm}.png`) });
+      R.menus[nm] = scan;
+      console.log('MENU', nm, JSON.stringify(scan).slice(0, 300));
+    }
+    await m.ctx.close();
+    fs.writeFileSync(path.join('/workspace/work_v1820', 'v1820-report.json'), JSON.stringify({ R, errors }, null, 1));
+    console.log('v1820 QA done');
   }
 
   if (MODE === 'splash') {

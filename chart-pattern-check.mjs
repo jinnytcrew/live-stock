@@ -11,7 +11,7 @@ const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 const pass = (label) => console.log('PASS  ' + label);
 const app = read('app.js'), html = read('index.html'), worker = read('_worker.js'), versionInfo = read('version-info.js');
 
-assert.match(html, /data-pt="patterns"[^>]*>차트 패턴 탐색기<i class="lv">NEW<\/i>/, 'advanced-service tab includes NEW badge');
+assert.match(html, /data-pt="patterns"[\s\S]{0,260}차트 패턴 탐색기[\s\S]{0,120}NEW/, 'advanced-service tile includes NEW badge');
 assert.match(html, /id="pro-patterns" hidden/, 'pattern screener page exists and starts hidden');
 assert.match(html, /id="ptDiagnostics"/, 'pattern-data diagnostics panel exists');
 assert.match(html, /id="ptExport"/, 'CSV export control exists');
@@ -22,10 +22,10 @@ pass('NEW tab, page wiring, diagnostic UI, CSV control and tab visibility wiring
 const workerVersion = (worker.match(/var APP_VER\s*=\s*["']([^"']+)/) || [])[1];
 const uiVersion = (versionInfo.match(/version:\s*["']([^"']+)/) || [])[1];
 assert.equal(workerVersion, uiVersion, 'worker and UI release versions match');
-assert.match(html, /app\.js\?v=810/, 'client JavaScript cache key advanced');
-assert.match(html, /app\.css\?v=810/, 'stylesheet cache key advanced');
+assert.match(html, /app\.js\?v=811/, 'client JavaScript cache key advanced');
+assert.match(html, /app\.css\?v=811/, 'stylesheet cache key advanced');
 assert.match(app, /version-info\.js\?v=365/, 'version metadata import cache key advanced');
-assert.match(read('sw.js'), /SW_VER\s*=\s*'v10\.76'/, 'service worker release key advanced');
+assert.match(read('sw.js'), /SW_VER\s*=\s*'v10\.77'/, 'service worker release key advanced');
 assert.match(read('.assetsignore'), /^chart-pattern-check\.mjs\s*$/m, 'QA script remains excluded from public static assets');
 pass('release version and asset/service-worker cache keys are consistent');
 

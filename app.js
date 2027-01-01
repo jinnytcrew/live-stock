@@ -10193,21 +10193,19 @@ function thmRowHtml(g,rank,mx){
   const leaders=(g.leaders||[]).map(l=>l.name).filter(Boolean).slice(0,3);
   const w=(rate==null||!mx)?0:Math.min(100,Math.abs(rate)/mx*100);
   const tot=(g.up==null&&g.down==null)?null:((+g.up||0)+(+g.down||0));
-  return `<div class="us-sect thm-card ${open?'open':''}" data-no="${g.no}">
-      <div class="uss-h"><span class="uss-rk num${rank<=3?' top':''}">${rank}</span>
-        <span class="uss-ic">${secIcon(g.name)}</span>
-        <b>${htmlEsc(g.name)}</b>
-        <span class="uss-avg num ${dir}">${rate==null?'—':pctS(rate)}</span></div>
-      <div class="uss-bar"><i class="${rate>=0?'up':'down'}" style="width:${w.toFixed(1)}%"></i></div>
-      <div class="uss-m">${tot!=null?`${tot}종 중 <b class="up">${g.up==null?'—':g.up}</b> 상승 · <b class="down">${g.down==null?'—':g.down}</b> 하락`:'구성 종목 집계 중'}
-        ${leaders.length?' · '+leaders.map(nm=>`<span class="uss-t">${htmlEsc(nm)}</span>`).join(''):''}</div>
-      <span class="thm-more-i">${open?'접기 ▴':'구성 종목 보기 ▾'}</span>
-      <!-- [v9.72c] 상세를 카드 '안'에 둔다. 예전처럼 형제로 두면 카드 격자에서
-           별도 칸을 차지해 엉뚱한 자리에 펼쳐진다. -->
+  /* ══ [v18.2.0] 주도 섹터 — 가로 등락률 게이지가 들어간 모던 랭킹 리스트 행 ══ */
+  return `<div class="g2-rank thm-card ${dir}${open?' open':''}" data-no="${g.no}">
+      <span class="g2-rk${rank<=3?' top':''}">${rank}</span>
+      <div class="g2-rb">
+        <div class="g2-rt"><b><span class="g2-ric">${secIcon(g.name)}</span>${htmlEsc(g.name)}</b>
+          <span class="g2-rv num ${dir}">${rate==null?'—':pctS(rate)}</span></div>
+        <div class="g2-gauge"><i class="${rate>=0?'up':'down'}" style="width:${Math.max(3,w).toFixed(1)}%"></i></div>
+        <div class="g2-rm">${tot!=null?`${tot}종 중 <b class="up">${g.up==null?'—':g.up}</b> 상승 · <b class="down">${g.down==null?'—':g.down}</b> 하락`:'구성 종목 집계 중'}${leaders.length?' · '+leaders.map(nm=>`<span class="uss-t">${htmlEsc(nm)}</span>`).join(''):''}</div>
+      </div>
+      <span class="g2-chev" aria-hidden="true">${open?'▴':'▾'}</span>
       <div class="thm-detail" id="thmd-${g.no}" ${open?'':'hidden'}></div>
     </div>`;
 }
-
 function renderThemes(){
   const rows=$('thmRows'); if(!rows)return;
   const sorts=$('thmSorts');
@@ -10234,11 +10232,7 @@ function renderThemes(){
     const up=withRate.filter(x=>x.rate>0).length;
     const top=withRate.slice().sort((a,b)=>b.rate-a.rate)[0];
     const bot=withRate.slice().sort((a,b)=>a.rate-b.rate)[0];
-    sm.innerHTML=`<b>${all.length.toLocaleString()}개</b> ${secTab==='upjong'?'업종':'테마'} 중
-      <b class="up">${up}개 상승</b> · <b class="down">${withRate.length-up}개 하락</b>
-      ${top?`<span>최강 <b>${top.name}</b> <em class="up">${pctS(top.rate)}</em></span>`:''}
-      ${bot?`<span>최약 <b>${htmlEsc(bot.name)}</b> <em class="down">${pctS(bot.rate)}</em></span>`:''}
-      ${thmQuery?`<span class="thm-q">‘${thmQuery}’ 검색 결과 ${list.length}건</span>`:''}`;
+    sm.innerHTML=`<div class="g2-sec-sum"><span class="g2-ss-chip"><b>${all.length.toLocaleString()}</b> ${secTab==='upjong'?'업종':'테마'}</span><span class="g2-ss-chip up"><b>${up}</b> 상승</span><span class="g2-ss-chip down"><b>${withRate.length-up}</b> 하락</span>${top?`<span class="g2-ss-top">최강 <b>${htmlEsc(top.name)}</b> <em class="up">${pctS(top.rate)}</em></span>`:''}${bot?`<span class="g2-ss-bot">최약 <b>${htmlEsc(bot.name)}</b> <em class="down">${pctS(bot.rate)}</em></span>`:''}${thmQuery?`<span class="g2-ss-q">‘${thmQuery}’ ${list.length}건</span>`:''}</div>`;
   }
   {
   }
@@ -10246,7 +10240,13 @@ function renderThemes(){
   /* [v9.72c] 강도 막대 기준 — 화면에 보이는 목록의 최대 등락률(0으로 나누지 않게 하한) */
   const shown=list.slice(0,thmLimit);
   const mx=Math.max(...shown.map(g=>Math.abs(+g.rate||0)),0.1);
-  rows.innerHTML=`<div class="us-sect-list thm-list">${shown.map((g,i)=>thmRowHtml(g,i+1,mx)).join('')}</div>`;
+  /* [v18.2.0] 상단 TOP 3 핫섹터 하이라이트 스트립 */
+  const hot=$('secHot');
+  if(hot){ const hs=list.slice(0,3);
+    hot.innerHTML=hs.length?`<div class="g2-hot-strip">${hs.map((g,i)=>{const r=g.rate==null?null:g.rate;return `<button type="button" class="g2-hot thm-card${i===0?' first':''}" data-no="${g.no}" data-hot="1"><span class="g2-hot-rk">TOP ${i+1}</span><b>${secIcon(g.name)} ${htmlEsc(g.name)}</b><em class="num ${dirOf(r==null?0:r)}">${r==null?'—':pctS(r)}</em></button>`;}).join('')}</div>`
+      :''; }
+  if(hot)hot.querySelectorAll('[data-hot]').forEach(b=>b.onclick=()=>toggleTheme(b.dataset.no));
+  rows.innerHTML=`<div class="g2-rank-list">${shown.map((g,i)=>thmRowHtml(g,i+1,mx)).join('')}</div>`;
   const more=$('thmMore');
   if(more){more.hidden=list.length<=thmLimit;
     more.textContent=`더보기 (${Math.min(thmLimit,list.length)} / ${list.length})`;
@@ -10379,35 +10379,40 @@ function sectorStats(){
 }
 function renderSector(){
   const rows=sectorStats();
+  const hot=$('secHot');
   if(!rows.length){
+    if(hot)hot.innerHTML='';
     const msg=secError?'시세를 불러오지 못했습니다. <button class="etf-more" id="secRetry">다시 시도</button>'
       :(secLoaded?'표시할 종목이 없습니다.':'시세 수신 중… 잠시만 기다려 주세요.');
     $('sectorBody').innerHTML='<div class="panel"><div class="empty">'+msg+'</div></div>';
     const rb=$('secRetry');if(rb)rb.onclick=()=>{secLoaded=false;secError=false;pollSectors();};
     return;}
   const maxAbs=Math.max(...rows.map(r=>Math.abs(r.avg)),0.5);
-  /* [v9.72c] '내 종목' 탭도 같은 카드 모양으로 — 테마별·해외와 세 화면의
-     생김새가 제각각이면 같은 메뉴 안에서 길을 잃는다. */
-  $('sectorBody').innerHTML=`<div class="us-sect-list thm-list">${rows.map((r,i)=>{
+  /* [v18.2.0] 내 종목도 2세대 랭킹 행 — TOP 3 하이라이트 + 게이지 바 */
+  if(hot){
+    hot.innerHTML=`<div class="g2-hot-strip">${rows.slice(0,3).map((r,i)=>`<button type="button" class="g2-hot${i===0?' first':''}" data-hotsec="${htmlEsc(r.name)}"><span class="g2-hot-rk">TOP ${i+1}</span><b>${htmlEsc(r.name)}</b><em class="num ${dirOf(r.avg)}">${pctS(r.avg)}</em></button>`).join('')}</div>`;
+    hot.querySelectorAll('[data-hotsec]').forEach(b=>b.onclick=()=>{sectorOpen=sectorOpen===b.dataset.hotsec?null:b.dataset.hotsec;renderSector();});
+  }
+  $('sectorBody').innerHTML=`<div class="g2-rank-list">${rows.map((r,i)=>{
     const dir=dirOf(r.avg);
     const w=Math.max(4,Math.abs(r.avg)/maxAbs*100);
     const open=sectorOpen===r.name;
     const chips=r.stocks.map(({s,p})=>`<span class="uss-t" data-code="${s.code}">${htmlEsc(nmText(s.code))} <i class="num ${dirOf(p)}">${pctS(p)}</i></span>`).join('');
-    return `<div class="us-sect thm-card ${open?'open':''}" data-sec="${htmlEsc(r.name)}">
-      <div class="uss-h"><span class="uss-rk num${i<3?' top':''}">${i+1}</span>
-        <b>${htmlEsc(r.name)}</b>
-        <span class="uss-avg num ${dir}">${pctS(r.avg)}</span></div>
-      <div class="uss-bar"><i class="${r.avg>=0?'up':'down'}" style="width:${w}%"></i></div>
-      <div class="uss-m">${r.n}종 중 <b class="up">${r.up}</b> 상승 · <b class="down">${r.down}</b> 하락</div>
-      <span class="thm-more-i">${open?'접기 ▴':'종목 보기 ▾'}</span>
+    return `<div class="g2-rank thm-card ${dir}${open?' open':''}" data-sec="${htmlEsc(r.name)}">
+      <span class="g2-rk${i<3?' top':''}">${i+1}</span>
+      <div class="g2-rb">
+        <div class="g2-rt"><b>${htmlEsc(r.name)}</b><span class="g2-rv num ${dir}">${pctS(r.avg)}</span></div>
+        <div class="g2-gauge"><i class="${r.avg>=0?'up':'down'}" style="width:${w.toFixed(1)}%"></i></div>
+        <div class="g2-rm">${r.n}종 중 <b class="up">${r.up}</b> 상승 · <b class="down">${r.down}</b> 하락</div>
+      </div>
+      <span class="g2-chev" aria-hidden="true">${open?'▴':'▾'}</span>
       ${open?`<div class="thm-detail sec-chips">${chips}</div>`:''}
     </div>`;}).join('')}</div>`;
-  $('sectorBody').querySelectorAll('.thm-card').forEach(h=>h.onclick=(e)=>{
-    if(e.target&&e.target.closest&&e.target.closest('.thm-detail'))return;   // 종목 칩은 접기 신호가 아니다
+  $('sectorBody').querySelectorAll('.g2-rank').forEach(h=>h.onclick=(e)=>{
+    if(e.target&&e.target.closest&&e.target.closest('.thm-detail'))return;
     sectorOpen=sectorOpen===h.dataset.sec?null:h.dataset.sec;renderSector();});
   bindStockClicks($('sectorBody'));
 }
-
 /* ===== 리스트/홈 ===== */
 function listByChange(codes){
   const r=(s)=>{const q=(typeof dq==='function')?dq(s.code):dispQuote(s.code);
@@ -10787,26 +10792,31 @@ async function renderClan(){
   if(!c){renderClanLobby(el);return;}
   const staff=c.leader===c.me||(c.members.find(m=>m.id===c.me)||{}).role==='sub';
   el.innerHTML=`
-    <div class="clan-hero panel">
-      <div class="ch-l"><div class="ch-ic">${c.emblem||'🛡️'}</div>
-        <div><div class="ch-nm">${htmlEsc(c.name)} <span class="ch-lv">Lv.${c.level?c.level.lv:1}</span></div>
-        <div class="ch-sub">멤버 ${c.members.length}/30 · ${new Date(c.createdAt).toLocaleDateString('ko-KR')} 창설 · ${c.open?'공개':'비공개'} 클랜${c.leader===c.me?' · 내가 리더':staff?' · 부리더':''}</div>
-        ${c.intro?`<div class="ch-intro">${htmlEsc(c.intro)}</div>`:''}</div></div>
-      <div class="ch-r">
-        <button class="ch-code" id="clanCodeBtn" title="탭하면 복사">초대 코드 <b>${c.code}</b> 📋</button>
-        ${c.leader===c.me?'<button class="ch-adm" id="clanAdm">⚙ 관리</button>':''}
+    <div class="g2-clan-hub">
+      <div class="g2-ch-em">${c.emblem||'🛡️'}</div>
+      <div class="g2-ch-body">
+        <div class="g2-ch-nm">${htmlEsc(c.name)} <span class="ch-lv g2-ch-lv">Lv.${c.level?c.level.lv:1}</span></div>
+        <div class="g2-ch-kpis">
+          <span><i>멤버</i><b class="num">${c.members.length}/30</b></span>
+          <span><i>이번 달</i><b class="num ${c.stat&&c.stat.avg!=null?(c.stat.avg>=0?'up':'down'):''}">${c.stat&&c.stat.avg!=null?pctS(c.stat.avg):'—'}</b></span>
+          <span><i>${c.open?'공개':'비공개'}</i><b>${c.leader===c.me?'리더':staff?'부리더':'멤버'}</b></span>
+        </div>
+      </div>
+      <div class="g2-ch-acts">
+        <button class="ch-code g2-ch-code" id="clanCodeBtn" title="탭하면 복사">${c.code}<i>복사</i></button>
+        ${c.leader===c.me?'<button class="ch-adm g2-ch-adm" id="clanAdm" aria-label="클랜 관리">⚙</button>':''}
       </div>
     </div>
+    ${c.intro?`<div class="g2-ch-intro">“${htmlEsc(c.intro)}”</div>`:''}
     <div id="clanNotice"></div>
-    <div class="clan-tabs" id="clanTabs">
+    <div class="clan-tabs g2-seg" id="clanTabs" role="tablist">
       <button data-ct="league" class="${clanTab==='league'?'on':''}">🏆 리그</button>
       <button data-ct="chat" class="${clanTab==='chat'?'on':''}">💬 채팅<i class="ct-n" id="clanTabChatN" hidden></i></button>
       <button data-ct="feed" class="${clanTab==='feed'?'on':''}">📋 활동</button>
       <button data-ct="explore" class="${clanTab==='explore'?'on':''}">🔎 탐색</button>
     </div>
     <div id="clanPane"></div>
-    <!-- [v4.92] 리더에게는 '나가기'와 '해체'를 따로 준다.
-         나가기는 다른 사람에게 리더가 넘어갈 뿐이라, 클랜을 정리하려면 해체가 필요하다. -->
+    <!-- [v4.92] 리더에게는 '나가기'와 '해체'를 따로 준다. -->
     <div class="clan-foot">
       <button class="btn-ghost" id="clanLeave">${c.leader===c.me&&c.members.length>1?'클랜 나가기 · 리더 위임':'클랜 나가기'}</button>
       ${c.leader===c.me?`<button class="btn-ghost danger" id="clanDisband">클랜 해체</button>`:''}
@@ -10900,19 +10910,19 @@ function paintClan(){
   if(clanTab==='league'){
     const mp=monthPerf();
     pane.innerHTML=`
-      <div class="clan-stat panel">
-        <div class="cs-c"><span>클랜 평균</span><b class="num ${c.stat.avg==null?'':(c.stat.avg>=0?'up':'down')}">${c.stat.avg==null?'—':pctS(c.stat.avg)}</b></div>
-        <div class="cs-c"><span>최고 수익률</span><b class="num ${c.stat.best==null?'':(c.stat.best>=0?'up':'down')}">${c.stat.best==null?'—':pctS(c.stat.best)}</b></div>
-        <div class="cs-c"><span>멤버</span><b class="num">${c.stat.n}명</b></div>
-        <div class="cs-c"><span>클랜 누적 체결</span><b class="num">${(c.stat.trades||0).toLocaleString()}건</b></div>
+      <div class="g2-clan-kpis">
+        <div class="g2-ck"><span>클랜 평균</span><b class="num ${c.stat.avg==null?'':(c.stat.avg>=0?'up':'down')}">${c.stat.avg==null?'—':pctS(c.stat.avg)}</b></div>
+        <div class="g2-ck"><span>최고 수익률</span><b class="num ${c.stat.best==null?'':(c.stat.best>=0?'up':'down')}">${c.stat.best==null?'—':pctS(c.stat.best)}</b></div>
+        <div class="g2-ck"><span>멤버</span><b class="num">${c.stat.n}명</b></div>
+        <div class="g2-ck"><span>누적 체결</span><b class="num">${(c.stat.trades||0).toLocaleString()}건</b></div>
       </div>
       ${c.missions?`<div class="panel mission-wrap"><div class="mw-h">🎯 클랜 미션</div>
         ${c.missions.map(m=>`<div class="ms-r ${m.done?'done':''}"><span class="ms-k">${m.done?'✅':'⬜'} ${m.k}</span>
           <span class="ms-bar"><i style="width:${Math.min(100,m.cur/m.goal*100)}%"></i></span>
           <span class="ms-v num">${m.unit==='%'?m.cur.toFixed(1):m.cur.toLocaleString()}/${m.unit==='%'?Number(m.goal).toFixed(1):Number(m.goal).toLocaleString()}${m.unit}</span></div>`).join('')}
         </div>`:''}
-      <div class="sec-title" style="margin-top:16px">이번 달 수익률 리그 <span class="sec-sub">· ${c.ym||mp.ym} 시즌 · 자동 반영 · 이름을 누르면 상세</span></div>
-      <div class="panel clan-rank" id="clanRank"></div>
+      <div class="g2-sec-h"><b>이번 달 수익률 리그</b><span>${c.ym||mp.ym} 시즌 · 자동 반영 · 이름을 누르면 상세</span></div>
+      <div class="clan-rank g2-clan-rank" id="clanRank"></div>
       <div class="clan-my panel">
         <div class="cmy-l"><span class="cm-k">내 이번 달 수익률</span><b class="num ${mp.rate>=0?'up':'down'}">${pctS(mp.rate)}</b><i class="cmy-live">실시간 자동 반영</i></div>
         <input id="clanMsg" maxlength="30" placeholder="한 줄 상태 메시지 (30자)" value="${(c.members.find(m=>m.id===c.me)||{}).msg||''}">
@@ -10921,14 +10931,17 @@ function paintClan(){
       <div id="clanHof"></div>`;
     const rk=$('clanRank');
     rk.innerHTML=c.members.map((m,i)=>{
-      const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i class="cr-n">${i+1}</i>`;
+      const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i class="g2-lb-n">${i+1}</i>`;
       const role=m.id===c.leader?'<i class="cr-l">리더</i>':m.role==='sub'?'<i class="cr-l sub">부리더</i>':'';
-      return `<div class="cr ${m.id===c.me?'me':''}" data-mem="${m.id}">
-        <span class="cr-m">${medal}</span>
-        <b class="cr-nm">${htmlEsc(m.name)} ${role}</b>
-        ${m.msg?`<span class="cr-msg">“${htmlEsc(m.msg)}”</span>`:''}
-        <span class="cr-meta">${m.tr?m.tr+'건':''}${m.updatedAt?` · ${agoStr2(m.updatedAt)}`:''}${m.rateSrc==='srv'?' · <i class="cr-src" title="멤버가 접속하지 않아도 서버가 그의 계좌를 직접 평가한 값입니다">서버 평가</i>':''}</span>
-        <span class="cr-r num ${m.rate==null?'':(m.rate>=0?'up':'down')}">${m.rate==null?'미집계':pctS(m.rate)}</span></div>`;}).join('')
+      const rate=m.rate;
+      const w=(rate==null)?0:Math.min(100,Math.max(4,Math.abs(rate)*10));
+      return `<div class="cr g2-lb${m.id===c.me?' me':''}" data-mem="${m.id}">
+        <span class="g2-lb-m">${medal}</span>
+        <span class="g2-lb-av">${avatarOf(m.name)}</span>
+        <div class="g2-lb-b"><b class="cr-nm">${htmlEsc(m.name)} ${role}</b>
+          <span class="cr-meta">${m.msg?`“${htmlEsc(m.msg)}”${(m.tr||m.updatedAt)?' · ':''}`:''}${m.tr?m.tr+'건':''}${m.updatedAt?` · ${agoStr2(m.updatedAt)}`:''}${m.rateSrc==='srv'?' · 서버 평가':''}</span>
+          <span class="g2-lb-gauge"><i class="${rate==null?'':(rate>=0?'up':'down')}" style="width:${w}%"></i></span></div>
+        <span class="cr-r g2-lb-r num ${rate==null?'':(rate>=0?'up':'down')}">${rate==null?'미집계':pctS(rate)}</span></div>`;}).join('')
       ||'<div class="empty">아직 멤버가 없어요<br><span style="font-size:11.5px;color:var(--sub-2)">초대 코드를 친구에게 보내면 함께할 수 있어요.</span></div>';
     rk.querySelectorAll('[data-mem]').forEach(b=>b.onclick=()=>openMemberCard(b.dataset.mem));
     $('clanMsgSave').onclick=async()=>{
@@ -11424,33 +11437,37 @@ async function renderFriend(){
   const rank=[...(f.friends||[]),{id:currentUser,name:(f.me&&f.me.name)||currentUser,rate:mp.rate,msg:(f.me&&f.me.msg)||'',tr:tradeLog.length,ts:Date.now(),self:1}]
     .sort((a,z)=>(z.rate??-1e9)-(a.rate??-1e9));
   el.innerHTML=`
-    <div class="fr-me panel">
-      <div class="fm-l"><div class="fm-av">${avatarOf((f.me&&f.me.name)||currentUser)}</div>
-        <div><div class="fm-n">${(f.me&&f.me.name)||currentUser}</div>
-          <button class="fm-id" id="frIdCopy" title="탭하면 복사">내 친구 아이디 <b>${currentUser}</b> 📋</button></div></div>
-      <div class="fm-r"><span class="cm-k">이번 달 수익률</span><b class="num ${mp.rate>=0?'up':'down'}">${pctS(mp.rate)}</b><i class="cmy-live">자동 반영</i></div>
+    <div class="g2-fr-hero">
+      <div class="g2-fr-me">
+        <span class="g2-fr-av">${avatarOf((f.me&&f.me.name)||currentUser)}</span>
+        <div class="g2-fr-idb"><b>${(f.me&&f.me.name)||currentUser}</b>
+          <button class="g2-fr-code" id="frIdCopy" title="탭하면 복사">@${currentUser} <i>복사</i></button></div>
+        <div class="g2-fr-rate"><span>이번 달 수익률</span><b class="num ${mp.rate>=0?'up':'down'}">${pctS(mp.rate)}</b><em>자동 반영</em></div>
+      </div>
+      <div class="g2-fr-search">
+        <span class="g2-fr-si" aria-hidden="true">🔎</span>
+        <input id="frIdIn" maxlength="24" placeholder="친구 아이디 입력" aria-label="친구 아이디">
+        <button class="g2-btn primary" id="frAddGo">신청</button>
+      </div>
     </div>
-    <div class="fr-add panel">
-      <input id="frIdIn" maxlength="24" placeholder="친구 아이디 입력">
-      <button class="btn-primary" id="frAddGo">친구 신청</button>
-    </div>
-    ${(f.reqIn&&f.reqIn.length)?`<div class="sec-title" style="margin-top:16px">받은 친구 신청 <span class="sec-sub">· ${f.reqIn.length}건</span></div>
-      <div class="panel fr-list">${f.reqIn.map(x=>`<div class="fr-r"><b>${htmlEsc(x.name)}</b><span class="fr-id">@${x.id}</span>
-        <span class="fr-btns"><button class="fr-ok" data-ac="${x.id}">수락</button><button class="fr-no" data-rj="${x.id}">거절</button></span></div>`).join('')}</div>`:''}
-    <div class="sec-title" style="margin-top:16px">친구 수익률 랭킹 <span class="sec-sub">· ${mp.ym} · 월초 자산 대비</span></div>
-    <div class="panel fr-list">${rank.length>1?rank.map((x,i)=>`
-      <div class="fr-r ${x.self?'me':''}">
-        <span class="cr-m">${i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i class="cr-n">${i+1}</i>`}</span>
-        <b>${htmlEsc(x.name)}${x.self?' <i class="cr-l">나</i>':''}</b>
-        ${x.msg?`<span class="cr-msg">“${htmlEsc(x.msg)}”</span>`:''}
-        <span class="cr-meta">${x.tr?x.tr+'건':''}${x.ts?` · ${agoStr2(x.ts)}`:''}</span>
-        <span class="cr-r num ${x.rate==null?'':(x.rate>=0?'up':'down')}">${x.rate==null?'미집계':pctS(x.rate)}</span>
-        ${x.self?'':`<i class="cr-x" data-del="${x.id}" title="친구 삭제">✕</i>`}</div>`).join('')
-      :'<div class="empty">아직 친구가 없어요. 위에서 아이디로 신청해 보세요!</div>'}</div>
-    ${(f.reqOut&&f.reqOut.length)?`<div class="sec-title" style="margin-top:16px">보낸 신청</div>
-      <div class="panel fr-list">${f.reqOut.map(x=>`<div class="fr-r"><b>${htmlEsc(x.name)}</b><span class="fr-id">@${x.id}</span>
-        <span class="fr-btns"><button class="fr-no" data-cx="${x.id}">취소</button></span></div>`).join('')}</div>`:''}
-    <div class="pm-note">친구에게는 <b>이름·이번 달 수익률·상태 메시지·체결 건수</b>만 공개되고 자산 금액은 공유되지 않습니다.</div>`;
+    ${(f.reqIn&&f.reqIn.length)?`<div class="g2-sec-h"><b>받은 친구 신청</b><span>${f.reqIn.length}건</span></div>
+      <div class="g2-list-card">${f.reqIn.map(x=>`<div class="g2-lrow"><span class="g2-lrow-av">${avatarOf(x.name)}</span><div class="g2-lrow-b"><b>${htmlEsc(x.name)}</b><span>@${x.id}</span></div>
+        <span class="fr-btns g2-lrow-btns"><button class="fr-ok g2-mini ok" data-ac="${x.id}">수락</button><button class="fr-no g2-mini" data-rj="${x.id}">거절</button></span></div>`).join('')}</div>`:''}
+    <div class="g2-sec-h"><b>친구 수익률 랭킹</b><span>${mp.ym} · 월초 자산 대비</span></div>
+    ${rank.length>1?`<div class="g2-fr-rank">${rank.map((x,i)=>`
+      <div class="g2-fr-row${x.self?' me':''}">
+        <span class="g2-fr-med">${i===0?'🥇':i===1?'🥈':i===2?'🥉':`<i>${i+1}</i>`}</span>
+        <span class="g2-fr-av sm">${avatarOf(x.name)}</span>
+        <div class="g2-fr-rowb"><b>${htmlEsc(x.name)}${x.self?' <i class="cr-l">나</i>':''}</b>
+          <span>${x.msg?`“${htmlEsc(x.msg)}”${(x.tr||x.ts)?' · ':''}`:''}${x.tr?x.tr+'건':''}${x.ts?` · ${agoStr2(x.ts)}`:''}</span></div>
+        <span class="g2-fr-pill num ${x.rate==null?'':(x.rate>=0?'up':'down')}">${x.rate==null?'미집계':pctS(x.rate)}</span>
+        ${x.self?'':`<i class="cr-x g2-fr-x" data-del="${x.id}" title="친구 삭제">✕</i>`}
+      </div>`).join('')}</div>`
+      :`<div class="g2-empty-card"><div class="g2-ev-art" aria-hidden="true"><svg viewBox="0 0 140 78"><circle cx="56" cy="36" r="16" fill="var(--mint-soft)"/><circle cx="88" cy="36" r="16" fill="var(--mint-line)"/><rect x="34" y="56" width="76" height="9" rx="4.5" fill="var(--mint-soft)"/></svg></div><b>아직 친구가 없어요</b><span>위에서 아이디로 신청해 보세요!</span></div>`}
+    ${(f.reqOut&&f.reqOut.length)?`<div class="g2-sec-h"><b>보낸 신청</b><span>${f.reqOut.length}건</span></div>
+      <div class="g2-list-card">${f.reqOut.map(x=>`<div class="g2-lrow"><span class="g2-lrow-av">${avatarOf(x.name)}</span><div class="g2-lrow-b"><b>${htmlEsc(x.name)}</b><span>@${x.id}</span></div>
+        <button class="fr-no g2-mini" data-cx="${x.id}">취소</button></div>`).join('')}</div>`:''}
+    <div class="g2-note">친구에게는 <b>이름·이번 달 수익률·상태 메시지·체결 건수</b>만 공개되고 자산 금액은 공유되지 않습니다.</div>`;
   $('frIdCopy').onclick=()=>{try{navigator.clipboard.writeText(currentUser);toast('buy','아이디 복사',currentUser);}catch(e){}};
   $('frAddGo').onclick=async()=>{
     const t=($('frIdIn').value||'').trim();
@@ -19574,25 +19591,30 @@ function foRenderSum(list){
   const best=list.slice().sort((a,b)=>b.rate-a.rate)[0];
   const worst=list.slice().sort((a,b)=>a.rate-b.rate)[0];
   const planned=list.filter(s=>s.plan&&s.plan.stop!=null).length;
-  el.innerHTML=`<div class="fo-sum">
-    <div class="fs-main"><span>보유 평가액</span><b class="num">${KRW(ev)}원</b>
-      <i class="num ${dirOf(pnl)}">${signed(pnl)}원 · ${pctS(rate)}</i></div>
-    <div class="fs-grid">
-      <div><span>보유 종목</span><b class="num">${list.length}종목</b></div>
+  /* ══ [v18.2.0] MY 포트폴리오 — 통합 비중 바 + 핵심 수익률 히어로 카드 ══════ */
+  const top=list.slice().sort((a,b)=>b.ev-a.ev).slice(0,5);
+  const colors=['#12C8A8','#4EEDD0','#0C9A80','#7BD9C4','#B4EFE1'];
+  const seg=top.length?top.map((s,i)=>`<i style="width:${ev?Math.max(3,s.ev/ev*100).toFixed(1):0}%;background:${colors[i%colors.length]}"></i>`).join(''):'<i style="width:100%;background:var(--mint-soft)"></i>';
+  const legend=top.map((s,i)=>`<span class="g2-fo-lg"><i style="background:${colors[i%colors.length]}"></i>${htmlEsc(s.name)} <b class="num">${ev?Math.round(s.ev/ev*100):0}%</b></span>`).join('');
+  el.innerHTML=`<div class="g2-fo-hero">
+    <div class="g2-fo-top"><span class="g2-fo-k">MY PORTFOLIO · 총 평가액</span>
+      <span class="g2-fo-rate num ${dirOf(pnl)}">${pctS(rate)}</span></div>
+    <b class="g2-fo-big num">${KRW(ev)}<small>원</small></b>
+    <div class="g2-fo-pnl num ${dirOf(pnl)}">${signed(pnl)}원 <i>평가손익</i></div>
+    <div class="g2-fo-alloc">${seg}</div>
+    <div class="g2-fo-legend">${legend||'<span class="g2-fo-lg">보유 종목 없음</span>'}</div>
+    <div class="g2-fo-kpis">
+      <div><span>보유 종목</span><b class="num">${list.length}종</b></div>
       <div><span>수익 종목</span><b class="num">${win} / ${list.length}</b></div>
       <div><span>계획 있는 종목</span><b class="num ${planned<list.length?'down':''}">${planned} / ${list.length}</b></div>
-      <div><span>최고</span><b class="num up">${best?htmlEsc(best.name)+' '+pctS(best.rate):'—'}</b></div>
-      <div><span>최저</span><b class="num down">${worst?htmlEsc(worst.name)+' '+pctS(worst.rate):'—'}</b></div>
+      <div><span>최고</span><b class="num up">${best?pctS(best.rate):'—'}</b></div>
     </div>
-    ${planned<list.length?`<div class="fs-warn">계획(손절·목표)이 없는 종목이 ${list.length-planned}개 있습니다.
+    ${planned<list.length?`<div class="g2-fo-warn">계획(손절·목표)이 없는 종목이 ${list.length-planned}개 있습니다.
       <button type="button" class="fs-fill" id="foFillAll">한 번에 채우기</button>
       <i>AI 분석의 손절·목표를 기준으로 넣습니다. 각 카드에서 고칠 수 있어요.</i></div>`:''}
   </div>`;
   const fb=$('foFillAll');
   if(fb)fb.onclick=()=>{
-    /* [v9.72b] 계획을 세우는 일 자체가 번거로워 비어 있는 경우가 많다.
-       AI 분석이 이미 내놓는 값으로 한 번에 채우되, 근거는 '수동'으로 남겨
-       사용자가 직접 고른 것과 구분되게 한다. */
     let n=0;
     (holdings||[]).forEach(h=>{
       if(!h||!(h.qty>0))return;
@@ -19613,7 +19635,6 @@ function foRenderSum(list){
     if(n){ saveState(); renderFolio(); toast('ok',n+'종목에 계획을 넣었습니다','각 카드에서 고칠 수 있습니다'); }
   };
 }
-
 /* ── ③ 종목별 케어 카드 ── */
 function foRenderCards(list){
   const el=$('foCards'); if(!el)return;
@@ -25648,27 +25669,17 @@ try{ setInterval(usBadgeSync,60000);
 function usRow(t,rank,metric){
   const m=usMeta[t]; if(!m)return '';
   const q=usQ[t], has=q&&q.price!=null;
-  if(!has&&_usQFail<2)return usRowSkel(t,rank);          // 기다리는 중이면 골격을 보여 준다
+  if(!has&&_usQFail<2)return usRowSkel(t,rank);
   const mt=has?usMetricTxt(t,metric):'';
-  const band=has?usBandMini(q):'';
   const rt=usRateTxt(q), cls=usRateCls(q);
-  /* ══ [v9.93] 국내 목록과 같은 뼈대로 통일 ═══════════════════════════════════
-     [무엇이 달랐나] 국내는 `로고 | 이름·코드 | 가격 | 등락 | 캔들` 5칸 격자인데,
-     해외는 `순위 로고 | 이름 | 가격 | 배지 | 캔들` 로 칸 수와 순서가 달랐다.
-     같은 앱 안에서 목록이 두 가지 모양이면 눈이 매번 다시 적응해야 한다.
-     국내 쪽 구조(.sr)가 정보 밀도와 정렬이 더 낫다 — 그쪽으로 맞춘다.
-     클래스도 국내와 같은 것을 쓰되, 해외 전용 표시(ETF·환산가)만 덧붙인다. */
-  return `<div class="sr us-row${rank?' has-rk':''}" data-us="${t}" data-code="${t}" role="button" tabindex="0">
-    <div class="sr-l">${rank?`<span class="rk${rank<=3?' top':''}">${rank}</span>`:''}${usTick(t)}
-      <div class="sr-t">
-        <!-- [v10.2] 이름을 span 으로 감싼다 — 말줄임을 이름에만 걸어야 뒤의 배지가 안 잘린다 -->
-        <div class="nm"><span class="nm-t">${htmlEsc(m.kr||t)}</span>${m.etf?'<span class="tag">ETF</span>':''}</div>
-        <div class="cd num">${t}${(mt||m.en)?' · '+htmlEsc(mt||m.en):''}</div>
-      </div></div>
-    <div class="px num ${cls}">${has?usBadgeHtml()+'$'+USD2(q.price):'—'}
-      <small class="us-krw">${has?USDKR(q.price):''}</small></div>
-    <div class="ch num ${cls}">${rt||'—'}</div>
-    <div class="sr-sp"><canvas class="sr-spark" id="ussp-${t.replace('.','-')}"></canvas></div></div>`;
+  /* ══ [v18.2.0] 2세대 MTS 스타일 해외 종목 행 — 티커 배지·국가·등락 알약·우측 정렬 ══ */
+  return `<div class="sr us-row g2-usrow${rank?' has-rk':''}" data-us="${t}" data-code="${t}" role="button" tabindex="0">
+    ${rank?`<span class="g2-urk${rank<=3?' top':''}">${rank}</span>`:''}
+    <span class="g2-utk">${t}</span>
+    <div class="g2-unm"><b>${htmlEsc(m.kr||t)}</b><span>🇺🇸 ${t}${m.etf?' · ETF':''}${(m.en&&m.kr&&m.en!==m.kr)?' · '+htmlEsc(m.en):''}</span></div>
+    <div class="g2-upx num ${cls}"><b>${has?'$'+USD2(q.price):'—'}</b><small>${has?USDKR(q.price):''}</small></div>
+    <span class="g2-uchg num ${cls}">${rt||'—'}</span>
+  </div>`;
 }
 /* ══ [v9.3] 해외 종목 당일 캔들 ═══════════════════════════════════════════════
    국내에만 넣고 해외를 빠뜨렸다. 같은 목록인데 한쪽만 있으면 어색하다.
@@ -25746,16 +25757,12 @@ function usChipList(){ return US_THEMES.concat(US_ETF_GROUPS); }
 function renderUsHero(){
   const box=$('usHero'); if(!box)return;
   const ses=usSession(), fx=usFx();
-  /* [v17.8.59] 23시간 50분 거래 사이클(ET 20:00 → 다음날 19:50)을 한 줄 트랙으로 편다.
-     0분 = 20:00 ET(한국 10:00 · 서머 09:00) ATS 시작, 1440분 = 다시 20:00 ET.
-       ATS 0~60 · 데이마켓 60~480 · 프리 480~810 · 정규장 810~1200 · 애프터 1200~1430 · 휴장 10분 1430~1440 */
   const TW=1440;
   const seg=[['ats',0,60,'ATS'],['day',60,480,'데이'],['pre',480,810,'프리'],['regular',810,1200,'정규장'],['after',1200,1430,'애프터'],['break',1430,1440,'']];
   const live=ses.phase!=='closed';
   const posMin=((ses.mins-1200)%TW+TW)%TW;
   const pos=Math.max(0,Math.min(100,posMin/TW*100));
   const pct=(m)=>(m/TW*100);
-  const kstStart={O:null};
   const atsTxt=ses.kst.ats.split(' ~ ')[0], preTxt=ses.kst.pre, openTxt=ses.kst.open, closeTxt=ses.kst.close, aftTxt=ses.kst.aft;
   const track=`<div class="uz-track ${live?'':'off'}">
     ${seg.map(([k,a,b,l])=>`<span class="uz-seg ${k} ${ses.phase===k?'now':''}"
@@ -25774,21 +25781,22 @@ function renderUsHero(){
     :ses.phase==='pre'?'프리마켓 체결가로 표시됩니다'
     :ses.phase==='after'?'애프터마켓 체결가로 표시됩니다'
     :'실시간 체결 중';
-  /* [v17.8.59] 해외 시세 LIVE 칩 — 실제 폴링 주기(usQuoteIv)를 그대로 적는다.
-     국내와 같은 동적 스케줄(거래 중 4초~ · 예산 단계별 · 휴장 1분)이다. */
   const usLive=usLivePhase(ses.phase);
   const usIvMs=usQuoteIv();
   const chip=`<span class="lv-chip ondark ${usLive?'on':'wait'}" title="해외 시세 폴링 주기"><span class="lvp"><i></i><b></b></span>${usLive?'LIVE':'대기'} <em>${usLive?tkIvTxt(usIvMs):(ses.phase==='break'?'휴장 10분':'휴장')}</em></span>`;
-  box.innerHTML=`<div class="uz-hero-top">
-      <div class="uz-hero-t"><span class="uz-dot ${ses.phase}"></span>
-        <b>미국 증시 ${ses.label}</b>${chip}<small>${sub}</small></div>
-      <div class="uz-hero-fx"><small>USD/KRW</small>
-        <b class="num">${fx?KRW(Math.round(fx)):'···'}</b><i>${ses.dst?'서머타임':'표준시'}</i></div>
-    </div>${track}
+  /* ══ [v18.2.0] 해외주식 상단 — 세련된 컴팩트 마켓 3칸 KPI 스트립 ═══════════ */
+  box.innerHTML=`<div class="g2-kpi3">
+      <div class="g2-k live"><span class="g2-k-lab">미국 증시</span>
+        <b class="g2-k-val"><i class="uz-dot ${ses.phase}"></i>${ses.label}</b><em>${sub}</em></div>
+      <div class="g2-k uz-hero-fx"><span class="g2-k-lab">USD / KRW</span>
+        <b class="g2-k-val num">${fx?KRW(Math.round(fx)):'···'}</b><em>${ses.dst?'서머타임':'표준시'}</em></div>
+      <div class="g2-k"><span class="g2-k-lab">시세 피드</span>
+        <b class="g2-k-val">${usLive?'실시간':'휴장'}</b><em class="g2-k-chip">${chip}</em></div>
+    </div>
+    <div class="g2-us-clock">${track}</div>
     <div class="uz-hero-foot" id="usHeroFoot"></div>`;
   renderUsBreadthChip();
 }
-
 /* 시장 폭 — 우리가 이미 받은 시세만으로 계산한다(추가 호출 없음) */
 function usBreadth(){
   let up=0,down=0,flat=0,none=0;
@@ -27096,27 +27104,55 @@ async function myDataDetail(i){
   },40);
   await askConfirm('획득 내역 상세',html,{html:true,okLabel:'닫기'});
 }
+
 function renderMyDataView(){
   const el=$('myDataBody'); if(!el)return;
   const l=rewardLogGet();
   if(!l.length){
-    el.innerHTML='<div class="empty big"><i>🗂️</i><b>아직 기록이 없습니다</b><span>이벤트에 참여해 상품을 받으면 이곳에 자동으로 쌓여요.</span></div>';
+    /* [v18.2.0] 초라한 빈 상태 → 일러스트 카드 */
+    el.innerHTML=`<div class="g2-md-empty">
+      <div class="g2-md-art" aria-hidden="true"><svg viewBox="0 0 160 92">
+        <rect x="12" y="18" width="136" height="58" rx="16" fill="var(--mint-soft)"/>
+        <rect x="30" y="32" width="52" height="10" rx="5" fill="var(--mint-bright)"/>
+        <rect x="30" y="50" width="96" height="8" rx="4" fill="var(--mint-line)"/>
+        <circle cx="120" cy="30" r="15" fill="var(--mint)"/><path d="M113 30 l5 5 l9 -10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="96" y="60" width="30" height="8" rx="4" fill="var(--mint-line)"/></svg></div>
+      <b>아직 기록이 없습니다</b><span>이벤트에 참여해 상품을 받으면 이곳에 자동으로 쌓여요.</span>
+      <button type="button" class="g2-btn primary" id="mdGoEvent">이벤트 보러 가기</button></div>`;
+    const gb=$('mdGoEvent'); if(gb)gb.onclick=()=>{ try{ window.__diag.showView('event'); }catch(e){} };
     return;
   }
   const IC={tier:'🎟',cash:'💰',usd:'💵',stock:'📈',usstock:'🇺🇸',coupon:'🎫',watchpack:'📋',entry:'📮',bundle:'🎁'};
-  el.innerHTML='<div class="md-list">'+l.map((r,i)=>{
+  /* ══ [v18.2.0] MY 데이터 — KPI 그리드 + 사용률 게이지 + iOS/토스식 설정 리스트 ══ */
+  const nCode=l.filter(r=>r.code).length, nUsed=l.filter(r=>r.code&&r.used).length, nEntry=l.filter(r=>r.kind==='entry').length;
+  const pct=nCode?Math.round(nUsed/nCode*100):0;
+  const rows=l.map((r,i)=>{
     const d=new Date(r.at);
     const when=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
-    const code=r.code?`<div class="md-code"><span class="num">${htmlEsc(r.code)}</span>
-      <button type="button" class="md-copy" data-code="${htmlEsc(r.code)}">복사</button></div>`:'';
-    return `<div class="md-row" data-md="${i}" role="button" tabindex="0">
-      <div class="md-ic">${IC[r.kind]||'🎁'}</div>
-      <div class="md-b">
-        <div class="md-t">${htmlEsc(r.label||'')}</div>
-        <div class="md-s">${htmlEsc(r.src||'')} · ${when}${r.kind==='entry'?' · <b class="md-entry">응모 완료</b>':''}${r.code?(r.used?' · <b class="md-used">사용 완료</b>':' · <b class="md-new">미사용</b>'):''}</div>
+    const code=r.code?`<div class="md-code g2-md-code"><span class="num">${htmlEsc(r.code)}</span>
+      <button type="button" class="md-copy g2-md-copy" data-code="${htmlEsc(r.code)}">복사</button></div>`:'';
+    return `<div class="md-row g2-md-row" data-md="${i}" role="button" tabindex="0">
+      <div class="md-ic g2-md-ic">${IC[r.kind]||'🎁'}</div>
+      <div class="md-b g2-md-b">
+        <div class="md-t g2-md-t">${htmlEsc(r.label||'')}</div>
+        <div class="md-s g2-md-s">${htmlEsc(r.src||'')} · ${when}${r.kind==='entry'?' · <b class="md-entry">응모 완료</b>':''}${r.code?(r.used?' · <b class="md-used">사용 완료</b>':' · <b class="md-new">미사용</b>'):''}</div>
         ${code}
-      </div><div class="md-arrow">›</div></div>`;
-  }).join('')+'</div>';
+      </div><div class="md-arrow g2-md-arrow">›</div></div>`;
+  }).join('');
+  el.innerHTML=`
+    <div class="g2-md-kpi">
+      <div class="g2-md-k"><span>전체 기록</span><b class="num">${l.length}</b><em>건</em></div>
+      <div class="g2-md-k"><span>받은 코드</span><b class="num">${nCode}</b><em>개</em></div>
+      <div class="g2-md-k"><span>사용 완료</span><b class="num">${nUsed}</b><em>개</em></div>
+      <div class="g2-md-k"><span>응모</span><b class="num">${nEntry}</b><em>건</em></div>
+    </div>
+    <div class="g2-card g2-md-gauge">
+      <div class="g2-md-g-h"><b>코드 사용률</b><span class="num">${pct}%</span></div>
+      <div class="g2-md-g-bar"><i style="width:${pct}%"></i></div>
+      <div class="g2-md-g-n">받은 코드 ${nCode}개 중 <b>${nUsed}개</b>를 사용했습니다.</div>
+    </div>
+    <div class="g2-md-listh"><b>받은 상품 · 쿠폰 · 응모 내역</b><span>${l.length}건</span></div>
+    <div class="g2-md-list">${rows}</div>`;
   el.querySelectorAll('.md-row[data-md]').forEach(row=>{
     row.onclick=(e)=>{ if(e.target.closest('.md-copy'))return; myDataDetail(+row.dataset.md); };
     row.onkeydown=(e)=>{ if(e.key==='Enter')myDataDetail(+row.dataset.md); };
@@ -27166,11 +27202,12 @@ async function renderEventView(){
     const b=$('evtRetry'); if(b)b.onclick=()=>{_evtItems=null;renderEventView();}; return;}
   if(!items.length){
     el.innerHTML=_evtTab==='end'
-      ?'<div class="empty big"><i>🏁</i><b>종료된 이벤트가 없습니다</b><span>기간이 끝난 이벤트가 이곳에 보관돼요.</span></div>'
-      :'<div class="empty big"><i>🎁</i><b>지금 진행 중인 이벤트가 없습니다</b><span>새 이벤트가 열리면 이곳에서 알려 드릴게요.</span></div>';
+      ?'<div class="g2-ev-empty"><div class="g2-ev-art" aria-hidden="true"><svg viewBox="0 0 140 84"><rect x="16" y="22" width="108" height="44" rx="14" fill="var(--mint-soft)"/><circle cx="70" cy="44" r="14" fill="var(--mint)"/><path d="M64 44 l4 4 l8 -9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><b>종료된 이벤트가 없습니다</b><span>기간이 끝난 이벤트가 이곳에 보관돼요.</span></div>'
+      :'<div class="g2-ev-empty"><div class="g2-ev-art" aria-hidden="true"><svg viewBox="0 0 140 84"><rect x="34" y="34" width="72" height="36" rx="10" fill="var(--mint-soft)"/><rect x="64" y="34" width="12" height="36" fill="var(--mint-bright)"/><rect x="30" y="26" width="80" height="14" rx="7" fill="var(--mint)"/><circle cx="106" cy="26" r="10" fill="var(--mint-bright)"/></svg></div><b>지금 진행 중인 이벤트가 없습니다</b><span>새 이벤트가 열리면 이곳에서 알려 드릴게요.</span></div>';
     return;}
   const now=Date.now();
-  el.innerHTML=items.map(ev=>{
+  /* ══ [v18.2.0] 모던 이벤트 카드 — 상단 상태·혜택 필, 진행 게이지, 풀폭 CTA ══ */
+  el.innerHTML='<div class="g2-ev-grid">'+items.map(ev=>{
     const ben=EVT_BEN(ev);
     const ended=ev.endAt&&now>ev.endAt;
     const full=ev.maxJoin&&ev.joined>=ev.maxJoin;
@@ -27178,22 +27215,22 @@ async function renderEventView(){
     const st=ended?['마감','end']:full?['정원 마감','end']:(dLeft!=null&&dLeft<=3)?['D-'+Math.max(0,dLeft),'hot']:['진행 중','on'];
     const prog=ev.maxJoin?Math.min(100,Math.round(ev.joined/ev.maxJoin*100)):null;
     const canJoin=!ended&&!full&&!ev.mine;
-    return '<div class="evt-card '+ben.cls+(ev.mine?' joined':'')+'">'
-      +'<div class="evt-top"><span class="evt-st '+st[1]+'">'+st[0]+'</span>'
-      +(ev.mine?'<span class="evt-mine">✓ 참여 완료</span>':'')+'</div>'
-      +'<div class="evt-tt">'+htmlEsc(ev.title)+'</div>'
-      +(ev.desc?'<div class="evt-d">'+htmlEsc(ev.desc)+'</div>':'')
-      +'<div class="evt-ben"><i>'+ben.ic+'</i><b>'+ben.txt+'</b><span>'+(ev.joinMode==='entry'?'응모 후 추첨':'즉시 지급')+'</span></div>'
-      +(ev.mission?'<div class="evt-msn"><i>🎯</i><div><b>참여 조건</b><p>'+htmlEsc(ev.mission)+'</p></div></div>':'')
-      +((ev.askFields&&ev.askFields.length)?'<div class="evt-req">'+ev.askFields.map(f=>'<span>'+((ASK_KIND[f.kind]||ASK_KIND.text).ic)+' '+htmlEsc(f.label)+(f.required?' *':'')+'</span>').join('')+'</div>':'')
-      +'<div class="evt-meta">'
+    return '<div class="evt-card g2-ev-card '+(ev.mine?'joined':'')+'">'
+      +'<div class="g2-ev-top"><span class="evt-st g2-st '+st[1]+'">'+st[0]+'</span>'
+      +'<span class="g2-ev-ben"><i>'+ben.ic+'</i>'+ben.txt+'</span>'
+      +(ev.mine?'<span class="evt-mine g2-ev-mine">✓ 참여 완료</span>':'')+'</div>'
+      +'<div class="evt-tt g2-ev-t">'+htmlEsc(ev.title)+'</div>'
+      +(ev.desc?'<div class="evt-d g2-ev-d">'+htmlEsc(ev.desc)+'</div>':'')
+      +(ev.mission?'<div class="g2-ev-msn"><i>🎯</i><span>'+htmlEsc(ev.mission)+'</span></div>':'')
+      +((ev.askFields&&ev.askFields.length)?'<div class="g2-ev-req">'+ev.askFields.map(f=>'<span>'+((ASK_KIND[f.kind]||ASK_KIND.text).ic)+' '+htmlEsc(f.label)+(f.required?' *':'')+'</span>').join('')+'</div>':'')
+      +'<div class="g2-ev-meta">'
       +(ev.endAt?'<span>~ '+new Date(ev.endAt).toLocaleDateString('ko-KR',{month:'long',day:'numeric'})+'</span>':'<span>상시</span>')
-      +'<span>·</span><span class="num">'+(ev.joined||0).toLocaleString()+'명 참여'
-      +(ev.maxJoin?' / '+ev.maxJoin.toLocaleString()+'명 한정':'')+'</span></div>'
-      +(prog!=null?'<div class="evt-prog"><i style="width:'+prog+'%"></i></div>':'')
-      +'<button class="evt-go" data-evt="'+ev.id+'"'+(canJoin?'':' disabled')+'>'
+      +'<span class="num">'+((ev.joined||0).toLocaleString())+'명 참여'+(ev.maxJoin?' / '+ev.maxJoin.toLocaleString()+'명 한정':'')+'</span>'
+      +'<em>'+(ev.joinMode==='entry'?'응모 후 추첨':'즉시 지급')+'</em></div>'
+      +(prog!=null?'<div class="evt-prog g2-ev-prog"><i style="width:'+prog+'%"></i></div>':'')
+      +'<button class="evt-go g2-ev-go" data-evt="'+ev.id+'"'+(canJoin?'':' disabled')+'>'
       +(ev.mine?(ev.joinMode==='entry'?'응모 완료':'참여 완료'):ended?'마감된 이벤트':full?'정원 마감':(ev.joinMode==='entry'?'지금 응모하기':'지금 참여하고 받기'))+'</button></div>';
-  }).join('');
+  }).join('')+'</div>';
   el.querySelectorAll('.evt-go[data-evt]:not([disabled])').forEach(b=>b.onclick=()=>evtJoin(b.dataset.evt));
 }
 async function evtJoin(id){
@@ -28877,14 +28914,14 @@ const TIER_FAQ=[
   ['등급을 올리면 바로 적용되나요?',
    '네. 코드를 넣는 즉시 반영되고, 보고 있던 화면도 바로 열립니다.'],
 ];
+
 function renderTierFaq(){
   const el=$('tierFaq'); if(!el)return;
-  el.innerHTML=`<div class="panel tf-panel">
-    <div class="tt-h">FAQ</div>
-    <div class="tf-list">${TIER_FAQ.map(([q,a],i)=>
-      `<details class="tf-item"${i===0?' open':''}><summary>${htmlEsc(q)}</summary><p>${a}</p></details>`).join('')}</div>
-    <!-- [v12.4] 관리자 구역으로 가는 길 — 설정 안에 숨겨 두었더니 못 찾는다는
-         이야기가 나왔다. 여기에 조용히 두되, 눌렀을 때만 보이게 한다. -->
+  /* ══ [v18.2.0] 아코디언 FAQ ══════════════════════════════════════════════ */
+  el.innerHTML=`<div class="g2-faq">
+    <div class="g2-faq-h"><b>자주 묻는 질문</b><span>FAQ</span></div>
+    <div class="tf-list g2-acc">${TIER_FAQ.map(([q,a],i)=>
+      `<details class="tf-item g2-acc-i"${i===0?' open':''}><summary>${htmlEsc(q)}<i class="g2-acc-ch" aria-hidden="true">⌄</i></summary><p>${a}</p></details>`).join('')}</div>
     <div class="tf-adm"><button type="button" id="tierAdm">관리자 구역</button></div>
   </div>`;
   const ab=$('tierAdm');
@@ -28928,100 +28965,62 @@ const TT_FEAT_ROWS=[
   ['accum',     '매집 포착기',     '조용히 모으는 흔적 분석'],
   ['backtest',  '백테스트',        '과거로 전략 검증'],
 ];
+
 function renderTierTable(){
   const box=$('tierTable'); if(!box)return;
   const me=tierLv();
-  const head=`<div class="tt-row tt-head">
-    <div class="tt-c0">항목</div>
-    ${TIERS.map((t,i)=>`<div class="tt-c${i===me?' now':''}" style="--tc:${t.c}">${t.n}${i===me?'<span>지금</span>':''}</div>`).join('')}
-  </div>`;
-  const limRows=TT_LIMIT_ROWS.map(([k,nm,desc])=>{
+  const sel=(typeof renderTierTable._sel==='number'&&TIERS[renderTierTable._sel])?renderTierTable._sel:me;
+  const t=TIERS[sel]||TIERS[me]||TIERS[0];
+  /* ══ [v18.2.0] 거대한 세로 표 → 등급 칩 선택형 컴팩트 혜택 비교 카드 ══════ */
+  const chips=TIERS.map((x,i)=>`<button type="button" class="g2-chip${i===sel?' on':''}${i===me?' me':''}" data-tti="${i}" style="--tc:${x.c}">${x.n}${i===me?'<i>지금</i>':''}</button>`).join('');
+  const lim=TT_LIMIT_ROWS.map(([k,nm,desc])=>{
     const arr=TIER_LIMITS[k]||[];
-    return `<div class="tt-row">
-      <div class="tt-c0"><b>${nm}</b><small>${desc}</small></div>
-      ${TIERS.map((t,i)=>{
-        const v=arr[i];
-        const txt=(v===INF)?(window.innerWidth<=560?'∞':'무제한'):(v==null?'—':KRW(v));
-        return `<div class="tt-c${i===me?' now':''}">${txt}</div>`;
-      }).join('')}
-    </div>`;}).join('');
-  const featRows=TT_FEAT_ROWS.map(([k,nm,desc])=>{
-    const need=TIER_NEED[k];
-    return `<div class="tt-row">
-      <div class="tt-c0"><b>${nm}</b><small>${desc}</small></div>
-      ${TIERS.map((t,i)=>{
-        const on=(need==null)||(i>=need);
-        return `<div class="tt-c${i===me?' now':''}">${on?'<i class="tt-y">●</i>':'<i class="tt-n">–</i>'}</div>`;
-      }).join('')}
-    </div>`;}).join('');
-  box.innerHTML=`<div class="tt-scroll"><div class="tt-grid" style="--cols:${TIERS.length}">
-    ${head}
-    <div class="tt-sec">담을 수 있는 개수</div>
-    ${limRows}
-    <div class="tt-sec">쓸 수 있는 기능</div>
-    ${featRows}
-  </div></div>
-  <div class="tt-foot">● 쓸 수 있어요 · – 아직 잠겨 있어요<br>
-    이용권은 위의 <b>이용 문의</b>로 신청하실 수 있어요.</div>`;
-  /* ══ [v12.8] 내 등급 열을 화면 안으로 ═══════════════════════════════════════
-     표는 6개 등급이라 좁은 화면에서 반드시 가로로 넘친다. 그런데 왼쪽부터
-     보이므로, Plus 를 쓰는 사람이 표를 열면 Free·Lite·Basic 만 보이고 정작
-     자기 열은 밖에 있었다. 스스로 밀어 봐야 찾을 수 있다는 뜻이다.
-     열자마자 자기 열이 보이도록 가로 스크롤을 맞춰 둔다. */
-  try{
-    const sc=box.querySelector('.tt-scroll');
-    const now=box.querySelector('.tt-head .tt-c.now');
-    if(sc&&now){
-      requestAnimationFrame(()=>{
-        const sb=sc.getBoundingClientRect(), nb=now.getBoundingClientRect();
-        const c0=box.querySelector('.tt-c0');
-        const lock=c0?c0.getBoundingClientRect().width:0;   // 왼쪽 고정 칸은 가린다
-        const want=sc.scrollLeft+(nb.left-sb.left)-lock-8;
-        sc.scrollTo({left:Math.max(0,want),behavior:'auto'});
-      });
-    }
-  }catch(e){}}
-
+    const v=arr[sel];
+    const on=(v===INF)||(v!=null&&v>0);
+    const txt=(v===INF)?'무제한':(v==null?'—':KRW(v));
+    return `<div class="g2-cmp-r"><div class="g2-cmp-t"><b>${nm}</b><small>${desc}</small></div><div class="g2-cmp-v${on?'':' off'}">${on?txt:'—'}</div></div>`;
+  }).join('');
+  const feat=TT_FEAT_ROWS.map(([k,nm,desc])=>{
+    const need=TIER_NEED[k]; const on=(need==null)||(sel>=need);
+    return `<div class="g2-cmp-r"><div class="g2-cmp-t"><b>${nm}</b><small>${desc}</small></div><div class="g2-cmp-v${on?'':' off'}">${on?'<i class="g2-y">✓</i>':'<i class="g2-n">–</i>'}</div></div>`;
+  }).join('');
+  box.innerHTML=`
+    <div class="g2-cmp-head"><b class="tt-h">등급별 혜택 비교</b><span class="tt-sub">등급 칩을 눌러 한 등급씩 확인하세요 · 지금은 <b>${t.n}</b> 기준</span></div>
+    <div class="g2-chiprow" id="ttChips" role="tablist">${chips}</div>
+    <div class="g2-cmp-card" style="--tc:${t.c}">
+      <div class="g2-cmp-banner"><span class="g2-cmp-nm">${t.n}</span><span class="g2-cmp-now">${sel===me?'지금 내 등급':'미리 보기'}</span></div>
+      <div class="g2-cmp-sec">담을 수 있는 개수</div>${lim}
+      <div class="g2-cmp-sec">쓸 수 있는 기능</div>${feat}
+    </div>
+    <div class="tt-foot">✓ 쓸 수 있어요 · – 아직 잠겨 있어요<br>이용권은 위의 <b>이용 문의</b>로 신청하실 수 있어요.</div>`;
+  box.querySelectorAll('#ttChips [data-tti]').forEach(b=>b.onclick=()=>{renderTierTable._sel=+b.dataset.tti;renderTierTable();});
+}
 function renderTierCard(){
   const el=$('tierCard'); if(!el)return;
   const lv=tierLv(), me=TIERS[lv], next=TIERS[lv+1]||null;
   const rem=tierRemainText();
-  /* ══ [v12.8] 멤버십 카드 — 요금제 표가 아니라 '받은 카드'로 ═══════════════
-     아무도 돈을 내지 않고 초대로만 받는 자리다. 그래서 플랜 비교표처럼 굴지
-     않고, 손에 쥔 멤버십 카드처럼 보이게 했다.
-     · 왼쪽 색 띠 + 은은한 빛 — 등급을 색 하나로 알아보게
-     · 6단계를 연결된 레일로 — 등급은 진짜 '순서'라 이 표현이 맞다
-       (순서가 없는 것에 번호를 붙이는 건 장식일 뿐이지만, 여기선 정보다)
-     · 굵기·크기 대비만으로 위계를 만든다. 새 서체를 들이면 앱과 어긋난다. */
+  /* ══ [v18.2.0] 2세대 멤버십 — 민트 그라디언트 리치 카드 + 진행 게이지 ══════ */
   const rail=TIERS.map((t,i)=>{
     const done=i<lv, now=i===lv;
-    return `<div class="mc-step${done?' done':''}${now?' now':''}" style="--tc:${t.c}">
-      <i class="mc-dot"></i><span>${t.n}</span></div>`;
+    return `<div class="g2-rail-s${done?' done':''}${now?' now':''}" style="--tc:${t.c}"><i></i><span>${t.n}</span></div>`;
   }).join('');
+  const pct=Math.round((lv+1)/Math.max(1,TIERS.length)*100);
   el.innerHTML=`
-  <div class="mcard" style="--tc:${me.c}">
-    <div class="mc-edge"></div>
-    <div class="mc-body">
-      <div class="mc-top">
-        <div class="mc-tier">${me.n}</div>
-        <div class="mc-meta">
-          <b>이용 등급</b>
-          <span>${rem||'무료로 이용 중'}</span>
-        </div>
-      </div>
-      <p class="mc-desc">${htmlEsc(me.d)}</p>
-
-      <div class="mc-rail">${rail}</div>
-
-      <!-- [v12.8] 채움 버튼은 '받게 될 등급'의 색으로 — 지금 등급색으로 칠하면
-           Free 에서 회색 버튼이 되어 눌러 볼 마음이 안 생긴다. -->
-      <div class="mc-acts"${next?` style="--nc:${next.c}"`:''}>
-        <button type="button" class="mc-btn primary" id="tcAsk">
-          이용권 발급 문의</button>
-        <button type="button" class="mc-btn" id="tcCoupon">이용권 코드 입력</button>
-      </div>
-      <p class="mc-note">문의를 남기시면 확인 후 이용권 코드를 보내 드립니다.</p>
+  <div class="g2-tier-hero">
+    <div class="g2-th-glow" aria-hidden="true"></div>
+    <div class="g2-th-top"><span class="g2-th-k">MY MEMBERSHIP · 2027</span><span class="g2-th-lv" style="--tc:${me.c}">${me.n}</span></div>
+    <div class="g2-th-name">${me.n}<small>${rem||'무료로 이용 중'}</small></div>
+    <p class="g2-th-desc">${htmlEsc(me.d)}</p>
+    <div class="g2-th-gauge">
+      <div class="g2-th-bar"><i style="width:${pct}%"></i></div>
+      <div class="g2-th-progrow"><span>등급 진행</span><b class="num">${lv+1} / ${TIERS.length}</b></div>
+      <div class="g2-rail">${rail}</div>
     </div>
+    <div class="g2-th-acts"${next?` style="--nc:${next.c}"`:''}>
+      <button type="button" class="g2-btn primary" id="tcAsk">이용권 발급 문의</button>
+      <button type="button" class="g2-btn ghost" id="tcCoupon">이용권 코드 입력</button>
+    </div>
+    <p class="g2-th-note">문의를 남기시면 확인 후 이용권 코드를 보내 드립니다.</p>
   </div>`;
   const a=$('tcAsk'); if(a)a.onclick=()=>openTierAsk();
   const c=$('tcCoupon'); if(c)c.onclick=()=>openCouponGate();
@@ -31992,4 +31991,80 @@ try {
     window.addEventListener('pointerup',end,{passive:true}); window.addEventListener('pointercancel',end,{passive:true});
     ig.addEventListener('click',(e)=>{ if(just){ e.stopPropagation(); e.preventDefault(); } },true);
   }catch(e){}
+})();
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   [v18.2.0] 2세대 업그레이드 안내 쇼케이스 — 부팅 완료 직후 1회 자동 오픈 + 설정 재열람
+   인트로 커버(0) + 주요 소개 10장(1~10). 좌우 스와이프 · 이전/다음 · 도트 ·
+   '1 / 10' 카운터 · 건너뛰기 · 마지막 장 'LIVE 증권 시작하기'.
+   ══════════════════════════════════════════════════════════════════════════════ */
+(function(){
+  const KEY='ls_whatsnew_v1820';
+  const gate=document.getElementById('wnGate'); if(!gate) return;
+  const track=document.getElementById('wnTrack');
+  const slides=[].slice.call(gate.querySelectorAll('.wn-slide'));
+  const N=slides.length; if(!track||!N) return;
+  const dotsEl=document.getElementById('wnDots');
+  const countEl=document.getElementById('wnCount');
+  const prevB=document.getElementById('wnPrev'), nextB=document.getElementById('wnNext');
+  let idx=0, opened=false;
+  const hasSeen=()=>{ try{ return localStorage.getItem(KEY)==='1'; }catch(e){ return false; } };
+  const mark=()=>{ try{ localStorage.setItem(KEY,'1'); }catch(e){} };
+  if(dotsEl) dotsEl.innerHTML=slides.slice(1).map((_,i)=>`<button type="button" class="wn-dot" data-wd="${i+1}" aria-label="${i+1}번째 소개"></button>`).join('');
+  function paint(){
+    track.style.transform='translateX('+(-idx*100)+'%)';
+    slides.forEach((s,i)=>{ try{ s.setAttribute('aria-hidden', i===idx?'false':'true'); }catch(e){} });
+    if(countEl) countEl.textContent = idx===0 ? '2027 NEW' : (idx+' / '+(N-1));
+    if(dotsEl) dotsEl.querySelectorAll('.wn-dot').forEach(d=>{ d.classList.toggle('on', (+d.dataset.wd)===idx); });
+    if(prevB){ prevB.style.visibility = idx===0?'hidden':'visible'; }
+    if(nextB){ nextB.style.visibility = idx>=N-1?'hidden':'visible'; }
+    const s=slides[idx]; if(s) s.scrollTop=0;
+  }
+  function go(i){ idx=Math.max(0, Math.min(N-1, i)); paint(); }
+  function close(){ if(!opened) return; opened=false; gate.classList.remove('on');
+    setTimeout(function(){ try{ gate.hidden=true; }catch(e){} }, 230); }
+  function open(start){
+    try{ gate.hidden=false; }catch(e){}
+    idx=Math.max(0,Math.min(N-1,start||0)); paint();
+    requestAnimationFrame(function(){ try{ gate.classList.add('on'); }catch(e){} });
+    opened=true;
+  }
+  window.__wn={ open:open, close:close, go:go, get idx(){return idx;}, get isOpen(){return opened;} };
+  if(prevB) prevB.onclick=function(){ go(idx-1); };
+  if(nextB) nextB.onclick=function(){ go(idx+1); };
+  gate.addEventListener('click', function(e){ const d=e.target&&e.target.closest&&e.target.closest('.wn-dot'); if(d) go(+d.dataset.wd); });
+  const skip=document.getElementById('wnSkip'), startB=document.getElementById('wnStart'), doneB=document.getElementById('wnDone');
+  if(skip) skip.onclick=function(){ mark(); close(); };
+  if(startB) startB.onclick=function(){ go(1); };
+  if(doneB) doneB.onclick=function(){ mark(); close(); };
+  /* 좌우 스와이프 */
+  let sx=0, sy=0, dragging=false;
+  const view=document.getElementById('wnView');
+  if(view){
+    view.addEventListener('pointerdown', function(e){ if(e.target&&e.target.closest&&e.target.closest('button')) return; sx=e.clientX; sy=e.clientY; dragging=true; });
+    view.addEventListener('pointerup', function(e){ if(!dragging) return; dragging=false;
+      const dx=e.clientX-sx, dy=e.clientY-sy;
+      if(Math.abs(dx)>48 && Math.abs(dx)>Math.abs(dy)*1.4){ if(dx<0) go(idx+1); else go(idx-1); } });
+    view.addEventListener('pointercancel', function(){ dragging=false; });
+  }
+  document.addEventListener('keydown', function(e){ if(!opened) return;
+    if(e.key==='ArrowRight') go(idx+1); else if(e.key==='ArrowLeft') go(idx-1); else if(e.key==='Escape'){ mark(); close(); } });
+  /* 부팅 완료 직후 1회 자동 오픈 — 점검 모드(maintOverlay)가 떠 있는 동안에는 열지 않는다.
+     관리자 로그인으로 점검을 끄고 실제 앱에 들어오면 그때 뜬다. */
+  function maybe(){
+    if(opened || hasSeen()) return;
+    if(!window.__bootGone) return;
+    const mt=document.getElementById('maintOverlay');
+    if(mt && mt.hidden===false) return;
+    if(document.body.classList.contains('maint-on') || document.documentElement.classList.contains('maint-on')) return;
+    const ag=document.getElementById('authGate');
+    if(ag && ag.hidden===false) return;
+    open(0);
+  }
+  window.addEventListener('bootgone', function(){ setTimeout(maybe, 320); });
+  try{ setInterval(maybe, 900); }catch(e){}
+  /* 설정 › 2세대 업그레이드 안내 다시 보기 */
+  const rb=document.getElementById('wnReopen');
+  if(rb) rb.addEventListener('click', function(){ try{ const sg=document.getElementById('setGate'); if(sg) sg.hidden=true; }catch(e){} open(0); });
 })();
