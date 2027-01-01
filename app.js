@@ -3951,20 +3951,20 @@ function renderAcctBar(){
   bar.innerHTML=`<div class="panel acct-bar">
     <div class="ab-l"><span class="ab-ic">${t.ic}</span>
       <div class="ab-sel"><label for="acctSelect">거래 계좌</label>
-        <select id="acctSelect">${acctList.map(a=>{const ty=ACCT_TYPES[a.type]||ACCT_TYPES.general;
+        <select id="acctSelect" aria-label="거래 계좌">${acctList.map(a=>{const ty=ACCT_TYPES[a.type]||ACCT_TYPES.general;
           const bk=(a.id===acctActive)?{cash}:(acctBooks[a.id]||{});
           return `<option value="${a.id}" ${a.id===acctActive?'selected':''}>${ty.ic} ${ty.n} · ${KRW(intOf(bk.cash,0))}원</option>`;}).join('')}</select>
-        <div class="ab-no">계좌번호 <b>${cur.no||'—'}</b></div>
-      </div></div>
+      </div>
+      <div class="ab-no"><span>계좌번호</span><b>${cur.no||'—'}</b></div>
+    </div>
     <div class="ab-r">
       <div class="ab-kvs">
-        <div class="ab-kv"><span>국내</span><b>${(FEE_RATE_BASE*t.feeKr*100).toFixed(4)}%</b></div>
-        <div class="ab-kv"><span>해외</span><b>${(US_FEE_BASE*t.feeUs*100).toFixed(2)}%</b></div>
-        <div class="ab-kv"><span>환전우대</span><b>${Math.round((t.fxPref!=null?t.fxPref:0.95)*100)}%</b></div>
+        <span class="ab-kv"><span>국내</span><b>${(FEE_RATE_BASE*t.feeKr*100).toFixed(4)}%</b></span><i class="ab-sep" aria-hidden="true">·</i>
+        <span class="ab-kv"><span>해외</span><b>${(US_FEE_BASE*t.feeUs*100).toFixed(2)}%</b></span><i class="ab-sep" aria-hidden="true">·</i>
+        <span class="ab-kv"><span>환전우대</span><b>${Math.round((t.fxPref!=null?t.fxPref:0.95)*100)}%</b></span>
       </div>
-      <!-- [v17.1] 개설·해지가 서로 다른 줄로 갈라지던 문제(첨부 4번) —
-           수수료 3개와 버튼 2개가 같은 레벨 형제라, 폭이 모자라면 마지막 버튼만
-           다음 줄로 떨어졌다. 두 버튼을 한 묶음으로 감싸 항상 같은 줄에 둔다. -->
+      <!-- [v17.1] 개설·해지 두 버튼은 한 묶음(.ab-acts)으로 감싸 어떤 폭에서도 갈라지지 않는다.
+           [v18.0.7] 3줄 슬림 구조 — ①아이콘+계좌 드롭다운+계좌번호 ②수수료 1줄 스트립 ③슬림 버튼(34~36px) -->
       <div class="ab-acts">
         <button class="ab-add" id="acctAddBtn">+ 계좌 개설</button>
         <button class="ab-add close" id="acctCloseBtn">계좌 해지</button>
@@ -4602,7 +4602,7 @@ function renderConnPill(){
         :tone==='pre'? '장 시작 전 · 직전 종가 기준'
         :tone==='aft'? '시간외·NXT 진행 중 · 최근 체결 기준'
         : '장마감 · 종가 기준';
-      dl.innerHTML=`<span class="lvp"><i></i><b></b></span><i class="lv-eq"><b></b><b></b><b></b></i><span>${head} · <b class="dl-ts num">${ts}</b> 갱신</span>`;
+      dl.innerHTML=`<span class="lvp"><i></i><b></b></span><i class="lv-eq"><b></b><b></b><b></b></i><span>${head} · <b class="dl-ts num">${ts}</b></span>`;
     }
     const dt=dl.querySelector('.dl-ts'); if(dt)dt.textContent=ts;
     dl._dlSel=selected;   /* 종목을 바꿔 NXT 판정이 달라지면 다시 그린다 */
@@ -6775,6 +6775,7 @@ document.addEventListener('click',(e)=>{                       // [v2.5.3] 사�
 {const b=$('cmpBtn');if(b)b.onclick=()=>cmpToggle(selected);}
 {const b=$('dartBtn');if(b)b.onclick=()=>{if(selected)window.open('https://finance.naver.com/item/news_notice.naver?code='+selected,'_blank','noopener');};}
 {const b=$('holdMgBtn');if(b)b.onclick=openHoldGate;}
+{const b=$('sdBack');if(b)b.onclick=()=>{try{ if(_navStack.length)handleBack(); else showView('home'); }catch(e){}};}
 /* [v18.0.5] briefTts 배선 삭제 — AI 브리핑 코너와 함께 음성 읽기 버튼을 걷어냈다. */
 {const b=$('stratStatBtn');if(b)b.onclick=openStratStats;}
 {const b=$('monthRptBtn');if(b)b.onclick=openMonthReport;}
@@ -15208,28 +15209,37 @@ function sideChartPoints(code,px){
 }
 function sideChartSvg(pts,prev,stroke){
   if(pts.length<2)return'';
-  const W=100,H=40,top=4,bot=36;
+  const W=100,H=44,top=5,bot=39;
   let lo=Math.min(...pts.map(q=>q.v)),hi=Math.max(...pts.map(q=>q.v));
   if(prev>0){lo=Math.min(lo,prev);hi=Math.max(hi,prev);}
   let span=hi-lo;if(!(span>0)){span=Math.max(1,hi*.002);lo-=span/2;hi+=span/2;span=hi-lo;}
-  const pad=span*.08;lo-=pad;hi+=pad;span=hi-lo;
+  const pad=span*.10;lo-=pad;hi+=pad;span=hi-lo;
   const t0=pts[0].t,t1=pts[pts.length-1].t,dt=Math.max(1,t1-t0);
   const X=(t)=>((t-t0)/dt*W).toFixed(2),Y=(v)=>(top+(hi-v)/span*(bot-top)).toFixed(2);
   const path=pts.map((q,i)=>(i?'L':'M')+X(q.t)+','+Y(q.v)).join(' ');
-  const area=path+` L ${W},${bot+3} L 0,${bot+3} Z`;
-  const pl=prev>0?`<line x1="0" x2="${W}" y1="${Y(prev)}" y2="${Y(prev)}" stroke="#98a2b3" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity=".7"></line>`:'';
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="당일 분봉 흐름"><path d="${area}" fill="${stroke}" opacity=".10"></path>${pl}<path d="${path}" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+  const area=path+` L ${W},${H} L 0,${H} Z`;
+  const pl=prev>0?`<line x1="0" x2="${W}" y1="${Y(prev)}" y2="${Y(prev)}" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity=".8"></line>`:'';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="당일 분봉 흐름"><defs><linearGradient id="sspGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${stroke}" stop-opacity=".28"></stop><stop offset="72%" stop-color="${stroke}" stop-opacity=".06"></stop><stop offset="100%" stop-color="${stroke}" stop-opacity="0"></stop></linearGradient></defs><path d="${area}" fill="url(#sspGrad)"></path>${pl}<path d="${path}" fill="none" stroke="${stroke}" stroke-width="1.9" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"></path><line x1="${W}" x2="${W}" y1="${Y(pts[pts.length-1].v)}" y2="${Y(pts[pts.length-1].v)}" stroke="${stroke}" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity=".9"></line></svg>`;
 }
 function sideChartTimes(pts){
   if(pts.length<2)return'';
   const f=(t)=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
   return `<div class="ssp-chart-times"><span>${f(pts[0].t)}</span><span>${f(pts[pts.length-1].t)}</span></div>`;
 }
+function sideMetaHtml(code,market,nxt){
+  return `<span class="ss2-code num">${htmlEsc(code)}</span><span class="ss2-dot">·</span><span>${htmlEsc(market)}</span>${nxt?'<span class="ss2-badge nxt">NXT</span>':''}`;
+}
+function fillSideHead(code,name,metaHtml,logoHtml){
+  const lg=$('stockSideLogo'); if(lg) lg.innerHTML=logoHtml||anyLogo(code,name,'lg');
+  const hd=$('stockSideHeading'); if(hd) hd.textContent=name;
+  const mt=$('stockSideMeta'); if(mt) mt.innerHTML=metaHtml||'';
+}
 function renderStockSidePanel(code,preserveScroll=false){
   /* [v17.8.41] 해외 종목은 달러 기준 패널로 넘긴다 */
   if(typeof usMeta!=='undefined'&&usMeta&&usMeta[code]){ stockSideUs=true; return renderUsSidePanel(code,preserveScroll); }
   const panel=$('stockSidePanel'),body=$('stockSideBody');
   if(!panel||!body||!code||stockSideCode!==code||panel.hidden)return;
+  panel.classList.remove('side-us');
   const oldTop=preserveScroll?body.scrollTop:0;
   const s=byCode[code]||{};
   const q=dispQuote(code)||{};
@@ -15245,7 +15255,7 @@ function renderStockSidePanel(code,preserveScroll=false){
   const nxt=nxtCapability(code)===true;
   loadSideIntraday(code);
   const cpts=sideChartPoints(code,hasPx?px:0);
-  const stroke=diff==null||diff===0?'#98a2b3':(diff>0?'#df5864':'#3478e8');
+  const stroke=diff==null||diff===0?'#94A3B8':(diff>0?'#D92338':'#1D5EFF');
   let chart=sideChartSvg(cpts,hasPrev?prev:0,stroke);
   let chartTimes=chart?sideChartTimes(cpts):'';
   if(!chart){const ld=sideIntra[code]&&sideIntra[code].loading;chart=`<div class="ssp-chart-empty">${ld?'분봉 불러오는 중…':'실시간 시세를 받으면 흐름이 표시됩니다'}</div>`;}
@@ -15257,31 +15267,34 @@ function renderStockSidePanel(code,preserveScroll=false){
   const vol=s.volume!=null&&Number(s.volume)>=0?KRW(s.volume)+'주':'—';
   const value=s.value!=null&&Number(s.value)>0?KRW(Number(s.value)/1e8)+'억원':'—';
   const liveTag=typeof mktBadgeHtml==='function'?mktBadgeHtml(code):'';
-  $('stockSideHeading').textContent=name+' 미리보기';
+  fillSideHead(code,name,sideMetaHtml(code,mktEn(code,market)||market,nxt));
   body.innerHTML=`
-    <div class="ssp-identity">
-      <div class="ssp-logo">${anyLogo(code,name,'lg')}</div>
-      <div class="ssp-name-wrap"><div class="ssp-name">${htmlEsc(name)}</div>
-        <div class="ssp-meta"><span>${htmlEsc(code)}</span><span>·</span><span>${htmlEsc(market)}</span>${nxt?'<span class="ssp-badge nxt">NXT 가능</span>':''}</div>
+    <div class="sp2">
+      <div class="sp2-hero">
+        <div class="sp2-price-row">
+          <div class="sp2-price num ${dir}">${hasPx?KRW(px):'시세 확인 중'}</div>
+          ${liveTag?`<span class="sp2-status">${liveTag}</span>`:''}
+        </div>
+        <div class="sp2-chgrow">
+          <div class="sp2-chg num ${dir}">${diff==null?'전일 대비 —':`<span class="ar">${diff>0?'▲':diff<0?'▼':'—'}</span><span>${diff===0?'0원':KRW(Math.abs(diff))+'원'}</span><b>${rate>0?'+':''}${rate.toFixed(2)}%</b>`}</div>
+          <span class="sp2-note">${nxt?'NXT 포함 통합 시세':'통합 시세'} · 모의투자</span>
+        </div>
       </div>
-    </div>
-    <div class="ssp-price-block">
-      <div class="ssp-price num ${dir}">${hasPx?KRW(px):'시세 확인 중'}</div>
-      <div class="ssp-change ${dir}">${diff==null?'전일 대비 —':`${diff>0?'▲':diff<0?'▼':'—'} ${KRW(Math.abs(diff))}원 <span>${rate>0?'+':''}${rate.toFixed(2)}%</span>`}</div>
-      <div class="ssp-live-label">${liveTag||'통합 시세 기준'} · 실제 주문이 아닌 모의투자</div>
-      <div class="ssp-chart">${chart}</div>${chartTimes}
-      ${rangeOk?`<div class="ssp-range"><div class="ssp-range-labels"><span>저가 ${KRW(low)}</span><span>고가 ${KRW(high)}</span></div><div class="ssp-range-track"><i style="left:${rangePct}%"></i></div></div>`:''}
-    </div>
-    <div class="ssp-stats">
-      <div class="ssp-stat"><span>거래량</span><b>${vol}</b></div>
-      <div class="ssp-stat"><span>거래대금</span><b>${value}</b></div>
-      <div class="ssp-stat"><span>시가</span><b>${fmt(Number(s.openU)||Number(s.open))}</b></div>
-      <div class="ssp-stat"><span>고가</span><b class="up">${fmt(Number(s.highU)||Number(s.high))}</b></div>
-      <div class="ssp-stat"><span>저가</span><b class="down">${fmt(Number(s.lowU)||Number(s.low))}</b></div>
-      <div class="ssp-stat"><span>전일 종가</span><b>${fmt(Number(s.prevClose||q.prevClose))}</b></div>
-    </div>
-    ${sideExtraHtml(code)}
-    <div class="ssp-note">시세·통계는 수신된 데이터만 표시합니다. LIVE증권은 실제 주문을 전송하지 않는 모의투자 서비스입니다.</div>`;
+      <div class="sp2-chart-card">
+        <div class="sp2-chart">${chart}</div>${chartTimes}
+        ${rangeOk?`<div class="sp2-rangebar"><div class="sp2-range-lab"><span>저가 <b class="num">${KRW(low)}</b></span><span>고가 <b class="num">${KRW(high)}</b></span></div><div class="sp2-range-track"><i style="left:${rangePct}%"></i></div></div>`:''}
+      </div>
+      <div class="sp2-stats">
+        <div class="sp2-st"><span>거래량</span><b class="num">${vol}</b></div>
+        <div class="sp2-st"><span>거래대금</span><b class="num">${value}</b></div>
+        <div class="sp2-st"><span>시가</span><b class="num">${fmt(Number(s.openU)||Number(s.open))}</b></div>
+        <div class="sp2-st"><span>고가</span><b class="num up">${fmt(Number(s.highU)||Number(s.high))}</b></div>
+        <div class="sp2-st"><span>저가</span><b class="num down">${fmt(Number(s.lowU)||Number(s.low))}</b></div>
+        <div class="sp2-st"><span>전일 종가</span><b class="num">${fmt(Number(s.prevClose||q.prevClose))}</b></div>
+      </div>
+      ${sideExtraHtml(code)}
+      <div class="sp2-foot">시세·통계는 수신된 데이터만 표시합니다. LIVE증권은 실제 주문을 전송하지 않는 모의투자 서비스입니다.</div>
+    </div>`;
   if(preserveScroll)body.scrollTop=oldTop;
   updateSideStar();
 }
@@ -15389,14 +15402,9 @@ function renderUsSidePanel(code, preserveScroll) {
   if (!chart) { const ld = usSideMin[code] && usSideMin[code].loading; chart = `<div class="ssp-chart-empty">${ld ? '분봉 불러오는 중…' : '시세를 받으면 흐름이 표시됩니다'}</div>`; }
   const num = (v, unit) => (v != null && isFinite(+v) ? (unit === 'usd' ? '$' + USD2(+v) : KRW(Math.round(+v))) + (unit === 'usd' ? '' : '원') : '—');
   const ses = usSession();
-  $('stockSideHeading').textContent = name + ' 미리보기';
+  try{ panel.classList.add('side-us'); }catch(e){}
+  fillSideHead(code, name, `<span class="ss2-code num">${htmlEsc(code)}</span><span class="ss2-dot">·</span><span>${htmlEsc(m.en || 'US')}</span><span class="ss2-badge us">해외</span>`);
   body.innerHTML = `
-    <div class="ssp-identity">
-      <div class="ssp-logo">${anyLogo(code, name, 'lg')}</div>
-      <div class="ssp-name-wrap"><div class="ssp-name">${htmlEsc(name)}</div>
-        <div class="ssp-meta"><span>${htmlEsc(code)}</span><span>·</span><span>${htmlEsc(m.en || 'US')}</span><span class="ssp-badge nxt">해외</span></div>
-      </div>
-    </div>
     <div class="ssp-price-block">
       <div class="ssp-price num ${dir}">${hasPx ? '$' + USD2(px) : '시세 확인 중'}</div>
       <div class="ssp-change ${dir}">${diff == null ? '전일 대비 —' : `${diff > 0 ? '▲' : diff < 0 ? '▼' : '—'} $${USD2(Math.abs(diff))} <span>${rate > 0 ? '+' : ''}${rate.toFixed(2)}%</span>`}</div>
@@ -15569,16 +15577,21 @@ $('starBtn').onclick=async()=>{
 function updateStar(){
   try{updateSideStar();}catch(e){}
   /* [v10.9] 버튼이 [별][글자] 두 조각이라 textContent 를 통째로 바꾸면 글자가
-     사라진다. 별만 갈아 끼우고 라벨은 따로 손댄다. */
+     사라진다. 별만 갈아 끼우고 라벨은 따로 손댄다.
+     [v18.0.7] 별은 <i class="dt-ic"> 안에 있다 — 아이콘·라벨을 각각 갱신한다. */
   const on=watchlist.includes(selected);
   const b=$('starBtn');
   if(b){
     b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+    const ic=b.querySelector('.dt-ic');
+    if(ic){ ic.textContent=on?'★':'☆'; }
+    else{
+      if(b.firstChild&&b.firstChild.nodeType===3)b.firstChild.nodeValue=on?'★':'☆';
+      else b.insertBefore(document.createTextNode(on?'★':'☆'),b.firstChild);
+    }
     const lab=b.querySelector('#starLab');
-    b.childNodes.forEach&&0;                     // (호환용 no-op)
-    if(b.firstChild&&b.firstChild.nodeType===3)b.firstChild.nodeValue=on?'★':'☆';
-    else b.insertBefore(document.createTextNode(on?'★':'☆'),b.firstChild);
-    if(lab)lab.textContent=on?'관심 담김':'관심';
+    if(lab)lab.textContent='관심';
   }
 }
 
@@ -15646,16 +15659,16 @@ function renderDetail(){
   const _px=_dq.price!=null?_dq.price:s.price, _pv=_dq.prevClose||s.prevClose;
   const has=_px!=null&&!!_pv;
   const diff=has?_px-_pv:0,p=has?diff/_pv*100:0,dir=has?dirOf(diff):'flat';
-  $('dName').innerHTML=`${anyLogo(s.code,nmText(s.code),'lg')}${nmText(s.code)}${mktTag(s.code,s.market)}`;
+  $('dName').innerHTML=`${anyLogo(s.code,nmText(s.code),'lg')}<span class="dn-t">${nmText(s.code)}</span>${mktTag(s.code,s.market)}`;
   $('dCode').innerHTML=s.code+' · '+(isFundLike(s.code)?'상장지수상품(ETF)':(s.market||mktCache[String(s.code).toUpperCase()]||'KRX'))+(function(){const cap=nxtCapability(s.code);
     if(cap===true)return NXTLIST.halted.has(s.code)
       ? ' <span class="nxt-badge halt" title="NXT 매매체결대상이지만 현재 매매거래정지 상태입니다">NXT 거래정지</span>'
       : ' <span class="nxt-badge" title="넥스트레이드 매매체결대상종목'+(NXTLIST.asOf?' · 기준일 '+NXTLIST.asOf:'')+'">NXT 가능</span>';
     return '';})();   // NXT 가능 종목만 배지. KRX 전용·확인 중은 배지 없음.
-  $('dTags').innerHTML=(s.tags||[]).map(t=>`<span class="tag" style="margin:0">${t}</span>`).join('')
-    +`<button class="memo-btn${stockMemos[s.code]?' has':''}" id="memoBtn">📝 메모${stockMemos[s.code]?'●':''}</button>`;
-  const _mb=$('memoBtn');
-  if(_mb)_mb.onclick=async(e)=>{e.stopPropagation();
+  $('dTags').innerHTML=(s.tags||[]).map(t=>`<span class="tag" style="margin:0">${t}</span>`).join('');
+  /* [v18.0.7] 메모 — 상단 히어로 우측 아이콘(#memoTopBtn)과 액션 툴바(#memoBtn)가 같은 편집기를 연다 */
+  const _memoHas=!!stockMemos[s.code];
+  const editMemo=async(e)=>{ if(e&&e.stopPropagation)e.stopPropagation();
     const v=await askMemo(s.name+' 메모',{value:stockMemos[s.code]||'',placeholder:'매수 이유, 목표가 근거 등을 남겨 두세요'});
     if(v===null)return;
     /* [v11.6] 메모 개수도 등급을 따른다 — 이미 있는 메모 수정은 세지 않는다 */
@@ -15666,6 +15679,9 @@ function renderDetail(){
     if(v.trim())stockMemos[s.code]=v.trim(); else delete stockMemos[s.code];
     saveState(); renderDetail();
   };
+  const _mb=$('memoBtn'), _mt=$('memoTopBtn');
+  if(_mb){ _mb.classList.toggle('has',_memoHas); _mb.onclick=editMemo; }
+  if(_mt){ _mt.classList.toggle('has',_memoHas); _mt.title=_memoHas?'종목 메모 수정':'종목 메모'; _mt.onclick=editMemo; }
   const pe=$('dPrice');
   if(pe){ const _dP=tkElOf(pe,selected,_px);
     pe.textContent=has?KRW(_px):'—';pe.className='d-price num '+dir;
@@ -22102,7 +22118,7 @@ function renderAdvFlags(){
   if(ev.length)ev.forEach(c=>chips.push(c));
   else chips.push(krxRegularOpen()
     ?{cls:'mkt',t:'시장 정상 가동',i:'🟢',tip:'사이드카·서킷브레이커 발동 조건 미감지 (지수 등락률 기반 실시간 감지)'}
-    :{cls:'mkt',t:'시장 이벤트 감지 대기',i:'🕒',tip:'사이드카·서킷브레이커 감지는 KRX 정규장(09:00~15:20) 중에만 평가합니다'});
+    :{cls:'mkt idle',t:'이벤트 대기',i:'🕒',tip:'사이드카·서킷브레이커 감지는 KRX 정규장(09:00~15:20) 중에만 평가합니다'});
   box.innerHTML=chips.map(c=>`<span class="af ${c.cls}" title="${(c.tip||'').replace(/"/g,'&quot;')}"><i>${c.i||''}</i>${c.t}</span>`).join('');
   box.hidden=false;
 }

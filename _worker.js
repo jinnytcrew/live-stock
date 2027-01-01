@@ -16309,16 +16309,14 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.6",
-  releasedAt: "2027-01-01 18:55",
-  notes: [    "🎨 v18.0.6 리비 로봇 복구 · 홈 뉴스/관심종목/내 계좌 리뉴얼 · 환율 마퀴 감속",
-    "홈 인사 — AI 브리핑 삭제 때 사라진 원래 로봇 캐릭터 리비 SVG 복구(임시 초록 스마일 폐기) · 캐릭터·말풍선 세로 높이 축소",
-    "환율 마퀴 — 스크롤 속도 54→24px/s(약 44%) · 환율 태그를 연한 파스텔 민트로 · 항목 탭 → 환율 상세 시트(환전 이동·환율 알림)",
-    "홈 실시간 뉴스 — 리드 카드 + 슬림 2줄 리스트 · 상대시간(12분 전) · 세로 높이 491→235px(48%) · 3건 + 더 보기",
-    "홈 하단 환율 카드 섹션 삭제 · 환율 알림은 내 계좌 → 환전 코너로 이동 · fxData·fxSnapV2 수신 유지",
-    "관심종목 전면 리뉴얼 — 폴더 필 바 · 컴팩트 툴바(편집 모드에 폴더 편집·일괄 알림·삭제·선택) · 1단 슬림 요약 · 카드형 종목 목록(🎯 목표가 모달)",
-    "내 계좌 — 내 총자산 · 실시간 평가 박스 368→139px 컴팩트 정렬 · 390px 한 화면에 계좌 카드·총자산·보유 종목 시작부 표시",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 807"
+  version: "18.0.7",
+  releasedAt: "2027-01-01 19:50",
+  notes: [    "🚀 v18.0.7 계좌·종목 미리보기·종목 세부화면 전면 리뉴얼 — 탭바 겹침 근본 수정",
+    "내 계좌 — 거래 계좌 박스 211→133px 슬림(드롭다운+계좌번호 1행 · 수수료 1줄 스트립 · 버튼 36px) · 총자산 23→30px · 평가손익·수익률·예수금 space-between 3열",
+    "종목 미리보기 시트 전면 재설계 — 중복 헤더 제거 · 40px 로고 헤더 · 30px 가격+상태 칩 · 그라데이션 차트·전일종가 점선 · 저가–고가 바 · 3×2 지표 · 딥틸 액션 바",
+    "종목 세부화면 전면 리뉴얼 — 뒤로·로고·종목명·코드/NXT·메모 히어로 · 34px 가격 · 메타 스트립 · 6열 한 줄 액션 툴바 · 4×2 시세 매트릭스 · 3열 거래소 비교 · 1줄 거래 바",
+    "탭바 겹침 수정 — .info-panel overflow:hidden 제거(스티키 64px 밀림 원인) · 헤더 실측 높이 0px 밀착 스티키 · 완전 불투명 배경 · 10개 탭 전수 가림 0",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 808"
   ]
 };
 
@@ -20382,7 +20380,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.6";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.7";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20748,7 +20746,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 18:55"; BUNDLED_VERSION.notes = ["🎨 v18.0.6 리비 로봇 복구 · 홈 뉴스/관심종목/내 계좌 리뉴얼 · 환율 마퀴 감속", "홈 인사 — AI 브리핑 삭제 때 사라진 원래 로봇 캐릭터 리비 SVG 복구(임시 초록 스마일 폐기) · 캐릭터·말풍선 세로 높이 축소", "환율 마퀴 — 스크롤 속도 54→24px/s(약 44%) · 환율 태그를 연한 파스텔 민트로 · 항목 탭 → 환율 상세 시트(환전 이동·환율 알림)", "홈 실시간 뉴스 — 리드 카드 + 슬림 2줄 리스트 · 상대시간(12분 전) · 세로 높이 491→235px(48%) · 3건 + 더 보기", "홈 하단 환율 카드 섹션 삭제 · 환율 알림은 내 계좌 → 환전 코너로 이동 · fxData·fxSnapV2 수신 유지", "관심종목 전면 리뉴얼 — 폴더 필 바 · 컴팩트 툴바(편집 모드에 폴더 편집·일괄 알림·삭제·선택) · 1단 슬림 요약 · 카드형 종목 목록(🎯 목표가 모달)", "내 계좌 — 내 총자산 · 실시간 평가 박스 368→139px 컴팩트 정렬 · 390px 한 화면에 계좌 카드·총자산·보유 종목 시작부 표시", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 807"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 18:55"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 19:50"; BUNDLED_VERSION.notes = ["🚀 v18.0.7 계좌·종목 미리보기·종목 세부화면 전면 리뉴얼 — 탭바 겹침 근본 수정", "내 계좌 — 거래 계좌 박스 211→133px 슬림(드롭다운+계좌번호 1행 · 수수료 1줄 스트립 · 버튼 36px) · 총자산 23→30px · 평가손익·수익률·예수금 space-between 3열", "종목 미리보기 시트 전면 재설계 — 중복 헤더 제거 · 40px 로고 헤더 · 30px 가격+상태 칩 · 그라데이션 차트·전일종가 점선 · 저가–고가 바 · 3×2 지표 · 딥틸 액션 바", "종목 세부화면 전면 리뉴얼 — 뒤로·로고·종목명·코드/NXT·메모 히어로 · 34px 가격 · 메타 스트립 · 6열 한 줄 액션 툴바 · 4×2 시세 매트릭스 · 3열 거래소 비교 · 1줄 거래 바", "탭바 겹침 수정 — .info-panel overflow:hidden 제거(스티키 64px 밀림 원인) · 헤더 실측 높이 0px 밀착 스티키 · 완전 불투명 배경 · 10개 탭 전수 가림 0", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 808"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 19:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

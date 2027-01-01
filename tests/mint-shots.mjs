@@ -81,7 +81,12 @@ const CANDLES = candles(260, 160000);
 function intraday(n, base) {
   const out = []; let px = base;
   const t0 = Date.now() - n * 60000;
-  for (let i = 0; i < n; i++) { px = Math.round(px * (1 + Math.sin(i / 9) * 0.0022)); out.push({ d: new Date(t0 + i * 60000).toISOString(), t: t0 + i * 60000, o: px - 50, h: px + 80, l: px - 70, c: px, v: 12000 + (i % 7) * 2500 }); }
+  for (let i = 0; i < n; i++) {
+    px = Math.round(px * (1 + Math.sin(i / 9) * 0.0022));
+    const dt = new Date(t0 + i * 60000);
+    const ds = String(dt.getFullYear()) + String(dt.getMonth() + 1).padStart(2, '0') + String(dt.getDate()).padStart(2, '0') + String(dt.getHours()).padStart(2, '0') + String(dt.getMinutes()).padStart(2, '0');
+    out.push({ d: ds, t: t0 + i * 60000, o: px - 50, h: px + 80, l: px - 70, c: px, v: 12000 + (i % 7) * 2500 });
+  }
   return out;
 }
 const histSeries = (base, n = 30, amp = 0.004) => Array.from({ length: n }, (_, i) => Math.round(base * (1 + Math.sin(i / 4) * amp + (i - n / 2) * 0.0004) * 100) / 100);
@@ -221,7 +226,14 @@ function apiBody(url, method) {
   if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
   if (p === 'askprice') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = []; for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); } return { ok: true, code, prevClose: qq.prevClose, totalSell: 44000, totalBuy: 38000, sell, buy, bestAsk: sell[9].p, bestBid: buy[0].p, spread: 100, levels: 10, at: Date.now() }; }
   if (p === 'news') { if (q.get('code')) return { ok: true, items: newsItems(8).map(x => ({ ...x, t: '[' + (NAME[q.get('code')] || '종목') + '] ' + x.t })) }; return { ok: true, titles: NEWS.map(x => x[1]), items: newsItems(10) }; }
-  if (p === 'investors') { if (q.get('code')) return { ok: true, investors: { foreign: 182000000000, inst: 94000000000, personal: -276000000000 } }; return { ok: true, kospi: { foreign: 182000000000, inst: 94000000000, personal: -276000000000 }, kosdaq: { foreign: -31000000000, inst: 22000000000, personal: 9000000000 } }; }
+  if (p === 'investors') { if (q.get('code')) { const dates = ['2026.12.30','2026.12.29','2026.12.28','2026.12.24','2026.12.23','2026.12.22','2026.12.21','2026.12.18','2026.12.17','2026.12.16','2026.12.15','2026.12.14'];
+      const rows = dates.map((d, i) => ({ date: d, values: { '개인': 3921003 - i * 410000 + (i % 3) * 1100000, '외국인': -1585456 + i * 320000 - (i % 2) * 900000, '기관계': -2453812 + i * 700000 } }));
+      return { ok: true, investors: { columns: ['개인', '외국인', '기관계'], rows, total: { '개인': 9503219, '외국인': -23533390, '기관계': 13827223 }, source: 'KRX', partial: false } }; }
+    return { ok: true, kospi: { foreign: 182000000000, inst: 94000000000, personal: -276000000000 }, kosdaq: { foreign: -31000000000, inst: 22000000000, personal: 9000000000 } }; }
+  if (p === 'exchange') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const prev = qq.prevClose, px = qq.price;
+    const mk = (v, vol) => ({ price: Math.round(v), change: Math.round(v - prev), rate: +(((v - prev) / prev) * 100).toFixed(2), volume: vol });
+    return { ok: true, code, prevClose: prev, unified: mk(px, Math.round(qq.volume * 0.72)), krx: mk(prev * 1.012, Math.round(qq.volume * 0.44)), nxt: mk(px, Math.round(qq.volume * 0.28)), expected: { price: px, rate: +(((px - prev) / prev) * 100).toFixed(2) }, nxtSupported: true }; }
+  if (p === 'sidestats') { return { ok: true, marketCapEok: 4850000, strength: { value: 112.4, n: 320 }, per: 12.4, eps: 14200, investor: { date: '2026.12.30', foreign: 152000, inst: -84000 } }; }
   if (p === 'themes') return { ok: true, items: THEMES };
   if (p === 'calendar') return { ok: true, events: [] };
   if (p === 'ipo') return { ok: true, items: [] };
@@ -259,7 +271,7 @@ function apiBody(url, method) {
   if (p === 'ai-trade') return { ok: true };
   if (p.startsWith('ai-trade/')) return aiState();
   if (p === 'fundamentals') return { ok: true, summary: { code: q.get('code') }, per: 12.4, pbr: 1.3, eps: 14200, bps: 138000, div: 2.1, cap: 109000000000000, high52: 192000, low52: 141000 };
-  if (p === 'nxtlist') return { ok: true, list: [], asOf: '2026-12-30' };
+  if (p === 'nxtlist') return { ok: true, codes: STOCKS.map(x => x[0]), asOf: '2026-12-30', source: 'NXT', markets: {} };
   if (p === 'nxtrefresh') return { ok: true };
   return { ok: true, items: [], datas: [], candles: [], list: [] };
 }
@@ -835,6 +847,195 @@ const main = async () => {
       await ctx.close();
     }
     fs.writeFileSync(path.join(OUT, PREFIX + '-v1806-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+  /* ══ [v18.0.7] 계좌·미리보기·종목상세 전면 리뉴얼 + 탭바 겹침 수정 QA ══════════
+     node tests/mint-shots.mjs <outDir> v1807 <prefix>
+     ① 내 계좌 — 거래 계좌 박스 슬림 높이 · 총자산 글자 크기 · 평가손익/수익률/예수금 간격
+     ② 종목 미리보기 바텀시트 — 중복 헤더 제거 · 가격/상태 · 차트(그라데이션·점선) · 6지표 한 화면 · 액션바 색
+     ③ 종목 세부화면 — 히어로·툴바 한 줄·시세 매트릭스·거래소 스트립·거래바
+     ④ 탭바 전수 검사 — 10개 탭 각각 전환·스크롤: 헤더 아래 딱 붙음(0px)·첫 콘텐츠 가림 0·불투명 배경 */
+  if (MODE === 'v1807') {
+    const R = {};
+    const runs = [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['m360-light', { width: 360, height: 780 }, 'light']];
+    const TABS = ['summary', 'chart', 'asking', 'sise', 'ai', 'backtest', 'news', 'investor', 'consensus', 'finance'];
+    for (const [tag, vp, theme] of runs) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+
+      /* ① 내 계좌 */
+      await view(pg, 'account', 1600);
+      await shot(pg, `${PREFIX}-${tag}-01-account`);
+      try { const el = await pg.$('#acctBar .acct-bar'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-01a-acctbar.png`) }); } catch (e) { }
+      try { const el = await pg.$('#acctHeroPanel'); if (el) await el.screenshot({ path: path.join(OUT, `${PREFIX}-${tag}-01b-accthero.png`) }); } catch (e) { }
+      const acct = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), top: Math.round(b.top), bottom: Math.round(b.bottom), sw: el.scrollWidth, cw: el.clientWidth }; };
+        const bar = document.querySelector('#acctBar .acct-bar');
+        const hero = document.getElementById('acctHeroPanel');
+        const big = document.getElementById('acctAssets');
+        const sub = hero && hero.querySelector('.ah-sub');
+        const kids = sub ? [...sub.children].map(k => { const b = k.getBoundingClientRect(); return { t: k.textContent.replace(/\s+/g, ' ').trim().slice(0, 24), l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), top: Math.round(b.top), h: Math.round(b.height) }; }) : [];
+        const gaps = []; for (let i = 1; i < kids.length; i++) gaps.push(Math.round(kids[i].l - kids[i - 1].r));
+        const gsBig = big ? getComputedStyle(big) : null;
+        const bb = big ? big.getBoundingClientRect() : null;
+        const lh = gsBig ? (parseFloat(gsBig.lineHeight) || parseFloat(gsBig.fontSize) * 1.2) : 0;
+        return {
+          bar: rr(bar), barKids: bar ? [...bar.children].map(c => ({ c: String(c.className).slice(0, 20), h: Math.round(c.getBoundingClientRect().height), top: Math.round(c.getBoundingClientRect().top), sw: c.scrollWidth, cw: c.clientWidth })) : [],
+          barBtns: bar ? [...bar.querySelectorAll('button')].map(b => { const r = b.getBoundingClientRect(); return { id: b.id, t: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }) : [],
+          barOverflow: bar ? bar.scrollWidth - bar.clientWidth : null,
+          hero: rr(hero), big: big ? { fs: +parseFloat(gsBig.fontSize).toFixed(1), h: Math.round(bb.height), lines: Math.max(1, Math.round((bb.height - 1) / lh)), w: Math.round(bb.width), txt: big.textContent } : null,
+          sub: rr(sub), kids, gaps, sameRow: kids.length ? new Set(kids.map(k => k.top)).size === 1 : null,
+          cashRow: rr(hero && hero.querySelector('.ah-cash-row')), policy: rr(document.getElementById('cashPolicyHint')),
+          over: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      R['acct_' + tag] = acct; console.log('ACCT', tag, JSON.stringify(acct));
+
+      /* ② 종목 미리보기 바텀시트 */
+      await view(pg, 'search', 1500);
+      await pg.waitForFunction(() => !!document.querySelector('#searchResults [data-code], #searchResults .sx, #searchResults .sr'), null, { timeout: 9000 }).catch(() => { });
+      await pg.evaluate(() => { const el = document.querySelector('#searchResults [data-code], #searchResults .sx, #searchResults .sr'); if (el) el.click(); });
+      await pg.waitForTimeout(1800);
+      await pg.waitForFunction(() => { const b = document.getElementById('stockSideBody'); return b && b.querySelector('.sp2, .ssp-identity'); }, null, { timeout: 8000 }).catch(() => { });
+      await pg.waitForFunction(() => { const b = document.getElementById('stockSideBody'); return !!(b && b.querySelector('.sp2-chart svg, .ssp-chart svg')); }, null, { timeout: 6000 }).catch(() => { });
+      await pg.waitForTimeout(600);
+      await shot(pg, `${PREFIX}-${tag}-02-preview`);
+      const pv = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left) }; };
+        const panel = document.getElementById('stockSidePanel'), body = document.getElementById('stockSideBody');
+        if (!panel || panel.hidden) return { open: false };
+        const txt = (sel) => { const e = panel.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+        const svg = body.querySelector('.sp2-chart svg');
+        const statEls = [...body.querySelectorAll('.sp2-st, .ssp-stat')];
+        const bodyR = body.getBoundingClientRect();
+        const lastStat = statEls[statEls.length - 1];
+        const actions = panel.querySelector('#stockSideActions, .stock-side-actions');
+        const btn = actions && actions.querySelector('#stockSideTrade, .stock-side-trade');
+        const btnCs = btn ? getComputedStyle(btn) : null;
+        const head = panel.querySelector('#stockSideHead, .stock-side-head');
+        return {
+          open: !panel.hidden && panel.classList.contains('open'), panel: rr(panel), head: rr(head),
+          heading: txt('#stockSideHeading'), kicker: !!panel.querySelector('.stock-side-kicker'), dupPreview: /미리보기/.test((head || {}).textContent || ''),
+          star: !!panel.querySelector('#stockSideStar'), close: !!panel.querySelector('#stockSideClose'),
+          body: rr(body), bodyScrollH: body.scrollHeight, bodyClientH: body.clientHeight,
+          price: (() => { const e = body.querySelector('.sp2-price, .ssp-price'); if (!e) return null; const cs = getComputedStyle(e); return { txt: e.textContent.trim(), fs: +parseFloat(cs.fontSize).toFixed(1), tnum: cs.fontVariantNumeric }; })(),
+          chg: txt('.sp2-chg, .ssp-change'), status: txt('.sp2-status, .ssp-live-label'),
+          chartSvg: !!svg, grad: !!(svg && svg.querySelector('linearGradient')), dashed: !!(svg && svg.querySelector('[stroke-dasharray]')),
+          rangeBar: !!body.querySelector('.sp2-rangebar, .ssp-range-track'),
+          statN: statEls.length, statCols: statEls.length ? getComputedStyle(statEls[0].parentElement).gridTemplateColumns.split(' ').length : 0,
+          statBottom: lastStat ? Math.round(lastStat.getBoundingClientRect().bottom) : null, bodyBottom: Math.round(bodyR.bottom),
+          statsVisible: lastStat ? lastStat.getBoundingClientRect().bottom <= bodyR.bottom + 0.5 : false,
+          actions: rr(actions), tradeBg: btnCs ? (btnCs.backgroundImage !== 'none' ? btnCs.backgroundImage : btnCs.backgroundColor) : null,
+          tradeColor: btnCs ? btnCs.color : null, detailExists: !!panel.querySelector('#stockSideDetail'),
+          over: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      R['preview_' + tag] = pv; console.log('PREVIEW', tag, JSON.stringify(pv));
+      await pg.evaluate(() => { const x = document.getElementById('stockSideClose'); if (x) x.click(); });
+      await pg.waitForTimeout(400);
+
+      /* ③ 종목 세부화면 — 상단 히어로·툴바·시세 매트릭스·거래소 스트립·거래바 */
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await pg.waitForTimeout(2400);
+      await pg.evaluate(() => window.scrollTo(0, 0));
+      await pg.waitForTimeout(300);
+      await shot(pg, `${PREFIX}-${tag}-03-detail-top`);
+      const det = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
+        const root = document.getElementById('stockDetailScreen');
+        const hero = root.querySelector('.stock-overview-panel');
+        const q = (s) => root.querySelector(s);
+        const price = q('#dPrice'), chg = q('#dChange'), src = q('#dSrc'), live = q('#dLive'), meta = q('.sd-meta');
+        const tools = [...root.querySelectorAll('.d-toolbar .d-tool')];
+        const tb = q('.d-toolbar');
+        const stats = q('#dStats'), stCells = [...root.querySelectorAll('#dStats .st')];
+        const ex = q('#exRow'), exBoxes = [...root.querySelectorAll('#exRow .ex-box')];
+        const buy = q('#dBuyEntry'), sell = q('#dSellEntry'), hist = q('#dOrderHistoryEntry');
+        const back = q('#sdBack'); const memoTop = q('#memoTopBtn');
+        return {
+          hero: rr(hero), back: rr(back), memoTop: rr(memoTop),
+          name: (q('#dName') || {}).textContent, code: (q('#dCode') || {}).textContent,
+          price: price ? { fs: +parseFloat(getComputedStyle(price).fontSize).toFixed(1), txt: price.textContent, tnum: getComputedStyle(price).fontVariantNumeric } : null,
+          chg: chg ? { h: Math.round(chg.getBoundingClientRect().height), txt: chg.textContent.replace(/\s+/g, ' ').trim(), fs: +parseFloat(getComputedStyle(chg).fontSize).toFixed(1) } : null,
+          src: src ? { txt: src.textContent, hidden: src.hidden, h: Math.round(src.getBoundingClientRect().height) } : null,
+          live: live ? { txt: live.textContent.replace(/\s+/g, ' ').trim(), h: Math.round(live.getBoundingClientRect().height) } : null,
+          meta: meta ? { w: +meta.getBoundingClientRect().width.toFixed(1), h: +meta.getBoundingClientRect().height.toFixed(1), sw: meta.scrollWidth, cw: meta.clientWidth } : null, metaTxt: meta ? meta.textContent.replace(/\s+/g, ' ').trim().slice(0, 120) : null,
+          toolN: tools.length, toolRows: [...new Set(tools.map(b => Math.round(b.getBoundingClientRect().top)))].length,
+          toolLabs: tools.map(b => b.textContent.replace(/\s+/g, ' ').trim()), toolW: tools.map(b => Math.round(b.getBoundingClientRect().width)),
+          toolH: tools.length ? Math.round(tools[0].getBoundingClientRect().height) : 0,
+          toolbar: tb ? { sw: tb.scrollWidth, cw: tb.clientWidth, h: Math.round(tb.getBoundingClientRect().height), clip: tools.some(b => b.getBoundingClientRect().right > tb.getBoundingClientRect().right + 0.5) } : null,
+          stats: stats ? { h: Math.round(stats.getBoundingClientRect().height), cols: getComputedStyle(stats).gridTemplateColumns.split(' ').length, n: stCells.length, cellH: stCells.length ? Math.round(stCells[0].getBoundingClientRect().height) : 0 } : null,
+          ex: ex ? { h: Math.round(ex.getBoundingClientRect().height), n: exBoxes.length, boxH: exBoxes.length ? Math.round(exBoxes[0].getBoundingClientRect().height) : 0 } : null,
+          trade: { buy: rr(buy), sell: rr(sell), hist: rr(hist), oneRow: buy && sell && hist ? Math.abs(buy.getBoundingClientRect().top - sell.getBoundingClientRect().top) < 1 && Math.abs(buy.getBoundingClientRect().top - hist.getBoundingClientRect().top) < 1 : null },
+          infoPanel: rr(q('.info-panel')),
+          over: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      R['detail_' + tag] = det; console.log('DETAIL', tag, JSON.stringify(det));
+
+      /* ④ 탭바 겹침 전수 검사 — 10개 탭 각각 전환·스크롤·측정 */
+      const tabRes = {};
+      for (const key of TABS) {
+        const exists = await pg.evaluate((k) => { const b = document.querySelector(`#stockDetailScreen .info-tabs button[data-info="${k}"]`); return b ? b.offsetParent !== null : false; }, key);
+        if (!exists) { tabRes[key] = { missing: true }; continue; }
+        await pg.evaluate((k) => { const b = document.querySelector(`#stockDetailScreen .info-tabs button[data-info="${k}"]`); if (b) b.click(); }, key);
+        await pg.waitForTimeout(key === 'chart' || key === 'asking' || key === 'ai' || key === 'backtest' ? 2200 : 1200);
+        const m = await pg.evaluate(async () => {
+          const wait = (ms) => new Promise(r => setTimeout(r, ms));
+          const tabs = document.querySelector('#stockDetailScreen .info-tabs');
+          const panel = document.querySelector('#stockDetailScreen .info-panel');
+          const hdr = document.querySelector('.site-header');
+          const hdrR = hdr.getBoundingClientRect();
+          const hdrBottom = hdrR.width < 320 ? 0 : Math.round(hdrR.bottom);
+          const absTop = (el) => el.getBoundingClientRect().top + window.scrollY;
+          const want = Math.max(0, absTop(panel) - hdrBottom);
+          window.scrollTo(0, want);
+          await wait(280);
+          const tr = tabs.getBoundingClientRect();
+          const cs = getComputedStyle(tabs);
+          const body = document.getElementById('infoBody');
+          const cc = document.getElementById('chartCard');
+          let first = null;
+          if (cc && !cc.hidden && cc.offsetParent !== null) first = cc;
+          else if (body) { first = [...body.children].find(e => { const b = e.getBoundingClientRect(); return b.height > 4 && getComputedStyle(e).display !== 'none'; }) || null; }
+          const fr = first ? first.getBoundingClientRect() : null;
+          const bg = cs.backgroundColor;
+          const rgba = (bg.match(/rgba?\(([^)]+)\)/) || ['', '0,0,0,0'])[1].split(',').map(Number);
+          const alpha = rgba.length > 3 ? rgba[3] : 1;
+          const panelCs = getComputedStyle(panel);
+          window.__v1807want = want;
+          return { hdrBottom, tabTop: +tr.top.toFixed(1), tabBottom: +tr.bottom.toFixed(1), tabH: Math.round(tr.height), gapAbove: +(tr.top - hdrBottom).toFixed(1), clamped: window.scrollY < want - 1,
+            position: cs.position, zIndex: cs.zIndex, bg, alpha, backdrop: cs.backdropFilter || cs.webkitBackdropFilter || 'none', panelOverflow: panelCs.overflowY + '/' + panelCs.overflowX,
+            firstCls: first ? (String(first.className).slice(0, 30) || first.id) : null, firstTop: fr ? +fr.top.toFixed(1) : null, firstH: fr ? Math.round(fr.height) : null, firstCovered: fr ? fr.top < tr.bottom - 0.5 : null, contentGap: fr ? +(fr.top - tr.bottom).toFixed(1) : null, firstText: first ? first.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) : null,
+            scrollY: Math.round(window.scrollY), docH: document.documentElement.scrollHeight };
+        });
+        await pg.waitForTimeout(450);
+        await shot(pg, `${PREFIX}-${tag}-04-tab-${key}`);
+        /* 120px 더 스크롤해도 탭바가 헤더 아래 그 자리에 붙어 있는지(스티키 동작) */
+        m.stuckAfter = await pg.evaluate(async () => {
+          const wait = (ms) => new Promise(r => setTimeout(r, ms));
+          const tabs = document.querySelector('#stockDetailScreen .info-tabs');
+          const hdr = document.querySelector('.site-header'); const hdrR = hdr.getBoundingClientRect();
+          const hdrBottom = hdrR.width < 320 ? 0 : Math.round(hdrR.bottom);
+          window.scrollTo(0, (window.__v1807want || 0) + 120);
+          await wait(240);
+          return +((tabs.getBoundingClientRect().top) - hdrBottom).toFixed(1);
+        });
+        tabRes[key] = m;
+      }
+      R['tabs_' + tag] = tabRes;
+      for (const k of Object.keys(tabRes)) console.log('TAB', tag, k, JSON.stringify(tabRes[k]));
+
+      /* ⑤ 중하단(거래바/탭/사업요약) 캡처 — 요약 탭에서 거래바를 화면 위쪽으로 */
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="summary"]'); if (b) b.click(); });
+      await pg.waitForTimeout(900);
+      await pg.evaluate(() => { const t = document.getElementById('dBuyEntry'); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - 220)); });
+      await pg.waitForTimeout(400);
+      await shot(pg, `${PREFIX}-${tag}-05-detail-lower`);
+
+      await ctx.close();
+    }
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1807-report.json'), JSON.stringify({ R, errors }, null, 1));
   }
   await br.close(); srv.close();
   fs.writeFileSync(path.join(OUT, PREFIX + '-report.json'), JSON.stringify({ report, errors }, null, 1));
