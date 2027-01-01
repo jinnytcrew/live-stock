@@ -16309,17 +16309,21 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.3",
-  releasedAt: "2026-12-31 20:10",
+  version: "18.0.4",
+  releasedAt: "2027-01-01 14:10",
   notes: [
-    "⚡ v18.0.3 성능 — 클릭·탭·종목검색 전환·사이드바 개폐 렉 제거",
-    "종목 검색 목록 렌더 550ms → 30ms — 행마다 Intl 날짜 포맷을 새로 만들던 계산을 캐시로 통합",
-    "검색 순위 — 같은 데이터면 DOM 재사용 · 검색어 결과는 한 프레임에 한 번만 렌더 · 입력마다 이름 정규화 반복 제거",
-    "검색 목록 100행 — 화면 밖 행 content-visibility 적용(옛 .srow 규칙이 .sr 로 바뀌며 빠져 있던 것 복구)",
-    "드로어·스크림·탭바·헤더·스티키 탭·토스트의 backdrop-filter 블러 전면 제거 → 불투명 파스텔 민트 서피스",
-    "버튼 전역 transition 에서 box-shadow 제거 · 드로어 200ms·뷰 전환 160ms translate3d 모션",
-    "홈 치비 로봇 — SVG 내부 무한 애니메이션을 바깥 svg 합성 transform 으로 옮겨 유휴 메인스레드 점유 제거",
-    "디자인·기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 804"
+    "📊 v18.0.4 홈 주요 지수 MTS 스타일 통합 카드 — 오늘의 장 제거 · 투자자별 매매동향 인라인 통합",
+    "홈 '오늘의 장'(국내·미국 2칸+다음 전환+원·달러) 블록 제거 — 계좌 카드 바로 아래로 주요 지수 이동",
+    "국내 지수 카드 하나에 좌 지수값 / 중 전일종가 점선 미니 스파크 / 우 개인·외인·기관 순매수 인라인",
+    "별도 '투자자별 매매동향' 카드 제거 → 코스피·코스닥 카드 안에 통합 · 기준일·장중 잠정 캡션",
+    "해외·선물·가상자산·지표 카드 — 같은 높이·같은 문법(전일 값 캡션 · 태그 색 칩 · 장 상태 배지)",
+    "분류 필터 칩 — 한 줄 캡슐 스크롤 + scroll-snap + 가장자리 페이드(잘린 느낌 제거)",
+    "모바일 가로 스와이프 스냅(1장 + 다음 장 peek) → 640px+ 그리드(2·3·4열, 1100px+ 국내 2열 span)",
+    "지수 폴링은 DOM 재생성 없이 숫자만 색 틱 · 스파크만 갱신(배경·테두리 깜빡임 없음)",
+    "휴장일 판정 — 2027년 KRX 휴장일 16일 추가(신정에 '정규장 진행중'·'장중' 오표시 수정) · 1/4 10시 개장",
+    "설정 아이콘 — 글리프 ⚙ → 8톱니 기어 SVG(Apple gearshape·One UI) · 차트 설정 아이콘도 동일 교체",
+    "AI 브리핑 진입 — 지수 섹션 제목 옆 얇은 'AI 브리핑 →' 링크로 유지",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 805"
   ]
 };
 
@@ -20383,7 +20387,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.3";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.4";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20749,7 +20753,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2026-12-31 20:10"; BUNDLED_VERSION.notes = ["⚡ v18.0.3 성능 — 클릭·탭·종목검색 전환·사이드바 개폐 렉 제거","종목 검색 목록 렌더 550ms → 30ms — 행마다 Intl 날짜 포맷을 새로 만들던 계산을 캐시로 통합","검색 순위 — 같은 데이터면 DOM 재사용 · 검색어 결과는 한 프레임에 한 번만 렌더 · 입력마다 이름 정규화 반복 제거","검색 목록 100행 — 화면 밖 행 content-visibility 적용(옛 .srow 규칙이 .sr 로 바뀌며 빠져 있던 것 복구)","드로어·스크림·탭바·헤더·스티키 탭·토스트의 backdrop-filter 블러 전면 제거 → 불투명 파스텔 민트 서피스","버튼 전역 transition 에서 box-shadow 제거 · 드로어 200ms·뷰 전환 160ms translate3d 모션","홈 치비 로봇 — SVG 내부 무한 애니메이션을 바깥 svg 합성 transform 으로 옮겨 유휴 메인스레드 점유 제거","디자인·기능·API 계약 변경 없음 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 804"];; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2026-12-31 20:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 14:10"; BUNDLED_VERSION.notes = ["📊 v18.0.4 홈 주요 지수 MTS 스타일 통합 카드 — 오늘의 장 제거 · 투자자별 매매동향 인라인 통합","홈 '오늘의 장'(국내·미국 2칸+다음 전환+원·달러) 블록 제거 — 계좌 카드 바로 아래로 주요 지수 이동","국내 지수 카드 하나에 좌 지수값 / 중 전일종가 점선 미니 스파크 / 우 개인·외인·기관 순매수 인라인","별도 '투자자별 매매동향' 카드 제거 → 코스피·코스닥 카드 안에 통합 · 기준일·장중 잠정 캡션","해외·선물·가상자산·지표 카드 — 같은 높이·같은 문법(전일 값 캡션 · 태그 색 칩 · 장 상태 배지)","분류 필터 칩 — 한 줄 캡슐 스크롤 + scroll-snap + 가장자리 페이드(잘린 느낌 제거)","모바일 가로 스와이프 스냅(1장 + 다음 장 peek) → 640px+ 그리드(2·3·4열, 1100px+ 국내 2열 span)","지수 폴링은 DOM 재생성 없이 숫자만 색 틱 · 스파크만 갱신(배경·테두리 깜빡임 없음)","휴장일 판정 — 2027년 KRX 휴장일 16일 추가(신정에 '정규장 진행중'·'장중' 오표시 수정) · 1/4 10시 개장","설정 아이콘 — 글리프 ⚙ → 8톱니 기어 SVG(Apple gearshape·One UI) · 차트 설정 아이콘도 동일 교체","AI 브리핑 진입 — 지수 섹션 제목 옆 얇은 'AI 브리핑 →' 링크로 유지","디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 805"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 14:10"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

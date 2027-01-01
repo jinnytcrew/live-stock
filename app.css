@@ -12386,3 +12386,188 @@ td.tk-up,td.tk-dn,th.tk-up,th.tk-dn{border-radius:0;background:transparent}
   .tk-up,.tk-dn,.flash-up,.flash-dn,.fl-up,.fl-down{animation:none!important}
   .ob-bar{transition:none!important}
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   23. [v18.0.4] 홈 주요 지수 — MTS 스타일 통합 카드 · 필터 칩 · 설정 기어 아이콘
+   ──────────────────────────────────────────────────────────────────────────────
+   · '오늘의 장' 블록을 걷어낸 자리(계좌 카드 바로 아래)로 '주요 지수 · 가상자산'이 올라온다.
+   · 국내(코스피·코스닥) 한 카드 안에 좌 [지수명·현재값·등락] / 중 [전일종가 점선 미니 스파크]
+     / 우 [개인·외인·기관 순매수] 를 인라인 통합 — 실제 미래에셋 MTS 지수 스트립 구조(3번 참고 사진).
+   · 해외·선물·가상자산·지표는 같은 높이·같은 문법(좌 지수 / 우 스파크 / 아래 전일 값 캡션).
+   · 모바일(<640px): 가로 스와이프 + scroll-snap mandatory(1장 + 다음 장 살짝 peek)
+     태블릿·데스크톱(≥640px): 그리드(2→3→4열, ≥1100px 국내 카드 2열 span)
+   · v18.0.2 연한 파스텔 민트 테마 유지 · backdrop-filter 0 · box-shadow transition 0 ·
+     tabular-nums · 터치 시 숫자만 색 틱(배경/테두리/글로우 플래시 없음) */
+:root{
+  --ix-up:#C2132B; --ix-dn:#1650D8; --ix-flat:#3F5651;
+  --ix-base:rgba(78,110,102,.50); --ix-dot:#FFFFFF;
+  --ix-line:rgba(46,196,166,.20);
+  --ix-tint-up:rgba(217,35,56,.055); --ix-tint-dn:rgba(29,94,255,.06);
+  --ix-chip-bg:rgba(75,200,172,.15); --ix-chip-tx:#0B6B58;
+  --ix-cap:#567069; --ix-prov-bg:rgba(75,200,172,.16); --ix-prov-tx:#0B6B58; --ix-warn:#94570A;
+}
+html[data-theme="dark"]{
+  --ix-up:#FF8F9D; --ix-dn:#8FB4FF; --ix-flat:#B7C9C4;
+  --ix-base:rgba(217,251,242,.40); --ix-dot:#101718;
+  --ix-line:rgba(110,231,200,.16);
+  --ix-tint-up:rgba(255,143,157,.085); --ix-tint-dn:rgba(143,180,255,.085);
+  --ix-chip-bg:rgba(110,231,200,.12); --ix-chip-tx:#8CE0CA;
+  --ix-cap:rgba(217,251,242,.64); --ix-prov-bg:rgba(110,231,200,.12); --ix-prov-tx:#8CE0CA; --ix-warn:#FFC46B;
+}
+
+/* ── 23-1. 섹션 위치 — 계좌 카드 바로 아래 ─────────────────────────────── */
+#view-home .hero-duo{display:block;margin-bottom:0}
+#view-home .idx-sec{margin-top:18px}
+#view-home .idx-sec .sec-title{align-items:center;margin-bottom:8px}
+#view-home .ix-ai-go{flex:0 0 auto;display:inline-flex;align-items:center;height:28px;padding:0 11px;border-radius:999px;
+  background:var(--ds-mint-1);border:1px solid var(--ds-mint-line);color:var(--sm-accent-ink)!important;
+  font-size:11.5px;font-weight:800;letter-spacing:-.1px;white-space:nowrap;box-shadow:none}
+#view-home .ix-ai-go:hover{background:var(--ds-mint-2)}
+html[data-theme="dark"] #view-home .ix-ai-go{background:rgba(110,231,200,.12);border-color:var(--ds-mint-line);color:#8CE0CA!important}
+html[data-theme="dark"] #view-home .ix-ai-go:hover{background:rgba(110,231,200,.2)}
+
+/* ── 23-2. 분류 필터 칩 — 한 줄 캡슐 스크롤 + 스냅 + 가장자리 페이드 ───── */
+@media (max-width:1099px){
+  #idxChips.idx-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px;
+    scroll-snap-type:x mandatory;scroll-padding:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+    overscroll-behavior-x:contain;touch-action:pan-x}
+  #idxChips.idx-chips::-webkit-scrollbar{display:none}
+}
+#idxChips.idx-chips button{flex:0 0 auto;scroll-snap-align:start;display:inline-flex;align-items:center;justify-content:center;
+  min-height:34px;height:34px;padding:0 15px;border-radius:999px;border:1px solid var(--ds-line);background:var(--ds-surface);
+  color:var(--ds-sub);font-size:12.5px;font-weight:800;letter-spacing:-.1px;white-space:nowrap;
+  box-shadow:none;transition:background-color .18s ease,color .18s ease,border-color .18s ease,transform .14s var(--ds-ease)}
+#idxChips.idx-chips button:active{transform:scale(.96)}
+#idxChips.idx-chips button.on{background:var(--soft-grad)!important;color:var(--soft-ink)!important;border-color:transparent!important;box-shadow:var(--soft-shadow)!important}
+#idxChips.idx-chips.can-l{mask-image:linear-gradient(90deg,transparent 0,#000 22px);-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px)}
+#idxChips.idx-chips.can-r{mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent 100%);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent 100%)}
+#idxChips.idx-chips.can-l.can-r{mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 26px),transparent 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 26px),transparent 100%)}
+
+/* ── 23-3. 레일(모바일 스와이프) → 그리드(≥640px) ──────────────────────── */
+#view-home .idx-rail-wrap{position:relative}
+#idxSec .idx-arrow{display:none!important}
+#view-home .idx-rail{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:12px;
+  padding:2px 12px 12px;margin:0 -12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+#view-home .idx-rail::-webkit-scrollbar{display:none}
+#view-home .idx-rail>*{flex:0 0 auto;scroll-snap-align:start}
+#view-home .idx-rail>.idx-card{flex:0 0 min(86vw,352px)}
+#view-home .idx-rail>.skel-card{flex:0 0 min(86vw,352px);height:132px;border-radius:22px}
+@media (max-width:400px){
+  #view-home .idx-rail{scroll-padding-left:10px;padding:2px 10px 12px;margin:0 -10px}
+}
+@media (min-width:640px){
+  #view-home .idx-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:visible;
+    padding:0;margin:0;scroll-snap-type:none;touch-action:auto;overscroll-behavior-x:auto}
+  #view-home .idx-rail>*{flex:none;scroll-snap-align:none}
+  #view-home .idx-rail>.idx-card,#view-home .idx-rail>.skel-card{flex:none;min-width:0}
+  #view-home .idx-rail>.skel-card{height:138px}
+}
+@media (min-width:960px){ #view-home .idx-rail{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (min-width:1100px){
+  #view-home .idx-rail{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  #view-home .idx-rail>.ix-dom{grid-column:span 2}
+}
+
+/* ── 23-4. 지수 카드 공통 ──────────────────────────────────────────────── */
+#view-home .idx-card{position:relative;display:flex;flex-direction:column;min-width:0;padding:11px 12px 9px 13px;border-radius:22px;
+  background:var(--ds-surface);border:1px solid var(--ds-line);box-shadow:var(--ds-shadow);overflow:hidden;cursor:pointer;
+  transition:transform .14s var(--ds-ease);-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  --tick-up:var(--ix-up);--tick-down:var(--ix-dn)}
+#view-home .idx-card:active{transform:scale(.985)}
+@media (hover:hover) and (min-width:640px){ #view-home .idx-card:hover{transform:translateY(-2px)} }
+#view-home .idx-card.ix-up{background:linear-gradient(155deg,var(--ds-surface) 56%,var(--ix-tint-up) 100%)}
+#view-home .idx-card.ix-dn{background:linear-gradient(155deg,var(--ds-surface) 56%,var(--ix-tint-dn) 100%)}
+#view-home .idx-card::before{content:'';position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:0 3px 3px 0}
+#view-home .idx-card.ix-up::before{background:linear-gradient(180deg,#E23A4E,#FF98A4)}
+#view-home .idx-card.ix-dn::before{background:linear-gradient(180deg,#1D5EFF,#86ACFF)}
+#view-home .idx-card.ix-fl::before{background:var(--ds-line)}
+html[data-theme="dark"] #view-home .idx-card.ix-up::before{background:linear-gradient(180deg,#FF8F9D,#FFB6BE)}
+html[data-theme="dark"] #view-home .idx-card.ix-dn::before{background:linear-gradient(180deg,#8FB4FF,#BBD0FF)}
+#view-home .idx-card.ix-wait{cursor:default}
+#view-home .idx-card.ix-wait:active{transform:none}
+
+/* 상단: 분류 칩 + 장 상태 배지 */
+#view-home .ix-top{display:flex;align-items:center;gap:6px;min-height:20px;min-width:0}
+#view-home .ix-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;
+  font-size:10px;font-weight:800;letter-spacing:.1px;line-height:1;white-space:nowrap;background:var(--ix-chip-bg);color:var(--ix-chip-tx)}
+#view-home .ix-chip::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 5px}
+#view-home .ix-c-국내{background:rgba(75,200,172,.16);color:#0B6B58}
+#view-home .ix-c-해외{background:rgba(59,130,246,.12);color:#1D4ED8}
+#view-home .ix-c-선물{background:rgba(139,92,246,.12);color:#6D28D9}
+#view-home .ix-c-가상자산{background:rgba(245,158,11,.16);color:#8A5A08}
+#view-home .ix-c-지표{background:rgba(100,116,139,.14);color:#475569}
+#view-home .ix-c-원자재{background:rgba(180,83,9,.12);color:#9A4A0B}
+html[data-theme="dark"] #view-home .ix-c-국내{background:rgba(110,231,200,.14);color:#8CE0CA}
+html[data-theme="dark"] #view-home .ix-c-해외{background:rgba(143,180,255,.14);color:#9DBBFF}
+html[data-theme="dark"] #view-home .ix-c-선물{background:rgba(167,139,250,.16);color:#C4B5FD}
+html[data-theme="dark"] #view-home .ix-c-가상자산{background:rgba(251,191,36,.16);color:#FCD34D}
+html[data-theme="dark"] #view-home .ix-c-지표{background:rgba(148,163,184,.18);color:#CBD5E1}
+html[data-theme="dark"] #view-home .ix-c-원자재{background:rgba(251,146,60,.16);color:#FDBA74}
+/* 장 상태 배지 — 카드 안에서는 캡슐 칩으로. 살아 있으면 민트 점 + 초록 잉크 */
+#view-home .idx-card .mkt-badge{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;
+  border-radius:999px;font-size:10px;font-weight:800;line-height:1;letter-spacing:0;white-space:nowrap;max-width:none;overflow:visible;text-overflow:clip;
+  background:var(--ds-surface-2);color:var(--ds-sub);border:1px solid var(--ds-line);vertical-align:middle}
+#view-home .idx-card .mkt-badge.open{background:rgba(75,200,172,.16);color:#0B6B58;border-color:rgba(75,200,172,.30)}
+#view-home .idx-card .mkt-badge.open::before{content:'';width:5px;height:5px;border-radius:50%;background:#12B58F;flex:0 0 5px;box-shadow:0 0 0 2px rgba(18,181,143,.16)}
+html[data-theme="dark"] #view-home .idx-card .mkt-badge{background:var(--ds-surface-2);color:var(--ds-sub);border-color:var(--ds-line)}
+html[data-theme="dark"] #view-home .idx-card .mkt-badge.open{background:rgba(110,231,200,.14);color:#8CE0CA;border-color:rgba(110,231,200,.28)}
+
+/* 본문: 좌 지수 / 중·우 스파크·투자자 */
+#view-home .ix-body{display:flex;align-items:center;gap:10px;margin-top:7px;min-width:0}
+#view-home .ix-l{flex:0 0 auto;min-width:0;display:flex;flex-direction:column}
+#view-home .ix-nm{font-size:12.5px;font-weight:800;color:var(--ds-sub);letter-spacing:-.2px;line-height:1.25;white-space:nowrap}
+#view-home .ix-lv{font-size:20px;font-weight:900;letter-spacing:-.7px;line-height:1.15;margin-top:2px;color:var(--ds-ink);white-space:nowrap}
+#view-home .ix-lv.ix-up{color:var(--ix-up)}
+#view-home .ix-lv.ix-dn{color:var(--ix-dn)}
+#view-home .ix-lv.ix-fl{color:var(--ix-flat)}
+#view-home .ix-df{display:flex;align-items:baseline;gap:4px;margin-top:1px;font-size:11.5px;font-weight:800;line-height:1.3;white-space:nowrap;color:var(--ds-sub)}
+#view-home .ix-df.ix-up{color:var(--ix-up)}
+#view-home .ix-df.ix-dn{color:var(--ix-dn)}
+#view-home .ix-df.ix-fl{color:var(--ix-flat)}
+#view-home .ix-ar{font-size:9px;line-height:1;font-weight:800}
+#view-home .ix-pct{font-weight:800}
+#view-home .ix-mid{flex:1 1 auto;min-width:52px;height:46px;display:flex;align-items:center}
+#view-home .ix-spark{display:block;width:100%;height:46px}
+#view-home .ix-dom .ix-mid{border-left:1px solid var(--ix-line);padding-left:9px;height:44px}
+#view-home .ix-dom .ix-spark{height:44px}
+#view-home .ix-invs{flex:0 0 auto;display:flex;flex-direction:column;gap:2px;padding-left:9px;border-left:1px solid var(--ix-line);min-width:0}
+#view-home .ix-inv{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:10.5px;line-height:1.25;white-space:nowrap}
+#view-home .ix-inv-k{color:var(--ix-cap);font-weight:700}
+#view-home .ix-inv b{font-weight:800;font-size:11px;letter-spacing:-.2px;color:var(--ds-sub)}
+#view-home .ix-inv b.ix-up{color:var(--ix-up)}
+#view-home .ix-inv b.ix-dn{color:var(--ix-dn)}
+#view-home .ix-wait .ix-df.ix-sub{display:block;white-space:normal;font-size:11px;font-weight:700;color:var(--ds-sub);line-height:1.35;margin-top:2px}
+
+/* 하단 캡션: 기준일·장중 잠정·전일 값 */
+#view-home .ix-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;min-height:15px;
+  font-size:10px;font-weight:700;color:var(--ix-cap);letter-spacing:.1px;line-height:1.3}
+#view-home .ix-date{min-width:0;white-space:normal;word-break:keep-all}
+#view-home .ix-prov{flex:0 0 auto;display:inline-flex;align-items:center;height:16px;padding:0 6px;border-radius:999px;
+  background:var(--ix-prov-bg);color:var(--ix-prov-tx);font-size:9.5px;font-weight:800;white-space:nowrap}
+#view-home .ix-warn{flex:0 0 auto;color:var(--ix-warn);font-weight:800;white-space:nowrap}
+
+/* 데스크톱(≥1100px) 국내 카드 — 2열 span 으로 넓어진 만큼 여백·글자 키움 */
+@media (min-width:1100px){
+  #view-home .idx-rail>.ix-dom{padding:14px 16px 11px 17px}
+  #view-home .idx-rail>.ix-dom .ix-nm{font-size:13.5px}
+  #view-home .idx-rail>.ix-dom .ix-lv{font-size:24px}
+  #view-home .idx-rail>.ix-dom .ix-df{font-size:12.5px}
+  #view-home .idx-rail>.ix-dom .ix-invs{gap:3px}
+  #view-home .idx-rail>.ix-dom .ix-inv{font-size:11.5px}
+  #view-home .idx-rail>.ix-dom .ix-inv b{font-size:12.5px}
+  #view-home .idx-rail>.ix-dom .ix-mid{height:54px}
+  #view-home .idx-rail>.ix-dom .ix-spark{height:54px}
+}
+
+/* ── 23-5. [v18.0.4] 설정 기어 아이콘 — 8톱니 기어 SVG (Apple gearshape / One UI) ──
+   글리프 ⚙ 는 안드로이드 폰트에서 가는 선 + 원(조타륜·해 모양)으로 그려져 설정으로 안 읽혔다.
+   두께 있는 8톱니 윤곽 + 가운데 링(구멍)을 evenodd 로 뚫어 작은 크기에서도 기어로 또렷하다. */
+.gear-svg{display:block;width:21px;height:21px;flex:0 0 auto;color:currentColor;pointer-events:none}
+#setGear.gear-btn{position:relative;color:var(--ds-ink-2)}
+#ccGear .gear-svg{width:16px;height:16px}
+#chartCard .zoom .cc-gear .gear-svg{width:19px;height:19px}
+@media (max-width:1099px){
+  #setGear.gear-btn{color:var(--ds-ink-2)}
+  html[data-theme="dark"] #setGear.gear-btn{color:var(--ds-ink-2)}
+}

@@ -92,6 +92,11 @@ const INDICES = [
   { key: 'SP500', name: 'S&P 500', price: 6120.4, change: 31.7, rate: 0.52, tag: '해외', history: histSeries(6050, 30) },
   { key: 'DOW', name: '다우존스', price: 44210.7, change: -80.3, rate: -0.18, tag: '해외', history: histSeries(44300, 30) },
   { key: 'NIKKEI', name: '닛케이 225', price: 39420.1, change: 152.4, rate: 0.39, tag: '해외', history: histSeries(39100, 30) },
+  /* [v18.0.4] 선물·지표·원자재까지 — 분류 칩 7종(스크롤·페이드)과 태그 색을 실제처럼 검증 */
+  { key: 'NQF', name: '나스닥100 선물', price: 21300.5, change: 180.2, rate: 0.85, tag: '선물', history: histSeries(21100, 30) },
+  { key: 'K200F', name: '코스피200 선물', price: 485.2, change: 2.15, rate: 0.45, tag: '선물', history: histSeries(483, 30) },
+  { key: 'VIX', name: 'VIX 변동성', price: 14.82, change: -0.35, rate: -2.31, tag: '지표', history: histSeries(15, 30) },
+  { key: 'GOLD', name: '금', price: 3452.8, change: 12.4, rate: 0.36, tag: '원자재', history: histSeries(3420, 30) },
 ];
 const CRYPTO = [
   { key: 'BTC', name: '비트코인', price: 131420000, change: 1850000, rate: 1.43, tag: '가상자산', history: histSeries(129000000, 30) },
@@ -140,6 +145,7 @@ const US_LIST = [
   ['META', '메타', 612.4, 601.3], ['PLTR', '팔란티어', 84.2, 80.5], ['SOFI', '소파이', 28.4, 27.1], ['NFLX', '넷플릭스', 1120.5, 1102.7],
 ];
 let MAINT = false;
+let MKT_TICK = false;   /* [v18.0.4] 폴링 숫자 틱 검증용 */
 
 /* _worker.js 의 aiDefCfg/aiDefNotify/aiDefIpo 를 그대로 실행해 기본 설정을 만든다 */
 function buildAiState() {
@@ -175,7 +181,16 @@ function apiBody(url, method) {
   const J = (o) => o;
   if (p === 'maintenance') return MAINT ? { ok: true, enabled: true, title: '서비스 점검&업데이트 중', message: '더 나은 서비스를 위해 대규모 업데이트를 진행합니다.\n업데이트 기간 동안 접속이 차단되오니 양해바랍니다.', endAt: '미정', ver: APP_VER } : { ok: true, enabled: false, ver: APP_VER };
   if (MAINT) return { ok: false, error: 'maintenance', maintenance: true, status: 503 };
-  if (p === 'market') return { ok: true, indices: INDICES, crypto: CRYPTO, fx: [] };
+  /* [v18.0.4] MKT_TICK=1 이면 코스피에 한 틱(가격 +21.3)을 넣어 폴링 숫자 틱을 검증한다 */
+  if (p === 'market') return { ok: true, indices: MKT_TICK ? INDICES.map((x, i) => {
+    if (i !== 0) return x;
+    const prev = x.price - x.change, np = +(x.price + 21.3).toFixed(2), nc = +(np - prev).toFixed(2);
+    return { ...x, price: np, change: nc, rate: +(nc / prev * 100).toFixed(2), history: [...x.history.slice(1), np] };
+  }) : INDICES, crypto: CRYPTO, fx: [] };
+  /* [v18.0.4] 투자자별 매매동향 — 국내 지수 카드 우측 인라인 통합용(단위 억원) */
+  if (p === 'invtrend') return { ok: true, src: 'm.stock', at: '2027-01-01 13:40 KST',
+    kospi: { date: '26.12.30', 개인: 11500, 외국인: -2408, 기관: -9307 },
+    kosdaq: { date: '26.12.30', 개인: -3047, 외국인: 695, 기관: 2137 } };
   if (p === 'fx') return { ok: true, open: true, at: Date.now(), fx: [{ key: 'USD', price: 1472.5, change: 3.2, rate: 0.22, history: histSeries(1470, 30) }, { key: 'JPY', price: 9.42, change: -0.03, rate: -0.32, history: histSeries(9.4, 30) }, { key: 'EUR', price: 1598.4, change: 2.1, rate: 0.13, history: histSeries(1595, 30) }] };
   if (p === 'fxall') return { ok: true, rates: { KRW: 1472.5, USD: 1, JPY: 0.00642, EUR: 0.000921, CNY: 0.00494 } };
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
@@ -266,6 +281,16 @@ const main = async () => {
       if (/^https?:\/\/(?!127\.0\.0\.1)/.test(u)) return r.continue();
       return r.continue();
     });
+    if (process.env.MINT_CLOCK) await pg.addInitScript((iso) => {
+      try {
+        const RealDate = Date, target = new RealDate(iso).getTime(), off = target - RealDate.now();
+        class FakeDate extends RealDate {
+          constructor(...a) { if (a.length === 0) super(RealDate.now() + off); else super(...a); }
+          static now() { return RealDate.now() + off; }
+        }
+        window.Date = FakeDate;
+      } catch (e) { }
+    }, process.env.MINT_CLOCK);
     if (opt.auth !== false) await pg.addInitScript(([user, theme]) => {
       localStorage.setItem('session', JSON.stringify('tester'));
       localStorage.setItem('accounts', JSON.stringify({ tester: { pass: 'x', name: '한연우', email: 'jinnytcrew@gmail.com' } }));
@@ -366,6 +391,74 @@ const main = async () => {
       await pg.evaluate(() => { const g = document.getElementById('setGear'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-20-settings`);
       await pg.evaluate(() => { const g = document.getElementById('setClose'); if (g) g.click(); }); await pg.waitForTimeout(400);
       await pg.evaluate(() => { const g = document.getElementById('profileBtn'); if (g) g.click(); }); await pg.waitForTimeout(800); await shot(pg, `${pfx}-21-profile`);
+      await ctx.close();
+    }
+  }
+  /* [v18.0.4] 홈 주요 지수 섹션 집중 캡처 — 카드·스파크·투자자 인라인·필터 칩·상세 이동 */
+  if (MODE === 'idx') {
+    const CLIP = () => {
+      const out = [];
+      document.querySelectorAll('#idxGrid .idx-card').forEach(card => {
+        const cr = card.getBoundingClientRect();
+        card.querySelectorAll('*').forEach(el => {
+          const cs = getComputedStyle(el); if (cs.display === 'none') return;
+          const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+          if (r.right > cr.right + 0.6 || r.left < cr.left - 0.6) out.push({ k: (card.dataset.idx || card.dataset.key || '?'), c: String(el.className).slice(0, 24), why: 'out', r: Math.round(r.right - cr.right), l: Math.round(cr.left - r.left) });
+          if (el.scrollWidth > el.clientWidth + 1 && cs.overflowX !== 'visible' && el.tagName !== 'CANVAS') out.push({ k: (card.dataset.idx || card.dataset.key || '?'), c: String(el.className).slice(0, 24), why: 'scrollW', sw: el.scrollWidth, cw: el.clientWidth });
+        });
+      });
+      return out.slice(0, 20);
+    };
+    const METR = () => {
+      const rail = document.getElementById('idxGrid'); if (!rail) return null;
+      const cards = [...rail.querySelectorAll('.idx-card')];
+      return {
+        mode: rail.scrollWidth > rail.clientWidth + 2 ? 'scroll' : 'grid',
+        railW: rail.clientWidth, railSW: rail.scrollWidth, gap: Math.round(cards[1] ? cards[1].getBoundingClientRect().left - cards[0].getBoundingClientRect().right : 0),
+        cards: cards.map(c => ({ k: c.dataset.idx || c.dataset.key || '', w: Math.round(c.getBoundingClientRect().width), h: Math.round(c.getBoundingClientRect().height) })),
+        chips: (() => { const c = document.getElementById('idxChips'); const r = c.getBoundingClientRect(); const cs = getComputedStyle(c); return { w: c.clientWidth, sw: c.scrollWidth, sl: c.scrollLeft, cls: c.className, l: Math.round(r.left), r: Math.round(r.right), mask: (cs.maskImage || cs.webkitMaskImage || '').slice(0, 46), over: cs.overflowX }; })(),
+        scrollSnap: getComputedStyle(rail).scrollSnapType,
+      };
+    };
+    for (const [tag, vp, theme] of [['m390-light', { width: 390, height: 844 }, 'light'], ['m390-dark', { width: 390, height: 844 }, 'dark'], ['d1280-light', { width: 1280, height: 800 }, 'light'], ['d1280-dark', { width: 1280, height: 800 }, 'dark']]) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      await view(pg, 'home', 1800);
+      await shot(pg, `${PREFIX}-${tag}-home`);
+      if (theme === 'light') await shot(pg, `${PREFIX}-${tag}-home-full`, true);
+      if (process.env.MINT_TICK) {
+        /* 폴링 한 틱 — 카드 DOM 은 그대로 두고 숫자만 바뀌는지(배경 깜빡임 없음) 확인 */
+        await pg.evaluate(() => { window.__c0 = document.querySelector('.idx-card[data-idx="KOSPI"]'); window.__lv0 = window.__c0 && window.__c0.querySelector('.ix-lv'); window.__bg0 = window.__c0 && getComputedStyle(window.__c0).backgroundColor; });
+        MKT_TICK = true;
+        await pg.waitForFunction(() => { const lv = document.querySelector('.idx-card[data-idx="KOSPI"] .ix-lv'); return lv && window.__lv0 && lv.textContent !== window.__lv0.textContent; }, null, { timeout: 15000 }).catch(() => { });
+        const tk = await pg.evaluate(() => { const c = document.querySelector('.idx-card[data-idx="KOSPI"]'); const lv = c && c.querySelector('.ix-lv'); return { sameCard: window.__c0 === c, sameLvNode: window.__lv0 === lv, lv: lv && lv.textContent, lvCls: lv && lv.className, flash: lv && /tk-(up|dn)/.test(lv.className), df: c && c.querySelector('.ix-df') && c.querySelector('.ix-df').textContent, invs: c && c.querySelector('.ix-invs') && c.querySelector('.ix-invs').textContent.replace(/\s+/g, ' ').trim(), foot: c && c.querySelector('.ix-foot') && c.querySelector('.ix-foot').textContent.trim(), bgSame: window.__bg0 === getComputedStyle(c).backgroundColor, cards: document.querySelectorAll('#idxGrid .idx-card').length }; });
+        console.log('TICK', tag, JSON.stringify(tk));
+        await pg.waitForTimeout(150);
+        await shot(pg, `${PREFIX}-${tag}-idx-tick`);
+        MKT_TICK = false;
+      }
+      await pg.evaluate(() => { const g = document.getElementById('idxGrid'); const s = document.getElementById('idxSec') || (g && g.closest('.sec')) || g; const hd = document.querySelector('.site-header'); const hh = (hd && getComputedStyle(hd).position === 'sticky') ? hd.getBoundingClientRect().height : 0; if (s) window.scrollTo(0, Math.max(0, window.scrollY + s.getBoundingClientRect().top - hh - 6)); });
+      await pg.waitForTimeout(600);
+      await shot(pg, `${PREFIX}-${tag}-idx`);
+      console.log('METR', tag, JSON.stringify(await pg.evaluate(METR)));
+      console.log('CLIP', tag, JSON.stringify(await pg.evaluate(CLIP)));
+      for (const t of ['국내', '해외', '가상자산', '지표']) {
+        await pg.evaluate((tt) => { const b = document.querySelector('#idxChips button[data-t="' + tt + '"]'); if (b) { try { b.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { } b.click(); } }, t);
+        await pg.waitForTimeout(450);
+        await shot(pg, `${PREFIX}-${tag}-idx-${t}`);
+      }
+      await pg.evaluate(() => { const b = document.querySelector('#idxChips button[data-t="전체"]'); if (b) { try { b.scrollIntoView({ block: 'nearest', inline: 'start' }); } catch (e) { } b.click(); } });
+      await pg.waitForTimeout(450);
+      await pg.evaluate(() => { const r = document.getElementById('idxGrid'); if (r && r.scrollWidth > r.clientWidth + 2) r.scrollLeft = Math.round(r.clientWidth * 0.92); });
+      await pg.waitForTimeout(500);
+      await shot(pg, `${PREFIX}-${tag}-idx-scrolled`);
+      await pg.evaluate(() => { const r = document.getElementById('idxGrid'); if (r) r.scrollLeft = 0; });
+      await pg.waitForTimeout(250);
+      await pg.evaluate(() => { const c = document.querySelector('.idx-card[data-idx="KOSPI"]') || document.querySelector('.idx-card[data-idx]'); if (c) c.click(); });
+      await pg.waitForTimeout(1600);
+      await shot(pg, `${PREFIX}-${tag}-idx-detail`);
+      console.log('DETAIL', tag, await pg.evaluate(() => { const h = document.querySelector('#idxDetail h2, #idxDetail .ixd-nm, #idxDetail b'); return (document.body.innerText.match(/코스피[\s\S]{0,80}/) || [''])[0].replace(/\n/g, ' | ').slice(0, 90); }));
       await ctx.close();
     }
   }

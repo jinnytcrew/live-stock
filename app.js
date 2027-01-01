@@ -4514,7 +4514,7 @@ const market={indices:[],crypto:[],fx:[]};
    [고침] 마지막 성공 스냅샷을 기기에 저장해 두고, 앱이 뜰 때 곧바로 그 값으로
    먼저 그린다. 서버 응답이 오면 조용히 최신 값으로 갈아 끼운다(깜빡임 없음).
    값이 오래된 것이면 화면은 그대로 두고 뒤에서 갱신만 한다 — 시간 라벨은
-   기존 hmSessionInfo 가 지금 시각 기준으로 적으므로 오해를 만들지 않는다. */
+   지수 카드의 상태 배지·기준일 캡션이 지금 시각 기준으로 적으므로 오해를 만들지 않는다. */
 const MKT_SNAP_KEY='mktIdxV2';
 function mktSnapLoad(){
   try{
@@ -4620,7 +4620,7 @@ function sessRefresh(){
   try{usReflatAll();}catch(e){}
   try{renderConnPill();renderMktPill();}catch(e){}
   try{if(currentView==='search')renderSearch();}catch(e){}
-  try{if(currentView==='home'){renderHeroMarket();try{renderHomeHot();}catch(e2){}}}catch(e){}
+  try{if(currentView==='home'){try{renderHomeHot();}catch(e2){}}}catch(e){}
   try{if(currentView==='watch')renderWatch();}catch(e){}
   try{if(currentView==='trade'&&typeof renderDetail==='function'){renderDetail();renderGlance();}}catch(e){}
   try{if(currentView==='us'){renderUsBreadthChip&&renderUsBreadthChip();if(typeof usPane!=='undefined'&&usPane==='rank')renderUsRankBody();}}catch(e){}
@@ -9004,6 +9004,51 @@ function drawSpark(cv,hist,dir){
   c.beginPath();hist.forEach((v,i)=>{const x=X(i),y=Y(v);i?c.lineTo(x,y):c.moveTo(x,y);});c.strokeStyle=col;c.lineWidth=1.6;c.lineJoin='round';c.stroke();
 }
 
+/* ══ [v18.0.4] 지수 카드 미니 스파크 — 전일 종가 기준선(점선) + 라인 + 끝점 ──────
+   실제 MTS(미래에셋) 지수 스트립처럼 전일 종가 자리에 가는 점선을 깔면 '지금이
+   전일보다 위인지 아래인지'가 선 색을 읽기 전에 한눈에 보인다(3번 참고 사진).
+   · 점선은 --ix-base(라이트: 반투명 슬레이트 / 다크: 반투명 민트), 라인은 상승 빨강·하락 파랑.
+   · 이력이 3점 미만이거나 값이 평평하면 선을 지어내지 않고 기준선만 남긴다(기존 규칙 유지).
+   · 카드가 다시 그려지지 않고 숫자만 갱신(renderIdxCards 인플레이스)되므로 캔버스도 조용히 갱신된다. */
+function drawIdxSpark(cv,hist,dir,base){
+  if(!cv)return;
+  try{
+    const c=cv.getContext&&cv.getContext('2d'); if(!c)return;
+    const w=cv.clientWidth||0,h=cv.clientHeight||0; if(!(w>0&&h>0))return;
+    const dpr=Math.min(3,window.devicePixelRatio||1),W=Math.round(w*dpr),H=Math.round(h*dpr);
+    if(cv.width!==W)cv.width=W; if(cv.height!==H)cv.height=H;
+    c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+    const a=(Array.isArray(hist)?hist:[]).map(Number).filter(v=>isFinite(v));
+    const aMax=a.length?Math.max(...a):0,aMin=a.length?Math.min(...a):0;
+    const flat=a.length>1&&(aMax-aMin)<=Math.abs(aMax)*1e-9;
+    const ok=a.length>=3&&!flat&&!(typeof userPrefs!=='undefined'&&userPrefs&&userPrefs.dataSaver);   /* [S7] 절약 모드 */
+    const cs=getComputedStyle(cv);
+    const cv1=(k,d)=>(cs.getPropertyValue(k)||'').trim()||d;
+    const line=dir==='up'?cv1('--ix-up','#C2132B'):dir==='down'?cv1('--ix-dn','#1650D8'):cv1('--ix-flat','#5E7A73');
+    const dash=cv1('--ix-base','rgba(94,122,115,.55)');
+    const dot=cv1('--ix-dot','#FFFFFF');
+    const hasBase=(base!=null&&isFinite(base));
+    let mn=ok?aMin:0,mx=ok?aMax:1;
+    if(ok&&hasBase){const span=Math.max(mx-mn,Math.abs(mx)*1e-6);
+      if(base>=mn-span*1.6&&base<=mx+span*1.6){mn=Math.min(mn,base);mx=Math.max(mx,base);}}
+    const top=4.5,bot=4.5,rng=(mx-mn)||1;
+    const X=i=>1+i/(a.length-1)*(w-2), Y=v=>h-bot-((v-mn)/rng)*(h-top-bot);
+    const dashed=(y)=>{c.save();c.setLineDash([3,3]);c.lineWidth=1;c.strokeStyle=dash;
+      c.beginPath();c.moveTo(1,Math.round(y)+.5);c.lineTo(w-1,Math.round(y)+.5);c.stroke();c.restore();};
+    if(hasBase){let by=Y(base);by=Math.max(top-0.5,Math.min(h-bot+0.5,by));dashed(by);}
+    if(!ok){ if(!hasBase)dashed(h/2); return; }   /* 이력이 없으면 기준선만 — 흐름을 지어내지 않는다 */
+    c.beginPath(); a.forEach((v,i)=>{const x=X(i),y=Y(v);i?c.lineTo(x,y):c.moveTo(x,y);});
+    const g=c.createLinearGradient(0,top,0,h); g.addColorStop(0,line+'30'); g.addColorStop(1,line+'00');
+    c.save(); c.lineTo(w-1,h); c.lineTo(1,h); c.closePath(); c.fillStyle=g; c.fill(); c.restore();
+    c.beginPath(); a.forEach((v,i)=>{const x=X(i),y=Y(v);i?c.lineTo(x,y):c.moveTo(x,y);});
+    c.strokeStyle=line; c.lineWidth=1.8; c.lineJoin='round'; c.lineCap='round'; c.stroke();
+    /* 끝점 — 현재 위치를 또렷하게(작은 흰 점 + 색 링) */
+    const ex=X(a.length-1),ey=Y(a[a.length-1]);
+    c.beginPath(); c.arc(ex,ey,2.5,0,Math.PI*2); c.fillStyle=line; c.fill();
+    if(ex>4&&ex<w-3){c.beginPath(); c.arc(ex,ey,1.05,0,Math.PI*2); c.fillStyle=dot; c.fill();}
+  }catch(e){}
+}
+
 /* ===== ETF 라운지 ===== */
 let etfList=null,etfLoading=false;
 let etfTab='ALL',etfSort='marketSum',etfQuery='',etfLimit=30;
@@ -9307,6 +9352,8 @@ function isUsTradingDay(){const t=nowTz('America/New_York');if(t.wd===0||t.wd===
    두 경우 모두 모든 세션이 1시간씩 뒤로 밀린다(시간외·NXT 포함). */
 const KR_SPECIAL={
   '2026-01-02':{shift:60,label:'개장일 · 10시 개장'},
+  /* [v18.0.4] 2027년 첫 거래일 — KRX 공지(2026-12-17) '2027년 연초 개장일(1월 4일) 매매거래시간 변경' */
+  '2027-01-04':{shift:60,label:'개장일 · 10시 개장'},
   /* ⚠ 수능일은 11월 셋째 주 목요일 관례로 잡은 추정치다.
      교육부가 공식 발표하면 반드시 실제 날짜로 고칠 것. 날짜가 틀리면
      그날 하루 모든 세션 판정이 1시간씩 어긋난다. */
@@ -9420,39 +9467,15 @@ function invTrendLoad(force){
         /* [v9.71] 한 번 실패로 2분을 비워 두지 않는다 — 짧게 몇 번 더 두드린다 */
         setTimeout(()=>{try{invTrendLoad(true);}catch(e){}},6000);
       }
-      renderInvTrend();
+      /* [v18.0.4] 별도 '투자자별 매매동향' 카드를 없애고 국내 지수 카드 안에 인라인으로 다시 그린다 */
+      try{ if(currentView==='home')renderIdxCards(allIndexCards()); }catch(e){}
     })
     .catch(()=>{ if(++_ivtTry<=3)setTimeout(()=>{try{invTrendLoad(true);}catch(e){}},6000);
-      renderInvTrend(); })
+      try{ if(currentView==='home')renderIdxCards(allIndexCards()); }catch(e){} })
     .finally(()=>{ _ivtBusy=false; });
 }
-function renderInvTrend(){
-  const box=$('invTrend'); if(!box)return;
-  const t=_invTrend;
-  if(!t||(!t.kospi&&!t.kosdaq)){ box.hidden=true; return; }
-  box.hidden=false;
-  /* 억원 단위 — 조 단위가 넘으면 조로 바꿔 읽기 쉽게 */
-  const N=(v)=>{
-    const n=+v||0, a=Math.abs(n);
-    const s2=n>0?'+':n<0?'-':'';
-    if(a>=10000)return s2+(a/10000).toFixed(2).replace(/\.00$/,'')+'조';
-    return s2+KRW(a)+'억';
-  };
-  const cls=(v)=>(+v>0?'up':+v<0?'down':'');
-  const one=(nm,d)=>d?`
-    <div class="ivt-card">
-      <div class="ivt-h"><b>${nm}</b><span class="ivt-d">${htmlEsc(d.date||'')}</span></div>
-      <div class="ivt-row">
-        <div class="ivt-i"><span>개인</span><b class="num ${cls(d.개인)}">${N(d.개인)}</b></div>
-        <div class="ivt-i"><span>외국인</span><b class="num ${cls(d.외국인)}">${N(d.외국인)}</b></div>
-        <div class="ivt-i"><span>기관</span><b class="num ${cls(d.기관)}">${N(d.기관)}</b></div>
-      </div>
-    </div>`:'';
-  box.innerHTML=`<div class="ivt-t">투자자별 매매동향 <span>· 순매수 금액 · 장중에는 잠정치</span></div>
-    <div class="ivt-wrap">${one('코스피',t.kospi)}${one('코스닥',t.kosdaq)}</div>`;
-}
 try{
-  setTimeout(()=>{try{ renderInvTrend(); invTrendLoad(true); }catch(e){}},1500);
+  setTimeout(()=>{try{ invTrendLoad(true); }catch(e){}},1500);
   setInterval(()=>{try{ if(currentView==='home')invTrendLoad(); }catch(e){}},120000);
 }catch(e){}
 function k200nfLoad(force){
@@ -9527,8 +9550,13 @@ function mktBadge(key,dayBasis){
     :(key==='K200F')?(open?'장중':'주간 마감')
     :(key==='K200NF')?(k200Night?'야간 거래 중':'야간거래 종료')
     :(key==='NQF'||key==='ESF'||key==='YMF')?(open?'거래중':'정산 휴식')
+    /* [v18.0.4] 미국 지수도 휴장일에는 '휴장' — 1/1 신정에 나스닥·S&P 카드가 '장마감'으로 떴다 */
+    :(key==='NASDAQ'||key==='SP500'||key==='DOW'||key==='VIX')?(isUsTradingDay()?(open?'장중':'장마감'):'휴장')
     :(key==='KOSPI'||key==='KOSDAQ')?(()=>{const k=krSession();
         /* [v3.9] 아침 프리마켓(08:00~08:30)에 '정규장 마감'이 뜨던 문제 — 개장 전후를 구분한다 */
+        /* [v18.0.4] 주말·공휴일 휴장일에는 '장마감'이 아니라 '휴장' — krSession 이 day:false 를 주는데
+           시각만 보고 장마감으로 적어 휴장일에도 장이 열린 것처럼 보였다. */
+        if(!k.day)return '휴장';
         return k.krx.open?(k.krx.phase===KRS.CLOSE_AUC?'마감 동시호가':'장중')
           :(k.krx.tradable?k.krx.phase
             :(k.nxt.tradable?(k.hm<540?'개장 전 · NXT':'정규장 마감 · NXT')
@@ -9594,6 +9622,38 @@ function withNightWait(arr){
     return a;
   }catch(e){return arr;}
 }
+/* ══ [v18.0.4] 주요 지수 카드 — MTS 스타일 통합 카드 ──────────────────────────
+   [무엇을 바꾸나] '오늘의 장'(국내·미국 2칸 + 다음 전환 + 원·달러) 블록과 별도
+   '투자자별 매매동향' 카드를 걷어내고, 계좌 카드 바로 아래 지수 스트립 하나로 합친다.
+   · 국내(코스피·코스닥): 좌 [분류 칩·지수명·현재값·등락/등락률] / 중 [전일종가 점선 미니 스파크]
+                          / 우 [개인·외인·기관 순매수 금액(억·조)] — 한 카드에 인라인 통합(3번 참고 사진)
+   · 해외·선물·가상자산·지표: 같은 높이·같은 문법(좌 지수 / 우 전일종가 점선 스파크 / 아래 전일 값 캡션)
+   · 폴링 때는 DOM 을 다시 만들지 않고 숫자·선만 갈아 끼운다 — 스크롤·스와이프가 끊기지 않고
+     카드 배경·테두리 깜빡임 없이 숫자만 색 틱으로 탁탁 바뀐다(MTS 숫자 틱). */
+function invTrendOf(key){
+  const t=_invTrend; if(!t)return null;
+  if(key==='KOSPI')return t.kospi||null;
+  if(key==='KOSDAQ')return t.kosdaq||null;
+  return null;
+}
+/* 투자자별 순매수 금액 — 원천 단위 억원. 1만억 이상은 조로 바꿔 읽기 쉽게(기존 규칙 유지).
+   ⚠ KRW() 는 사용자 숫자 표기 설정(compact·kor)을 따르므로 여기서는 쓰지 않는다. */
+function invAmt(v){
+  const n=+v||0,a=Math.abs(n),s2=n>0?'+':n<0?'-':'';
+  if(a>=10000){const j=a/10000;return s2+(j>=100?Math.round(j).toLocaleString('ko-KR'):j.toFixed(2).replace(/\.?0+$/,''))+'조';}
+  return s2+a.toLocaleString('ko-KR')+'억';
+}
+const invCls=(v)=>(+v>0?'ix-up':+v<0?'ix-dn':'');
+/* 전일 종가 = 현재값 - 전일 대비. 스파크 기준선과 '전일' 캡션에 쓴다. */
+function idxBase(x){ try{ if(x&&x.price!=null&&x.change!=null&&isFinite(+x.change))return +(x.price-x.change); }catch(e){} return null; }
+const idxDirCls=(dir)=>dir==='up'?'ix-up':dir==='down'?'ix-dn':'ix-fl';
+/* 값 크기별 소수 자릿수 — 비트코인(1억원대)을 '131,420,000.00' 으로 적으면 카드 폭을 넘는다.
+   10만 이상은 정수, 그 아래(코스피·나스닥·금·VIX 등)는 소수 둘째 자리까지. */
+function idxDpOf(p){ return Math.abs(+p||0)>=100000?0:2; }
+function idxDp(x){ return idxDpOf(x&&x.price); }
+function idxPriceTxt(x){ return DEC(x.price,idxDp(x)); }
+function idxChgTxt(x){ return signedDec(x.change,idxDp(x)); }
+function idxBaseTxt(x){ const b=idxBase(x); return b==null?'—':DEC(b,idxDp(x)); }
 function idxCardHtml(x){
   if(x&&(x._wait||x.nightMissing)){
     /* [v4.26] 야간장이 아예 안 열리는 시간(주말·낮)에는 '미수신'이 아니라
@@ -9601,30 +9661,103 @@ function idxCardHtml(x){
     const openNow=k200NightOpen();
     const last=(x.lastNight!=null)?x.lastNight:lastNightClose();
     if(!openNow&&last!=null){
-      const d2=dirOf(last.change||0);
-      return `<div class="idx-card" data-key="${x.key}"><div class="ic-top"><span class="tag">선물</span>
-        <span class="ic-rt num ${d2}">${last.rate!=null?pctS(last.rate):'—'}</span></div>
-        <b class="icw-nm">${htmlEsc(x.name)}</b>
-        <div class="idx-lv num ${d2}">${DEC(last.price)}</div>
-        <div class="idx-df num ${d2}">${last.change!=null?signedDec(last.change):'—'}<span class="mkb off">야간거래 종료</span></div>
-        <div class="icw-sub2">최종 야간 종가 · 다음 개장 ${k200NightNext()}</div></div>`;
+      const d2=dirOf(last.change||0),dcls=idxDirCls(d2);
+      return `<div class="idx-card ix-ext ix-wait ${dcls}" data-key="${htmlEsc(x.key)}">
+        <div class="ix-top"><span class="ix-chip ix-c-선물">선물</span>${mktBadge(x.key,true)}</div>
+        <div class="ix-body"><div class="ix-l">
+          <div class="ix-nm">${htmlEsc(x.name)}</div>
+          <div class="ix-lv num ${dcls}">${DEC(last.price,idxDpOf(last.price))}</div>
+          <div class="ix-df num ${dcls}"><span class="ix-ar">${arrow(d2)}</span><span class="ix-chg">${last.change!=null?signedDec(last.change,idxDpOf(last.price)):'—'}</span><span class="ix-pct">${last.rate!=null?pctS(last.rate):'—'}</span></div>
+        </div></div>
+        <div class="ix-foot"><span class="ix-date">최종 야간 종가 · 다음 개장 ${k200NightNext()}</span></div>
+      </div>`;
     }
-    return `<div class="idx-card wait" data-key="${x.key}"><span class="tag">선물</span>
-      <b class="icw-nm">${htmlEsc(x.name)}</b><div class="icw-px">—</div>
-      <div class="icw-sub">${openNow?'야간 시세를 받아오는 중입니다':'야간거래가 열려 있지 않습니다 · 다음 개장 '+k200NightNext()}${(x.dayRef!=null)?`<br><i>주간 마감 ${DEC(x.dayRef)} 참고</i>`:''}</div>
-      ${mktBadge(x.key,true)}</div>`;
+    return `<div class="idx-card ix-ext ix-wait" data-key="${htmlEsc(x.key)}">
+      <div class="ix-top"><span class="ix-chip ix-c-선물">선물</span>${mktBadge(x.key,true)}</div>
+      <div class="ix-body"><div class="ix-l">
+        <div class="ix-nm">${htmlEsc(x.name)}</div>
+        <div class="ix-lv num ix-fl">—</div>
+        <div class="ix-df ix-sub">${openNow?'야간 시세를 받아오는 중입니다':'야간거래가 열려 있지 않습니다'}</div>
+      </div></div>
+      <div class="ix-foot"><span class="ix-date">${x.dayRef!=null?`주간 마감 ${DEC(x.dayRef)} 참고 · `:''}다음 개장 ${k200NightNext()}</span></div>
+    </div>`;
   }
-  const dir=dirOf(x.change),fl=mktFlash(x.key,x.price);
-  const tag=x.tag?`<span class="idx-tag t-${x.tag}">${x.tag}</span>`:'';
-  // [수정] 태그와 이름을 한 줄에 넣어 이름이 '나스닥 …'으로 잘리고 태그가 세로로 깨지던 문제 →
-  //        태그는 윗줄로 분리하고 이름은 폭을 온전히 쓰게 한다.
-  /* [v9.92] 지수 카드를 눌러 상세 화면으로 — 실제 MTS 처럼 차트·시세를 본다 */
-  return `<div class="idx-card idx-clk" data-idx="${htmlEsc(x.key)}" role="button" tabindex="0"><div class="idx-tagline">${tag}<span class="idx-ch num ${dir}">${arrow(dir)} ${pctS(x.rate)}</span></div>
-    <div class="idx-top"><span class="idx-nm"><span class="idx-nm-t">${htmlEsc(x.name)}</span></span></div>
-    <div class="idx-lv num ${dir} ${fl}">${DEC(x.price)}</div><div class="idx-df num ${dir}">${signedDec(x.change)}${mktBadge(x.key,x.dayBasis)}</div>
-    ${x.stale?`<div class="icw-sub">실시간 수신 지연 · 직전 종가 기준</div>`:''}
-    ${x.dayBasis?`<div class="icw-sub">${htmlEsc(x.dayBasis)}${/주간/.test(x.dayBasis)?' · 야간 시세 도착 시 자동 교체':''}</div>`:''}
-    <canvas class="spark" id="spark-idx-${x.key}"></canvas></div>`;}
+  const dir=dirOf(x.change),dcls=idxDirCls(dir),base=idxBase(x);
+  const pTxt=idxPriceTxt(x),cTxt=idxChgTxt(x);
+  const tag=x.tag||'해외';
+  const chip=`<span class="ix-chip ix-c-${htmlEsc(tag)}">${htmlEsc(tag)}</span>`;
+  const badge=mktBadge(x.key,x.dayBasis);
+  const spark=`<canvas class="ix-spark" id="spark-idx-${htmlEsc(x.key)}" aria-hidden="true"></canvas>`;
+  const left=`<div class="ix-l">
+      <div class="ix-nm">${htmlEsc(x.name)}</div>
+      <div class="ix-lv num ${dcls}">${pTxt}</div>
+      <div class="ix-df num ${dcls}"><span class="ix-ar">${arrow(dir)}</span><span class="ix-chg">${cTxt}</span><span class="ix-pct">${pctS(x.rate)}</span></div>
+    </div>`;
+  /* ── 국내 — 좌:지수 / 중:스파크 / 우:투자자별 순매수 (MTS 인라인 통합) ── */
+  if(x.key==='KOSPI'||x.key==='KOSDAQ'){
+    const iv=invTrendOf(x.key),hasIv=!!(iv&&(iv.개인!=null||iv.외국인!=null||iv.기관!=null));
+    const ivRow=(lb,v)=>`<div class="ix-inv"><span class="ix-inv-k">${lb}</span><b class="num ${hasIv?invCls(v):''}">${hasIv&&v!=null?invAmt(v):'—'}</b></div>`;
+    const date=(hasIv&&iv.date)?String(iv.date):'';
+    const live=krxRegularOpen();
+    return `<div class="idx-card idx-clk ix-dom ${dcls}" data-idx="${htmlEsc(x.key)}" role="button" tabindex="0" aria-label="${htmlEsc(x.name)} 지수 상세 · 투자자별 매매동향">
+      <div class="ix-top">${chip}${badge}</div>
+      <div class="ix-body">${left}
+        <div class="ix-mid">${spark}</div>
+        <div class="ix-invs">${ivRow('개인',iv&&iv.개인)}${ivRow('외인',iv&&iv.외국인)}${ivRow('기관',iv&&iv.기관)}</div>
+      </div>
+      <div class="ix-foot"><span class="ix-date">${date?htmlEsc(date)+' 기준':''}</span>${x.stale?'<span class="ix-warn">수신 지연 · 직전 종가</span>':(hasIv&&live?'<span class="ix-prov">장중 잠정</span>':'')}</div>
+    </div>`;
+  }
+  /* ── 해외·선물·가상자산·지표 — 같은 높이·같은 문법 ── */
+  const foot=x.dayBasis?`<span class="ix-date">${htmlEsc(x.dayBasis)}${/주간/.test(x.dayBasis)?' · 야간 시세 시 자동 교체':''}</span>`
+    :(base!=null?`<span class="ix-date">전일 ${idxBaseTxt(x)}</span>`:'<span class="ix-date"></span>');
+  return `<div class="idx-card idx-clk ix-ext ${dcls}" data-idx="${htmlEsc(x.key)}" role="button" tabindex="0" aria-label="${htmlEsc(x.name)} 지수 상세">
+    <div class="ix-top">${chip}${badge}</div>
+    <div class="ix-body">${left}<div class="ix-mid">${spark}</div></div>
+    <div class="ix-foot">${foot}${x.stale?'<span class="ix-warn">수신 지연 · 직전 종가</span>':''}</div>
+  </div>`;
+}
+/* 카드 값만 제자리 갱신 — 재생성 없이 숫자 틱·스파크만 */
+function paintIdxCard(ig,x,tick){
+  const card=ig.querySelector('.idx-card[data-idx="'+x.key+'"]');
+  if(!card)return false;
+  const dir=dirOf(x.change),dcls=idxDirCls(dir);
+  const lv=card.querySelector('.ix-lv');
+  if(!lv)return false;
+  const txt=idxPriceTxt(x);
+  const prev=lv._tkv;
+  /* 방향 클래스만 갈아 끼운다 — tk-up/tk-dn 틱 클래스는 건드리지 않는다(같은 폴링에서 renderMarket 이
+     두 번 불려도 방금 시작한 틱 모션이 지워지지 않게) */
+  const base='ix-lv num '+dcls;
+  if(lv.className.replace(/\s+tk-(up|dn)/g,'')!==base)lv.className=base;
+  if(prev!=null&&x.price!=null&&+x.price!==prev){ if(tick)tkFlash(lv,+x.price>prev?1:-1); }   /* 숫자만 색 틱 — 배경·테두리 플래시 없음 */
+  lv._tkv=(x.price!=null?+x.price:null);
+  if(lv.textContent!==txt)lv.textContent=txt;
+  const df=card.querySelector('.ix-df');
+  if(df){
+    df.className='ix-df num '+dcls;
+    const ar=df.querySelector('.ix-ar'),cg=df.querySelector('.ix-chg'),pc=df.querySelector('.ix-pct');
+    const tA=arrow(dir),tC=idxChgTxt(x),tP=pctS(x.rate);
+    if(ar&&ar.textContent!==tA)ar.textContent=tA;
+    if(cg&&cg.textContent!==tC)cg.textContent=tC;
+    if(pc&&pc.textContent!==tP)pc.textContent=tP;
+  }
+  card.classList.remove('ix-up','ix-dn','ix-fl'); card.classList.add(dcls);
+  /* 투자자별 순매수 — 값이 갱신되면(120초 주기) 숫자와 색만 바꾼다 */
+  if(x.key==='KOSPI'||x.key==='KOSDAQ'){
+    const iv=invTrendOf(x.key),hasIv=!!(iv&&(iv.개인!=null||iv.외국인!=null||iv.기관!=null));
+    const bs=card.querySelectorAll('.ix-invs .ix-inv b');
+    const vals=[iv&&iv.개인,iv&&iv.외국인,iv&&iv.기관];
+    bs.forEach((b,i)=>{
+      const v=vals[i], t=(hasIv&&v!=null)?invAmt(v):'—';
+      if(b.textContent!==t)b.textContent=t;
+      const wantCls='num '+(hasIv?invCls(v):'');
+      if(b.className!==wantCls)b.className=wantCls;
+    });
+  }
+  drawIdxSpark($('spark-idx-'+x.key),x.history,dir,idxBase(x));
+  return true;
+}
 // [개편] 주요 지수와 가상자산을 한 코너로 합치고, 분류 칩으로 걸러 볼 수 있게 한다.
 function allIndexCards(){
   const idx=(market.indices||[]).map(x=>({...x,tag:x.tag||'해외'}));
@@ -9638,45 +9771,79 @@ function allIndexCards(){
   const cry=(market.crypto||[]).map(x=>({...x,tag:x.tag||'가상자산'}));
   return [...idx,...cry].filter(x=>x&&(x.price!=null||x._wait||x.nightMissing));
 }
-function renderMarket(){
-  try{if(currentView==='home')renderHeroMarket();}catch(e){}   // [v2.3.1] 지수 갱신 주기에 시장 카드 동반 갱신
-  const ig=$('idxGrid');
-  const all=allIndexCards();
-  const chips=$('idxChips');
-  if(chips){
-    const avail=IDX_TAGS.filter(t=>t==='전체'||all.some(x=>x.tag===t));
-    if(!avail.includes(idxFilter))idxFilter='전체';
-    chips.innerHTML=avail.map(t=>`<button class="${idxFilter===t?'on':''}" data-t="${t}">${t}</button>`).join('');
+function idxChipsEdge(chips){
+  /* 좌우로 더 넘길 내용이 있을 때만 가장자리를 부드럽게 지운다(넘칠 게 없으면 그대로) */
+  try{
+    const max=chips.scrollWidth-chips.clientWidth;
+    chips.classList.toggle('can-l',max>4&&chips.scrollLeft>4);
+    chips.classList.toggle('can-r',max>4&&chips.scrollLeft<max-4);
+  }catch(e){}
+}
+function renderIdxChips(all){
+  const chips=$('idxChips'); if(!chips)return;
+  const avail=IDX_TAGS.filter(t=>t==='전체'||all.some(x=>x.tag===t));
+  if(!avail.includes(idxFilter))idxFilter='전체';
+  /* 칩 목록(분류)이 그대로면 DOM 을 다시 만들지 않는다 — 필터를 누를 때마다 innerHTML 을 새로 써
+     스크롤 위치가 0 으로 튀던 문제를 막고, 활성 표시(.on)만 제자리에서 바꾼다. */
+  const sig=avail.join('|');
+  if(chips._sig!==sig){
+    chips._sig=sig;
+    chips.innerHTML=avail.map(t=>`<button type="button" role="tab" aria-selected="false" data-t="${t}">${t}</button>`).join('');
     chips.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      if(idxFilter===b.dataset.t)return;
       idxFilter=b.dataset.t;pset('idxFilter',idxFilter);
-      renderMarket();});
+      renderMarket();
+    });
+    chips.onscroll=()=>idxChipsEdge(chips);
   }
-  if(ig){
-    const list=idxFilter==='전체'?all:all.filter(x=>x.tag===idxFilter);
-    if(!list.length){ig.innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';}
-    else{
-      ig.innerHTML=withNightWait(list).map(idxCardHtml).join('');
-      list.forEach(x=>drawSpark($('spark-idx-'+x.key),x.history,dirOf(x.change)));
-      /* [v9.92] 지수를 눌러 상세 화면으로 — 실제 MTS 처럼 */
-      ig.querySelectorAll('[data-idx]').forEach(b=>{
-        b.onclick=()=>{ try{ idxOpen(b.dataset.idx); }catch(e){} };
-        b.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();
-          try{ idxOpen(b.dataset.idx); }catch(e2){} } };
-      });
-    }
+  chips.querySelectorAll('button').forEach(b=>{
+    const on=b.dataset.t===idxFilter;
+    if(b.classList.contains('on')!==on)b.classList.toggle('on',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
+  idxChipsEdge(chips);
+}
+function renderIdxCards(all){
+  const ig=$('idxGrid'); if(!ig)return;
+  const list=(idxFilter==='전체'?all:all.filter(x=>x.tag===idxFilter));
+  const use=withNightWait(list);
+  if(!use.length){ ig._sig=''; ig.innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>'; return; }
+  /* 구조 서명 — 카드 구성·배지·기준일·대기 상태가 바뀔 때만 DOM 을 다시 만든다.
+     같으면 숫자·선만 제자리 갱신(스와이프·스크롤 유지 + MTS 숫자 틱). */
+  const sig=use.map(x=>{
+    let bd=''; try{ bd=mktBadge(x.key,x.dayBasis).replace(/<[^>]*>/g,''); }catch(e){}
+    const iv=(x.key==='KOSPI'||x.key==='KOSDAQ')?invTrendOf(x.key):null;
+    return [x.key,x.name,x.tag||'',x.dayBasis||'',x.stale?1:0,(x._wait||x.nightMissing)?1:0,bd,
+      iv?('1'+(iv.date||'')):'0',(x.key==='KOSPI'||x.key==='KOSDAQ')?(krxRegularOpen()?1:0):''].join('~');
+  }).join('|');
+  if(ig._sig!==sig||!ig.children.length||!ig.querySelector('.idx-card')){
+    ig._sig=sig;
+    ig.innerHTML=use.map(idxCardHtml).join('');
+    /* [v9.92] 지수를 눌러 상세 화면으로 — 실제 MTS 처럼 차트·시세를 본다 */
+    ig.querySelectorAll('[data-idx]').forEach(b=>{
+      b.onclick=()=>{ try{ idxOpen(b.dataset.idx); }catch(e){} };
+      b.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault(); try{ idxOpen(b.dataset.idx); }catch(e2){} } };
+    });
+    use.forEach(x=>{ if(!(x&&(x._wait||x.nightMissing)))paintIdxCard(ig,x,false); });   /* 첫 값은 틱 없이 + 스파크 그리기 */
+  }else{
+    let ok=true;
+    use.forEach(x=>{ if(!(x&&(x._wait||x.nightMissing))){ if(!paintIdxCard(ig,x,true))ok=false; } });
+    if(!ok){ ig._sig=''; }   /* 예상 못 한 구조 불일치 → 다음 틱에 통째로 다시 그린다 */
   }
-  // 좌우 스크롤 버튼 (마우스·데스크톱용, 모바일은 스와이프)
-  const rail=$('idxGrid');
-  if(rail){
-    const step=()=>Math.max(200,rail.clientWidth*0.8);
-    const pv=$('idxPrev'), nx=$('idxNext');
-    if(pv)pv.onclick=()=>rail.scrollBy({left:-step(),behavior:'smooth'});
-    if(nx)nx.onclick=()=>rail.scrollBy({left:step(),behavior:'smooth'});
-    const upd=()=>{const max=rail.scrollWidth-rail.clientWidth-2;
-      if(pv)pv.classList.toggle('off',rail.scrollLeft<=2);
-      if(nx)nx.classList.toggle('off',rail.scrollLeft>=max);};
-    rail.onscroll=upd; setTimeout(upd,60);
-  }
+  /* 좌우 스크롤 버튼(모바일 가로 스트립용 — 640px+ 그리드에서는 CSS 로 숨김) */
+  const pv=$('idxPrev'), nx=$('idxNext');
+  const step=()=>Math.max(200,ig.clientWidth*0.8);
+  if(pv)pv.onclick=()=>ig.scrollBy({left:-step(),behavior:'smooth'});
+  if(nx)nx.onclick=()=>ig.scrollBy({left:step(),behavior:'smooth'});
+  const upd=()=>{const max=ig.scrollWidth-ig.clientWidth-2;
+    if(pv)pv.classList.toggle('off',ig.scrollLeft<=2);
+    if(nx)nx.classList.toggle('off',ig.scrollLeft>=max);};
+  ig.onscroll=upd; setTimeout(upd,60);
+}
+function renderMarket(){
+  const all=allIndexCards();
+  renderIdxChips(all);
+  renderIdxCards(all);
   const fr=$('fxRow');
   if(fr){
     const st=$('fxStatus');
@@ -10515,7 +10682,7 @@ function usMoodHtml(){
     const rows=pick('SPY','S&P500')+pick('QQQ','나스닥100');
     const dot=(ses.phase==='regular'||ses.phase==='ats'||ses.phase==='day')?'on':(ses.phase==='closed'||ses.phase==='break')?'off':'ext';
     if(!rows){
-      usEnsureQuotes(['SPY','QQQ'],true).then(()=>{if(currentView==='home')renderHeroMarket();});
+      usEnsureQuotes(['SPY','QQQ'],true).then(()=>{if(currentView==='home'){try{renderMarket();}catch(e){}}});
       return `<div class="hm-us"><span class="hm-usl"><i class="hmu-dot ${dot}"></i>🇺🇸 ${ses.label}</span>
         <span class="hm-uswait">지수 수신 중…</span></div>`;
     }
@@ -10523,128 +10690,16 @@ function usMoodHtml(){
       <span class="hm-usi">${rows}</span></div>`;
   }catch(e){ return ''; }
 }
-/* ══════════════════════════════════════════════════════════════════════════════
-   [v9.78] '시장 온도계'를 '오늘의 장'으로 교체
-   ─────────────────────────────────────────────────────────────────────────────
-   [왜 바꾸나] 온도 87/100 같은 합성 점수는 근거를 되짚을 수 없고, 높다고 사야
-   하는 것도 아니라 판단에 쓸 수가 없었다. 자리만 차지하던 셈이다.
-   [무엇으로] 실제 증권사 앱이 첫 화면에 두는 것 — '지금 장이 열려 있나',
-   '다음 일정까지 얼마 남았나', '오늘 시장 폭은 어떤가'. 전부 사실이고
-   바로 행동으로 이어지는 정보다. 값을 지어내지 않고 있는 것만 보여 준다.
-   ══════════════════════════════════════════════════════════════════════════════ */
-function hmSessionInfo(){
-  /* 지금 어느 장이 열려 있고, 다음 전환까지 몇 분 남았는지 */
-  const t=nowTz('Asia/Seoul'), hm=t.hm, wd=t.wd;
-  const biz=(wd>=1&&wd<=5)&&isKrTradingDay();
-  const mk=(state,tone,label,untilMin,next)=>({state,tone,label,untilMin,next});
-  if(!biz){
-    const d=(wd===6)?2:(wd===0)?1:1;
-    return mk('closed','off','휴장',null,'다음 영업일 09:00 개장');
-  }
-  if(hm<8*60+30)  return mk('pre','wait','장 시작 전',8*60+30-hm,'08:30 장전 시간외');
-  if(hm<9*60)     return mk('pre','wait','장 시작 전',9*60-hm,'09:00 정규장 개장');
-  if(hm<15*60+20) return mk('open','live','정규장 진행 중',15*60+20-hm,'15:20 동시호가');
-  if(hm<15*60+30) return mk('close','wait','장 마감 동시호가',15*60+30-hm,'15:30 정규장 마감');
-  if(hm<18*60)    return mk('after','wait','시간외 거래',18*60-hm,'18:00 시간외 종료');
-  if(hm<20*60)    return mk('after','off','NXT 애프터마켓',20*60-hm,'20:00 종료');
-  return mk('closed','off','장 마감',null,'내일 09:00 개장');
+/* ══ [v18.0.4] 홈 '오늘의 장' 블록 제거 ──────────────────────────────────────
+   v9.78 부터 계좌 카드 아래에 '국내·미국 2칸 + 다음 전환 + 원·달러 + AI 브리핑 자세히'
+   블록(renderHeroMarket)이 있었다. 그 자리에 '주요 지수 · 가상자산'(투자자별 매매동향
+   인라인 통합)이 들어가면서 블록을 통째로 걷어냈다(2027-01-01 사용자 요청).
+   · 국내 지수·등락은 지수 카드가, 투자자별 동향은 코스피·코스닥 카드 우측이 보여 준다.
+   · 장 상태 배지(장중/마감/휴장)는 각 지수 카드 상단과 헤더 #mktPill 이 그대로 담당한다.
+   · 'AI 브리핑 자세히 →' 로 가던 길은 지수 섹션 제목 옆의 얇은 'AI 브리핑 →' 링크로 남긴다. */
+{const aiGo=()=>{const t=$('aiBrief');if(t)(t.closest('.sec')||t).scrollIntoView({behavior:'smooth',block:'start'});};
+ const ab=$('idxAiMore'); if(ab){ab.onclick=aiGo;}
 }
-/* ══ [v9.99] '오늘의 장' 아래 빈 공간 채우기 ═══════════════════════════════
-   국내·미국 두 칸만 두니 카드 아래가 허전했다. 억지로 채우지 않고, 그 자리에
-   있으면 실제로 쓸모 있는 것을 넣는다 — 다음 일정까지 남은 시간과 환율이다.
-   둘 다 이미 받아 둔 값이라 새 요청이 없다. */
-function hmExtra(){
-  try{
-    const rows=[];
-    /* ① 다음 개장/마감까지 남은 시간 — 지금 몇 시인지 계산하지 않아도 되게 */
-    const S=hmSessionInfo();
-    if(S&&S.untilMin!=null){
-      const h=Math.floor(S.untilMin/60), m=S.untilMin%60;
-      rows.push(['⏱','다음 전환',(h?h+'시간 ':'')+m+'분 뒤',S.next]);
-    }
-    /* ② 원·달러 — 해외 주식을 하면 종목만큼 중요하다 */
-    const fx=(typeof usFx==='function')?usFx():0;
-    if(fx>0){
-      /* 전일 대비는 원천이 주지 않는다 — 없는 값을 만들지 않고 매수 환율을 대신 적는다 */
-      const buy=(typeof usFxBuy==='function')?usFxBuy():null;
-      rows.push(['💱','원·달러',DEC(fx)+'원',buy?('살 때 '+DEC(buy)):'실시간']);
-    }
-    /* ③ 공모주 청약이 임박했으면 알려 준다 */
-    try{
-      const near=(ipoPlans||[]).filter(x=>x&&x.subStart)
-        .map(x=>({n:x.name,d:Math.ceil((new Date(x.subStart)-Date.now())/864e5)}))
-        .filter(x=>x.d>=0&&x.d<=7).sort((a,b)=>a.d-b.d)[0];
-      if(near)rows.push(['🎯','청약 임박',near.n,near.d===0?'오늘':'D-'+near.d]);
-    }catch(e){}
-    if(!rows.length)return '';
-    return `<div class="hm-x">${rows.map(r=>`
-      <div class="hm-x-r"><span class="hx-i">${r[0]}</span>
-        <span class="hx-k">${htmlEsc(r[1])}</span>
-        <b class="hx-v num">${htmlEsc(r[2])}</b>
-        <span class="hx-s">${htmlEsc(r[3])}</span></div>`).join('')}</div>`;
-  }catch(e){ return ''; }
-}
-function renderHeroMarket(){
-  const el=$('heroMarket'); if(!el)return;
-  try{
-    const ks=market.indices.find(x=>x.key==='KOSPI'), kq=market.indices.find(x=>x.key==='KOSDAQ');
-    const nas=market.indices.find(x=>x.key==='NASDAQ'), snp=market.indices.find(x=>x.key==='SP500');
-    const S=hmSessionInfo();
-    /* ══ [v9.79] 해외 장 상태도 함께 ═══════════════════════════════════════════
-       국내만 보여 주니 밤에 열어 보면 '장 마감'만 떠 있었다. 그런데 그 시간이
-       바로 미국장이 열리는 때다. 두 시장을 나란히 둔다. */
-    let U=null;
-    try{ U=usSession(); }catch(e){}
-    const uTone=U?({regular:'live',ats:'live',day:'live',pre:'wait',after:'wait',break:'wait',closed:'off'}[U.phase]||'off'):'off';
-    const mins=(m)=>m==null?'':(m>=60?`${Math.floor(m/60)}시간 ${m%60}분`:`${m}분`);
-    const ix=(x,nm)=>{
-      if(!x||x.price==null)return `<div class="hs-ix"><span>${nm}</span><b>—</b></div>`;
-      const d=dirOf(x.rate);
-      return `<div class="hs-ix"><span>${nm}</span>
-        <b class="num ${d}">${DEC(x.price)}</b><i class="num ${d}">${pctS(x.rate)}</i></div>`;
-    };
-    /* 시장 한 칸 — 국내·해외가 같은 모양을 쓴다 */
-    const panel=(flag,title,tone,label,sub,ixs)=>`
-      <div class="hs-mkt">
-        <div class="hs-mkt-h"><span class="hs-flag">${flag}</span><b>${title}</b>
-          <span class="hs-badge ${tone}">${tone==='live'?'<i class="dot"></i>':''}${label}</span></div>
-        <div class="hs-next">${sub}</div>
-        <div class="hs-ixs">${ixs}</div>
-      </div>`;
-    /* 내 종목 오늘 분포 — 국내·해외를 합쳐서 본다 */
-    const pool=[...new Set([...(watchlist||[]),...(holdings||[]).map(h=>h&&h.code)])].filter(Boolean);
-    const rates=pool.map(c=>{const q=byCode[c]; return q&&q.price!=null&&q.prevClose?
-      (q.price-q.prevClose)/q.prevClose*100:null;}).filter(v=>v!=null);
-    const up=rates.filter(v=>v>0).length, dn=rates.filter(v=>v<0).length, fl=rates.length-up-dn;
-    /* ══ [v9.91] '내 종목' 칸을 뺀다 — 바로 위에 이미 같은 것이 있다 ═══════════
-       화면 맨 위 'MY 관심종목' 줄이 상승·하락 개수와 베스트 종목을 이미 보여 준다.
-       같은 내용을 두 번 두면 화면만 길어지고, 둘의 집계 기준이 미세하게 달라
-       숫자가 어긋나 보이면 어느 쪽이 맞는지 알 수 없게 된다. 하나만 남긴다. */
-    const breadth='';
-
-    el.innerHTML=`<div class="hm-top"><span class="hm-t">오늘의 장</span></div>
-      <div class="hs-mkts">
-        ${panel('🇰🇷','국내',S.tone,S.label,
-          S.untilMin!=null?`<b>${mins(S.untilMin)}</b> 뒤 · ${S.next}`:S.next,
-          ix(ks,'코스피')+ix(kq,'코스닥'))}
-        ${panel('🇺🇸','미국',uTone,U?U.label:'—',
-          U?(U.phase==='regular'?`한국시간 ${U.kst.close} 마감`
-            :U.phase==='after'?`한국시간 ${U.kst.aft} 종료`
-            :U.phase==='break'?`휴장 10분 · ${U.next} ATS 개장`
-            :U.phase==='pre'?`한국시간 ${U.kst.open} 정규장`
-            :U.phase==='day'?`한국시간 ${U.kst.pre} 프리마켓`
-            :U.phase==='ats'?`한국시간 ${U.kst.day.split(' ~ ')[1]} 데이마켓`
-            :`${U.next} 개장`):'시장 정보를 받는 중',
-          ix(nas,'나스닥')+ix(snp,'S&P 500'))}
-      </div>
-      ${breadth}
-      ${hmExtra()}
-      <div class="hm-go">AI 브리핑 자세히 →</div>`;
-  }catch(e){ el.innerHTML='<div class="hm-load">시장 상태를 확인하는 중…</div>'; }
-}
-{const hm=$('heroMarket');
- if(hm){const go=()=>{const t=$('aiBrief');if(t)(t.closest('.sec')||t).scrollIntoView({behavior:'smooth',block:'start'});};
-   hm.onclick=go;hm.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}};}}
 /* ══ [v2.5.2] 내 계좌 신규 코너 4종 ══ */
 const ALLOC_COL=['#5b8def','#f0688f','#f5b544','#3fc7a8','#9b7bf0','#4fb3f6','#f2884b'];
 const ALLOC_CASH='#c3ccd8';
@@ -12406,7 +12461,6 @@ function renderHome(){
   renderCalendar();
   safeRun('mysum',renderMySum);safeRun('mysumtidy',tidyMySum);
   safeRun('homehead',renderHomeHead);
-  safeRun('heromkt',renderHeroMarket);
   /* [v2.9.3] 그리기 전에 기록을 먼저 갱신한다.
      예전엔 홈이 계좌 화면보다 먼저 그려지는 바람에 점이 하나뿐인 상태를 보고
      '아직 변동이 없어 기준선으로 표시'를 띄웠다(실제로는 손익이 나 있었다). */
@@ -12418,7 +12472,6 @@ function renderHome(){
     const need=['SPY','QQQ'].concat((holdings||[]).filter(x=>x&&x.us).map(x=>x.code));
     if(need.length)usEnsureQuotes([...new Set(need)],true).then(()=>{
       if(currentView!=='home')return;
-      try{renderHeroMarket();}catch(e){}
       try{renderPortfolioNumbers();}catch(e){}
       try{renderMySum();}catch(e){}
     });
@@ -12436,7 +12489,20 @@ const KR_HOLIDAYS={
   '2026-03-02':'삼일절 대체휴일','2026-05-01':'근로자의 날','2026-05-05':'어린이날',
   '2026-05-25':'부처님오신날 대체휴일','2026-06-03':'제9회 전국동시지방선거','2026-08-17':'광복절 대체휴일',
   '2026-09-24':'추석 연휴','2026-09-25':'추석','2026-09-28':'추석 대체휴일',
-  '2026-10-05':'개천절 대체휴일','2026-10-09':'한글날','2026-12-25':'성탄절','2026-12-31':'연말 휴장'
+  '2026-10-05':'개천절 대체휴일','2026-10-09':'한글날','2026-12-25':'성탄절','2026-12-31':'연말 휴장',
+  /* ══ [v18.0.4] 2027년 휴장일 16일 — KRX 유가증권시장 업무규정 제5조 + 2027년 월력요항(2026-06-29 발표)
+     [무엇이 잘못됐나] 표가 2026-12-31 에서 끝나 있어 2027-01-01(신정·금)이 '거래일'로 판정됐다.
+       그래서 홈 '오늘의 장'에 '정규장 진행 중', 지수 카드에 '장중' 배지가 떴다(2027-01-01 13:38 캡처).
+     [고침] 2027년 휴장일을 그대로 넣는다 — 주말과 겹친 공휴일은 원래 비거래일이라 평일 휴장만 적는다.
+       (1/1 신정 · 2/8 설 연휴 · 2/9 설 대체 · 3/1 삼일절 · 5/3 노동절 대체 · 5/5 어린이날 · 5/13 부처님오신날
+        · 7/19 제헌절 대체 · 8/16 광복절 대체 · 9/14~16 추석 · 10/4 개천절 대체 · 10/11 한글날 대체
+        · 12/27 성탄절 대체 · 12/31 연말 휴장) */
+  '2027-01-01':'신정','2027-02-08':'설날 연휴','2027-02-09':'설날 대체휴일',
+  '2027-03-01':'삼일절','2027-05-03':'노동절 대체휴일','2027-05-05':'어린이날',
+  '2027-05-13':'부처님오신날','2027-07-19':'제헌절 대체휴일','2027-08-16':'광복절 대체휴일',
+  '2027-09-14':'추석 연휴','2027-09-15':'추석','2027-09-16':'추석 연휴',
+  '2027-10-04':'개천절 대체휴일','2027-10-11':'한글날 대체휴일','2027-12-27':'성탄절 대체휴일',
+  '2027-12-31':'연말 휴장'
 };
 // 2026 미국 증시(NYSE·나스닥) 휴장일
 const US_HOLIDAYS={
@@ -14599,7 +14665,7 @@ function refreshSessionBadges(){
     else if(currentView==='watch')renderWatch();
     else if(currentView==='trade'&&selected){const b=mktBadgeInfo(selected),el=$('dSrc');
       if(el){el.hidden=false;el.textContent=b[0];el.className='d-src '+b[1];}}
-    else if(currentView==='home'){safeRun('mysum',renderMySum);safeRun('mysumtidy',tidyMySum);safeRun('homehead',renderHomeHead);safeRun('heromkt',renderHeroMarket);}
+    else if(currentView==='home'){safeRun('mysum',renderMySum);safeRun('mysumtidy',tidyMySum);safeRun('homehead',renderHomeHead);}
   }catch(e){}
 }
 function checkBadgePhase(){

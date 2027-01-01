@@ -84,6 +84,7 @@ function apiBody(url) {
   const q = u.searchParams;
   if (p === 'maintenance') return { ok: true, enabled: false, ver: APP_VER };
   if (p === 'market') return { ok: true, indices: INDICES, crypto: [], fx: [] };
+  if (p === 'invtrend') return { ok: true, src: 'm.stock', at: '2027-01-01 13:40 KST', kospi: { date: '26.12.30', 개인: 11500, 외국인: -2408, 기관: -9307 }, kosdaq: { date: '26.12.30', 개인: -3047, 외국인: 695, 기관: 2137 } };
   if (p === 'fx') return { ok: true, open: true, at: Date.now(), fx: [{ key: 'USD', price: 1472.5, change: 3.2, rate: 0.22, history: histSeries(1470, 30) }] };
   if (p === 'fxall') return { ok: true, rates: { KRW: 1472.5, USD: 1, JPY: 0.00642 } };
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
@@ -223,6 +224,16 @@ const main = async () => {
     /* 1. 홈에서 사이드바 열기 / 닫기 */
     await goHome();
     await pg.waitForTimeout(1200);
+    /* [v18.0.4] 홈 재진입 렌더 + 지수 필터 전환(해외 → 전체) */
+    await step('home-render', async () => { await pg.evaluate(() => window.__diag.showView('account')); await pg.waitForTimeout(120); await pg.evaluate(() => window.__diag.showView('home')); }, { wait: 150 });
+    await pg.waitForTimeout(500);
+    await step('idx-filter', async () => {
+      await tap('#idxChips button[data-t="해외"]');
+      await pg.waitForFunction(() => document.querySelectorAll('#idxGrid .idx-card').length === 1, null, { timeout: 4000 }).catch(() => { });
+      await tap('#idxChips button[data-t="전체"]');
+      await pg.waitForFunction(() => document.querySelectorAll('#idxGrid .idx-card').length === 3, null, { timeout: 4000 }).catch(() => { });
+    }, { wait: 150 });
+    await pg.waitForTimeout(400);
     await step('menu-open(home)', openMenu);
     await pg.waitForTimeout(500);
     await step('menu-close(home)', closeMenu);
