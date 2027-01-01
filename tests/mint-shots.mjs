@@ -224,6 +224,10 @@ function apiBody(url, method) {
   if (p === 'popular') return { ok: true, type: q.get('type'), items: rankItems(q.get('type')) };
   if (p === 'quote' || p === 'nxtquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); return { ok: true, quotes: codes.map(c => synQuote(c)).filter(Boolean) }; }
   if (p === 'chart') { const tf = q.get('tf'); const code = q.get('code'); const base = (QUOTES[code] && QUOTES[code].price) || 170000; if (tf === 'MIN' || q.get('m')) return { ok: true, candles: intraday(320, base * 0.985) }; return { ok: true, candles: candles(260, base * 0.9).map(c => ({ ...c, d: c.d })) }; }
+  /* [v18.0.8] /api/book 모의 응답 — 2컬럼 주문 화면 호가창 검증용(매도 10단·매수 10단) */
+  if (p === 'book') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = [];
+    for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); }
+    return { ok: true, code, price: qq.price, ask: qq.price + 100, bid: qq.price - 100, prevClose: qq.prevClose, bestAsk: qq.price + 100, bestBid: qq.price - 100, spread: 200, sell, buy, levels: 10, depthOk: true, totalSell: 44000, totalBuy: 38000, at: Date.now() }; }
   if (p === 'askprice') { const code = q.get('code') || '005930'; const qq = QUOTES[code] || QUOTES['005930']; const sell = [], buy = []; for (let i = 0; i < 10; i++) { sell.push({ p: qq.price + 100 * (10 - i), q: 1200 + i * 640, r: 30 + i * 6 }); buy.push({ p: qq.price - 100 * (i + 1), q: 900 + i * 560, r: 24 + i * 5 }); } return { ok: true, code, prevClose: qq.prevClose, totalSell: 44000, totalBuy: 38000, sell, buy, bestAsk: sell[9].p, bestBid: buy[0].p, spread: 100, levels: 10, at: Date.now() }; }
   if (p === 'news') { if (q.get('code')) return { ok: true, items: newsItems(8).map(x => ({ ...x, t: '[' + (NAME[q.get('code')] || '종목') + '] ' + x.t })) }; return { ok: true, titles: NEWS.map(x => x[1]), items: newsItems(10) }; }
   if (p === 'investors') { if (q.get('code')) { const dates = ['2026.12.30','2026.12.29','2026.12.28','2026.12.24','2026.12.23','2026.12.22','2026.12.21','2026.12.18','2026.12.17','2026.12.16','2026.12.15','2026.12.14'];
@@ -1037,6 +1041,67 @@ const main = async () => {
     }
     fs.writeFileSync(path.join(OUT, PREFIX + '-v1807-report.json'), JSON.stringify({ R, errors }, null, 1));
   }
+
+  /* ══ [v18.0.8] 풀스크린 차트 · MTS 2컬럼 주문 화면 QA + 비교 캡처 ══════════ */
+  if (MODE === 'v1808') {
+    const R = {};
+    const runs = [['390-light', { width: 390, height: 844 }, 'light'], ['390-dark', { width: 390, height: 844 }, 'dark'], ['1280-light', { width: 1280, height: 800 }, 'light'], ['360-light', { width: 360, height: 780 }, 'light']];
+    for (const [tag, vp, theme] of runs) {
+      if (process.env.MINT_TAG && !new RegExp(process.env.MINT_TAG).test(tag)) continue;
+      const small = tag === '360-light';
+      const { ctx, pg } = await mkCtx(vp, { theme });
+      await boot(pg, theme);
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await pg.waitForTimeout(2300);
+      /* ① 차트 전체화면 */
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="chart"]'); if (b) b.click(); });
+      await pg.waitForTimeout(2300);
+      if (!small) await shot(pg, `${PREFIX}-${tag}-chart`);
+      const ch = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: +b.width.toFixed(1), h: +b.height.toFixed(1), top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+        const seg = document.getElementById('tfSeg');
+        const btns = [...seg.querySelectorAll('button')].map(b => { const q = b.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(b); const t = rg.getBoundingClientRect(); return { tf: b.dataset.tf, on: b.classList.contains('on'), w: +q.width.toFixed(1), textW: +t.width.toFixed(1), dc: +((t.left + t.width / 2) - (q.left + q.width / 2)).toFixed(1), inside: t.left >= q.left - 0.5 && t.right <= q.right + 0.5 }; });
+        return { fs: document.body.classList.contains('dt-chart-fs'), hdr: getComputedStyle(document.querySelector('.site-header')).display, tabbar: getComputedStyle(document.getElementById('tabbar')).display, view: rr(document.getElementById('view-trade')), hero: rr(document.querySelector('#stockDetailScreen .stock-overview-panel')), tabs: rr(document.querySelector('#stockDetailScreen .info-tabs')), canvas: rr(document.getElementById('chart')), bot: rr(document.querySelector('#chartCard .ct-bot')), seg: rr(seg), btns, allInside: btns.every(b => b.inside && Math.abs(b.dc) < 0.6), maxDc: Math.max(...btns.map(b => Math.abs(b.dc))), over: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      R['chart_' + tag] = ch; console.log('CHART', tag, JSON.stringify(ch));
+      /* 기간 60분 전환 — 알약 정합 유지 */
+      await pg.evaluate(() => { const b = document.querySelector('#tfSeg button[data-tf="60m"]'); if (b) b.click(); });
+      await pg.waitForTimeout(1500);
+      const tf60 = await pg.evaluate(() => { const seg = document.getElementById('tfSeg'); const on = seg.querySelector('button.on'); const q = on.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(on); const t = rg.getBoundingClientRect(); return { on: on.dataset.tf, dc: +((t.left + t.width / 2) - (q.left + q.width / 2)).toFixed(1), inside: t.left >= q.left - 0.5 && t.right <= q.right + 0.5 }; });
+      R['tf60_' + tag] = tf60; console.log('TF60', tag, JSON.stringify(tf60));
+      await pg.evaluate(() => { const b = document.querySelector('#tfSeg button[data-tf="D"]'); if (b) b.click(); });
+      await pg.waitForTimeout(800);
+      /* 뒤로 → 일반 레이아웃 복귀 */
+      await pg.evaluate(() => { const b = document.getElementById('sdBack'); if (b) b.click(); });
+      await pg.waitForTimeout(800);
+      R['back_' + tag] = await pg.evaluate(() => ({ fs: document.body.classList.contains('dt-chart-fs'), tabOn: (document.querySelector('#stockDetailScreen .info-tabs button.on') || {}).textContent, detailHidden: document.getElementById('stockDetailScreen').hidden }));
+      console.log('BACK', tag, JSON.stringify(R['back_' + tag]));
+      /* ② 주문/매수 */
+      await pg.evaluate(() => { const b = document.getElementById('dBuyEntry'); if (b) b.click(); });
+      await pg.waitForTimeout(1800);
+      if (!small) await shot(pg, `${PREFIX}-${tag}-order-buy`);
+      const ord = await pg.evaluate(() => {
+        const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) }; };
+        const q = (s) => document.querySelector(s);
+        const rows = [...document.querySelectorAll('#orderBookBody .obc-r')].filter(r => getComputedStyle(r).display !== 'none');
+        const tb = q('#tabbar'); const tbR = tb ? tb.getBoundingClientRect() : null;
+        const sub = q('#submitBtn').getBoundingClientRect();
+        return { vh: window.innerHeight, vw: window.innerWidth, head: rr(q('.order-workspace-head')), acct: rr(q('.mo-acctbar')), tabs: rr(q('#orderWorkTabs')), gate: rr(q('#tradeGate')), grid: rr(q('.order-trade-layout')), book: rr(q('#orderBookPane')), form: rr(q('.order-config-pane')), submit: rr(q('#submitBtn')), tabbar: rr(tb), rows: rows.length, submitAboveFold: sub.bottom <= window.innerHeight - 2, noTabbarOverlap: !tbR || tbR.width === 0 || sub.bottom <= tbR.top + 0.5, submitText: q('#submitBtn').textContent, price: q('#orderStockPrice').textContent, chg: q('#orderStockChange').textContent, over: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      R['order_' + tag] = ord; console.log('ORDER', tag, JSON.stringify(ord));
+      /* ③ 주문/매도 (390 라이트만 캡처) */
+      if (tag === '390-light' || tag === '360-light') {
+        await pg.evaluate(() => { const b = document.querySelector('#orderWorkTabs [data-order-tab="sell"]'); if (b) b.click(); });
+        await pg.waitForTimeout(800);
+        if (!small) await shot(pg, `${PREFIX}-${tag}-order-sell`);
+        R['sell_' + tag] = await pg.evaluate(() => ({ text: document.getElementById('submitBtn').textContent, cls: document.getElementById('submitBtn').className, tabOn: document.querySelector('#orderWorkTabs button.on').textContent }));
+        console.log('SELL', tag, JSON.stringify(R['sell_' + tag]));
+      }
+      await ctx.close();
+    }
+    fs.writeFileSync(path.join(OUT, PREFIX + '-v1808-report.json'), JSON.stringify({ R, errors }, null, 1));
+  }
+
   await br.close(); srv.close();
   fs.writeFileSync(path.join(OUT, PREFIX + '-report.json'), JSON.stringify({ report, errors }, null, 1));
   if (errors.length) console.log('ERRORS:\n' + [...new Set(errors)].slice(0, 15).join('\n'));

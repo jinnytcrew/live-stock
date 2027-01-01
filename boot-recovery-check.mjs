@@ -22,7 +22,7 @@ const css = read('app.css');
 
 /* ── 1. 버전 표기가 'v—' 로 남지 않는다 ─────────────────────────────────── */
 assert.match(html, /id="bgVerBadge">v—</, 'badge starts empty in markup (fallback only)');
-assert.match(html, /getElementById\('bgVerBadge'\)\.textContent = 'v17\.8\.54'/, 'HTML paints the version immediately');
+assert.match(html, /getElementById\('bgVerBadge'\)\.textContent = 'v18\.0\.8'/, 'HTML paints the version immediately');
 const vHtml = (html.match(/bgVerBadge'\)\.textContent = 'v([\d.]+)'/) || [])[1];
 const vWorker = (worker.match(/var APP_VER\s*=\s*["']([^"']+)/) || [])[1];
 const vInfo = (versionInfo.match(/version:\s*['"]([^'"]+)/) || [])[1];
@@ -52,10 +52,10 @@ pass('retry, cache-busted reload and SW/cache repair are present');
 
 /* ── 4. 앱 코드가 먼저 요청되고, 두 벌이 함께 돌지 않는다 ───────────────── */
 const headEnd = html.indexOf('</head>');
-const scriptAt = html.indexOf('src="/app.js?v=715"');
+const scriptAt = html.indexOf('src="/app.js?v=809"');
 assert.ok(scriptAt > 0 && scriptAt < headEnd, 'app bundle is requested from <head> (earlier than the end of the document)');
-assert.equal((html.match(/src="\/app\.js\?v=715"/g) || []).length, 1, 'exactly one static module tag (no double download)');
-assert.match(html, /var APP_JS_KEY = '715';/, 'retry key matches the static tag');
+assert.equal((html.match(/src="\/app\.js\?v=809"/g) || []).length, 1, 'exactly one static module tag (no double download)');
+assert.match(html, /var APP_JS_KEY = '809';/, 'retry key matches the static tag');
 assert.match(app, /if\(window\.__APP_RUNNING\)\{ throw new Error\('LIVE증권 already booting'\); \}/, 'a second copy of the bundle aborts instead of double-binding');
 assert.match(app, /if\(window\.__boot && window\.__boot\.started\) window\.__boot\.started\(\);/, 'bundle announces itself as soon as its body runs');
 assert.match(html, /started: function\(\)\{ started = true;/, '__boot.started() clears the watchdog state');

@@ -16309,15 +16309,14 @@ init_store();
 
 // data/version-info.js
 var BUNDLED_VERSION = {
-  version: "18.0.7",
-  releasedAt: "2027-01-01 19:50",
-  notes: [    "🚀 v18.0.7 계좌·종목 미리보기·종목 세부화면 전면 리뉴얼 — 탭바 겹침 근본 수정",
-    "내 계좌 — 거래 계좌 박스 211→133px 슬림(드롭다운+계좌번호 1행 · 수수료 1줄 스트립 · 버튼 36px) · 총자산 23→30px · 평가손익·수익률·예수금 space-between 3열",
-    "종목 미리보기 시트 전면 재설계 — 중복 헤더 제거 · 40px 로고 헤더 · 30px 가격+상태 칩 · 그라데이션 차트·전일종가 점선 · 저가–고가 바 · 3×2 지표 · 딥틸 액션 바",
-    "종목 세부화면 전면 리뉴얼 — 뒤로·로고·종목명·코드/NXT·메모 히어로 · 34px 가격 · 메타 스트립 · 6열 한 줄 액션 툴바 · 4×2 시세 매트릭스 · 3열 거래소 비교 · 1줄 거래 바",
-    "탭바 겹침 수정 — .info-panel overflow:hidden 제거(스티키 64px 밀림 원인) · 헤더 실측 높이 0px 밀착 스티키 · 완전 불투명 배경 · 10개 탭 전수 가림 0",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 808"
-  ]
+  version: "18.0.8",
+  releasedAt: "2027-01-01 21:00",
+  notes: ["📈 v18.0.8 풀스크린 차트 · MTS 2컬럼 주문 화면 리뉴얼",
+    "차트 탭 전체화면 모드 — 100dvh · 헤더·하단 탭바 숨김 · 2줄 종목 헤더 → 탭 → 지표 도구 → 캔버스(400→593px) → 하단 기간 바 + 빠른 주문",
+    "기간 세그먼트 정합 수정 — 10칸 균등 그리드 · 활성 알약이 이웃 글자 밑에 걸치던 버그 제거(버튼 중심 오차 0px)",
+    "주문 화면 초슬림 MTS 헤더 — 276→65px · 1줄 계좌 바 · 컴팩트 탭바 · 좌 호가 / 우 주문 폼 2컬럼(일반|신용 · 시장가 · 수량 · 단가 · 가능수량 · 주문금액 · 매수/매도)",
+    "390×844 첫 화면에 호가·주문 폼·주문금액·매수 버튼 전부 노출(스크롤 0) · 호가 탭 → 단가 즉시 반영 · 주문·잠금·예약 기능 100% 보존",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 809"]
 };
 
 // netlify/functions/version.js
@@ -20380,7 +20379,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.0.7";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.0.8";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20746,7 +20745,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 19:50"; BUNDLED_VERSION.notes = ["🚀 v18.0.7 계좌·종목 미리보기·종목 세부화면 전면 리뉴얼 — 탭바 겹침 근본 수정", "내 계좌 — 거래 계좌 박스 211→133px 슬림(드롭다운+계좌번호 1행 · 수수료 1줄 스트립 · 버튼 36px) · 총자산 23→30px · 평가손익·수익률·예수금 space-between 3열", "종목 미리보기 시트 전면 재설계 — 중복 헤더 제거 · 40px 로고 헤더 · 30px 가격+상태 칩 · 그라데이션 차트·전일종가 점선 · 저가–고가 바 · 3×2 지표 · 딥틸 액션 바", "종목 세부화면 전면 리뉴얼 — 뒤로·로고·종목명·코드/NXT·메모 히어로 · 34px 가격 · 메타 스트립 · 6열 한 줄 액션 툴바 · 4×2 시세 매트릭스 · 3열 거래소 비교 · 1줄 거래 바", "탭바 겹침 수정 — .info-panel overflow:hidden 제거(스티키 64px 밀림 원인) · 헤더 실측 높이 0px 밀착 스티키 · 완전 불투명 배경 · 10개 탭 전수 가림 0", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 808"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 19:50"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 21:00"; BUNDLED_VERSION.notes = ["📈 v18.0.8 풀스크린 차트 · MTS 2컬럼 주문 화면 리뉴얼", "차트 탭 전체화면 모드 — 100dvh · 헤더·하단 탭바 숨김 · 2줄 종목 헤더 → 탭 → 지표 도구 → 캔버스(400→593px) → 하단 기간 바 + 빠른 주문", "기간 세그먼트 정합 수정 — 10칸 균등 그리드 · 활성 알약이 이웃 글자 밑에 걸치던 버그 제거(버튼 중심 오차 0px)", "주문 화면 초슬림 MTS 헤더 — 276→65px · 1줄 계좌 바 · 컴팩트 탭바 · 좌 호가 / 우 주문 폼 2컬럼(일반|신용 · 시장가 · 수량 · 단가 · 가능수량 · 주문금액 · 매수/매도)", "390×844 첫 화면에 호가·주문 폼·주문금액·매수 버튼 전부 노출(스크롤 0) · 호가 탭 → 단가 즉시 반영 · 주문·잠금·예약 기능 100% 보존", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · 캐시 키 809"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 21:00"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

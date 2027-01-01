@@ -9633,6 +9633,7 @@ body.ob-act-lock{overflow:hidden}
 #chartCard .ct-ind{padding-top:0;padding-bottom:8px;overflow-x:auto;overflow-y:hidden;
   scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #chartCard .ct-ind::-webkit-scrollbar{display:none}
+#chartCard .ct-ind .ma-seg,#chartCard .ct-ind .ovlo-seg{flex:0 0 auto}
 #chartCard .ct-top .zoom{margin-left:auto}
 
 /* 기간 세그먼트 — 회색 알약 안의 흰 캡슐 */
@@ -13506,4 +13507,324 @@ html[data-theme="dark"] #stockDetailScreen .d-code .nxt-badge{color:#9AF5E3;back
 @media (max-width:380px){
   #stockDetailScreen .ai-card{padding:11px 10px}
   #stockDetailScreen .ai-card .v{font-size:14px}
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   27. [v18.0.8] 풀스크린 차트 모드 · 기간 세그먼트 정합 · MTS 2컬럼 주문 화면
+   ──────────────────────────────────────────────────────────────────────────────
+   ① 기간 세그먼트(#tfSeg) — 10칸 균등 그리드. 종전에는 버튼이 30px 로 찌그러져
+      (padding 0 12px) 글자가 상자 밖으로 넘쳤고, 활성 알약(흰 원)이 이웃 글자
+      밑에 걸쳐 '30분~60분 사이'에 어정쩡하게 보였다. 버튼 자체가 자기 칸을
+      정확히 채우고 활성 배경도 버튼 자신이 그리므로 정렬이 어긋날 여지가 없다.
+   ② 차트 전체화면 — '차트' 탭이면 body.dt-chart-fs: 상단 헤더·하단 탭바 숨김,
+      100dvh. 2줄 종목 헤더 → 탭 → 지표 도구 → 캔버스(화면을 채움) → 하단
+      기간 바(1분~년)+빠른 주문 버튼.
+   ③ 주문 화면 — 초슬림 2줄 종목 헤더(≈80px) · 1줄 계좌 바 · 컴팩트 탭바 ·
+      좌 호가창(매도호가→현재가→매수호가) / 우 주문 폼 2컬럼.
+      390×844 첫 화면에 헤더·계좌·탭·호가·폼·주문금액·매수 버튼이 전부 들어온다.
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 27-1. 차트 기간 세그먼트 — 10칸 균등 그리드 ─────────────────────────── */
+#chartCard .tf-seg{
+  display:grid!important;grid-template-columns:repeat(10,minmax(0,1fr))!important;
+  align-items:center;gap:0!important;width:100%;max-width:100%;min-width:0;
+  padding:3px!important;border-radius:12px!important;overflow:hidden!important;
+  background:var(--ds-mint-1)!important;border:1px solid var(--ds-mint-line)!important;
+}
+#chartCard .tf-seg button{
+  flex:none!important;display:flex;align-items:center;justify-content:center;
+  width:auto!important;min-width:0!important;height:32px!important;min-height:32px!important;
+  padding:0 1px!important;border-radius:999px!important;border:0!important;margin:0!important;
+  font-size:11px!important;font-weight:800!important;letter-spacing:-.3px;line-height:1;
+  white-space:nowrap!important;overflow:visible;text-align:center;color:var(--ds-sub);
+  background:transparent;box-shadow:none;transition:background .14s,color .14s,box-shadow .14s;
+}
+#chartCard .tf-seg button.on{
+  background:var(--ds-surface)!important;color:var(--ds-ink)!important;
+  box-shadow:0 1px 3px rgba(15,41,35,.14),inset 0 0 0 1px var(--ds-mint-line)!important;
+}
+html[data-theme="dark"] #chartCard .tf-seg button.on{
+  background:rgba(255,255,255,.16)!important;color:#EFFFFB!important;
+  box-shadow:0 1px 4px rgba(0,0,0,.4),inset 0 0 0 1px rgba(110,231,200,.34)!important;
+}
+@media(max-width:360px){ #chartCard .tf-seg button{font-size:10px!important;letter-spacing:-.4px} }
+
+/* ── 27-2. 차트 도구 — 새 구조(상단 지표+도구 / 하단 기간+주문) 공통 ─────── */
+#chartCard .chart-tools{display:flex!important;flex-direction:column!important;align-items:stretch!important;flex-wrap:nowrap!important;gap:0!important;padding:0!important}
+#chartCard .ct-top{display:flex!important;align-items:center!important;gap:6px!important;padding:7px 8px!important;min-width:0;order:1}
+#chartCard .ct-ind{display:flex!important;align-items:center;gap:4px;flex:1 1 auto;min-width:0;padding:0!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#chartCard .ct-ind::-webkit-scrollbar{display:none}
+#chartCard .ct-ind .ma-seg,#chartCard .ct-ind .ovlo-seg{flex:0 0 auto}
+#chartCard .ct-top .zoom{flex:0 0 auto;display:flex;align-items:center;gap:4px;margin-left:0}
+#chartCard .ct-bot{display:flex;align-items:center;gap:6px;padding:6px 8px;min-width:0;order:4}
+#chartCard .ct-order-btn{flex:0 0 auto;display:none;align-items:center;justify-content:center;height:34px;min-height:34px;padding:0 14px;border:0;border-radius:11px;
+  background:linear-gradient(135deg,#0F766E,#0B5E58);color:#fff;font-size:12.5px;font-weight:900;letter-spacing:-.2px;box-shadow:0 6px 14px rgba(15,118,110,.24)}
+html[data-theme="dark"] #chartCard .ct-order-btn{background:linear-gradient(135deg,#6EE7C8,#3EC7A6);color:#04231E}
+#chartCard .ct-order-btn:active{transform:scale(.97)}
+
+/* ── 27-3. 차트 전체화면 모드 (body.dt-chart-fs) ─────────────────────────── */
+html.dt-chart-fs,html.dt-chart-fs body{overflow:hidden!important;height:100%;overscroll-behavior:none}
+body.dt-chart-fs .site-header,body.dt-chart-fs .tabbar,body.dt-chart-fs .site-footer{display:none!important}
+body.dt-chart-fs #view-trade{position:fixed!important;inset:0;z-index:90;display:flex;flex-direction:column;width:100%;height:100dvh;max-width:none;margin:0;padding:0;overflow:hidden;background:var(--ds-bg)}
+body.dt-chart-fs #view-trade[hidden]{display:none!important}
+body.dt-chart-fs #stockDetailScreen{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:100%;padding:0!important;margin:0;max-width:none}
+body.dt-chart-fs #stockDetailScreen .detail-page-heading,
+body.dt-chart-fs #stockDetailScreen .sd-board,
+body.dt-chart-fs #stockDetailScreen .d-glance,
+body.dt-chart-fs #stockDetailScreen .d-toolbar,
+body.dt-chart-fs #stockDetailScreen .sd-meta,
+body.dt-chart-fs #stockDetailScreen .d-src,
+body.dt-chart-fs #stockDetailScreen .sd-memo-top,
+body.dt-chart-fs #stockOrderScreen,
+body.dt-chart-fs #stockDetailScreen .adv-flags,
+body.dt-chart-fs #stockDetailScreen .d-tags{display:none!important}
+body.dt-chart-fs .stock-detail-layout{display:block;margin:0;flex:0 0 auto}
+body.dt-chart-fs #stockDetailScreen .stock-overview-panel{margin:0!important;padding:7px 12px 7px 8px!important;border-radius:0!important;border:0!important;border-bottom:1px solid var(--ds-line)!important;box-shadow:none!important;background:var(--ds-surface)!important}
+body.dt-chart-fs #stockDetailScreen .d-top{display:grid!important;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"back name price" "back code chg";column-gap:8px;row-gap:1px;align-items:center!important}
+body.dt-chart-fs #stockDetailScreen .d-name{grid-area:name;font-size:15.5px!important;letter-spacing:-.4px!important;line-height:1.2}
+body.dt-chart-fs #stockDetailScreen .d-name #dName{gap:5px}
+body.dt-chart-fs #stockDetailScreen .d-name .lgo,body.dt-chart-fs #stockDetailScreen .d-name .logo,body.dt-chart-fs #stockDetailScreen .d-name img{width:22px!important;height:22px!important;flex:0 0 22px!important;border-radius:7px!important}
+body.dt-chart-fs #stockDetailScreen .d-name .mkt-tag{font-size:8.5px!important;padding:1px 4px!important;border-radius:4px!important}
+body.dt-chart-fs #stockDetailScreen .d-code{grid-area:code;font-size:10.5px!important;font-weight:700;color:var(--ds-sub)!important;line-height:1.3;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.dt-chart-fs #stockDetailScreen .d-price{grid-area:price;justify-self:end;margin:0!important;font-size:21px!important;font-weight:900;letter-spacing:-.6px!important;line-height:1.15;font-variant-numeric:tabular-nums}
+body.dt-chart-fs #stockDetailScreen .d-change{grid-area:chg;justify-self:end;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important;font-size:11.5px!important;font-weight:800!important;gap:3px;line-height:1.25;white-space:nowrap}
+body.dt-chart-fs #stockDetailScreen .d-change .arrow{font-size:9px!important}
+body.dt-chart-fs #stockDetailScreen .sd-back{grid-area:back;align-self:center;width:30px!important;height:30px!important;font-size:22px!important;background:var(--ds-surface-2)!important;border:1px solid var(--ds-line)!important;color:var(--ds-ink)!important}
+body.dt-chart-fs #stockDetailScreen .info-panel{flex:1 1 auto!important;min-height:0;display:flex;flex-direction:column;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--ds-surface-2)!important;overflow:hidden!important}
+body.dt-chart-fs #stockDetailScreen .info-tabs{position:static!important;top:auto!important;z-index:auto;flex:0 0 auto;display:flex;flex-wrap:nowrap;align-items:center;gap:2px;
+  margin:0!important;padding:4px 8px!important;border-radius:0!important;border:0!important;border-bottom:1px solid var(--ds-line)!important;
+  background:var(--ds-surface)!important;box-shadow:none!important;overflow-x:auto!important;overflow-y:hidden}
+body.dt-chart-fs #stockDetailScreen .info-tabs button{min-height:32px!important;padding:0 11px!important;font-size:12px!important}
+body.dt-chart-fs #stockDetailScreen #chartHome{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:0!important;margin:0!important;overflow:hidden}
+body.dt-chart-fs #stockDetailScreen #chartCard{flex:1 1 auto;min-height:0;display:flex!important;flex-direction:column;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:var(--ds-surface-2)!important;overflow:hidden}
+body.dt-chart-fs #chartCard .chart-tools{display:contents!important}
+body.dt-chart-fs #chartCard .ct-top{order:1;flex:0 0 auto;padding:5px 8px!important;border-bottom:1px solid var(--ds-line-2);background:var(--ds-surface)}
+body.dt-chart-fs #chartCard .ct-ind{padding:0!important}
+body.dt-chart-fs #chartCard .zoom button{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;border-radius:9px!important}
+body.dt-chart-fs #chartCard .chart-box{order:2;flex:1 1 auto!important;min-height:0;height:auto!important;padding:0 3px!important;border-radius:0!important;overflow:hidden}
+body.dt-chart-fs #chartCard .chart-labels{padding:5px 7px 4px!important;gap:3px 10px!important}
+body.dt-chart-fs #chartCard .chart-labels .chart-legend{gap:4px 10px!important;font-size:11px!important}
+body.dt-chart-fs #chartCard .chart-labels .chart-legend .cl-i b{font-size:11.5px!important}
+body.dt-chart-fs #chartCard .chart-labels .chart-ma{font-size:10.5px!important}
+body.dt-chart-fs #chartCard .chart-src{order:3;flex:0 0 auto;margin:0;padding:2px 8px;font-size:9px;line-height:1.4;color:var(--ds-sub-2)}
+body.dt-chart-fs #chartCard .ct-bot{order:4;flex:0 0 auto;padding:6px 8px calc(8px + env(safe-area-inset-bottom))!important;background:var(--ds-surface)!important;border-top:1px solid var(--ds-line)}
+body.dt-chart-fs #chartCard .ct-bot .tf-seg{flex:1 1 auto;min-width:0;width:auto;order:1!important}
+body.dt-chart-fs #chartCard .ct-bot .ct-order-btn{order:2!important}
+body.dt-chart-fs #chartCard .ct-order-btn{display:inline-flex}
+body.dt-chart-fs #chartCard .chart-hint2{display:none!important}
+@media(min-width:761px){
+  #stockOrderScreen .order-work-tabs{justify-content:flex-start!important}
+  #stockOrderScreen .order-work-tabs button{flex:0 0 auto!important;padding:0 14px!important}
+}
+@media(min-width:900px){
+  body.dt-chart-fs #stockDetailScreen .stock-overview-panel{padding:8px 20px!important}
+  body.dt-chart-fs #stockDetailScreen .d-price{font-size:24px!important}
+  body.dt-chart-fs #stockDetailScreen .info-tabs{padding:5px 14px!important}
+  body.dt-chart-fs #chartCard .ct-bot .tf-seg{flex:0 1 640px!important;margin-left:auto}
+  body.dt-chart-fs #chartCard .ct-bot{padding-left:16px!important;padding-right:16px!important}
+}
+
+/* ── 27-4. 주문 화면 — 초슬림 MTS 헤더 / 계좌 바 / 컴팩트 탭바 ───────────── */
+#stockOrderScreen{max-width:1120px;margin:0 auto;padding:0 0 8px}
+#stockOrderScreen .order-workspace-head.mo-head{display:flex!important;flex-direction:column;gap:1px;margin:0 0 6px!important;padding:5px 8px 6px 6px!important;
+  border:1px solid var(--ds-line)!important;border-radius:15px!important;background:var(--ds-surface)!important;box-shadow:var(--ds-hair)!important}
+#stockOrderScreen .mo-r1{display:flex;align-items:center;gap:4px;min-width:0}
+#stockOrderScreen .order-back{flex:0 0 auto;display:grid;place-items:center;width:26px;height:26px;min-height:26px;padding:0!important;border:0!important;border-radius:50%;background:transparent!important;color:var(--ds-ink);cursor:pointer}
+#stockOrderScreen .order-back span{font-size:23px;line-height:1;color:var(--ds-ink);margin-top:-2px}
+#stockOrderScreen .mo-name{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden}
+#stockOrderScreen .mo-name b{font-size:16px;font-weight:900;letter-spacing:-.5px;color:var(--ds-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+#stockOrderScreen .mo-name span{flex:0 1 auto;min-width:0;font-size:10.5px;font-weight:700;color:var(--ds-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+#stockOrderScreen .mo-chips{flex:0 0 auto;display:flex;align-items:center;gap:4px}
+#stockOrderScreen .mo-chip{height:25px;min-height:25px;padding:0 9px;border:1px solid var(--ds-mint-line);border-radius:8px;background:var(--ds-mint-1);color:#0F766E;font-size:11px;font-weight:900;letter-spacing:-.2px;line-height:1;white-space:nowrap}
+html[data-theme="dark"] #stockOrderScreen .mo-chip{color:#9AF5E3}
+#stockOrderScreen .mo-chip:active{background:var(--ds-mint-2)}
+#stockOrderScreen .mo-r2{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;padding:0 2px 0 4px;overflow:hidden}
+#stockOrderScreen .mo-quote{flex:0 0 auto;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+#stockOrderScreen .mo-quote strong{font-size:22px;font-weight:900;letter-spacing:-.8px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ds-ink)!important}
+#stockOrderScreen .mo-quote strong.up{color:var(--ds-up)!important}
+#stockOrderScreen .mo-quote strong.down{color:var(--ds-down)!important}
+#stockOrderScreen .mo-quote span{font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ds-sub)!important;white-space:nowrap;letter-spacing:-.2px}
+#stockOrderScreen .mo-quote span.up{color:var(--ds-up)!important}
+#stockOrderScreen .mo-quote span.down{color:var(--ds-down)!important}
+#stockOrderScreen .mo-meta{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:9.5px;font-weight:700;color:var(--ds-sub-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}
+#stockOrderScreen .mo-meta-dot{opacity:.55}
+#stockOrderScreen .mo-ex{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:9px;font-weight:900;line-height:1.35;background:var(--ds-mint-1);color:#0F766E;border:1px solid var(--ds-mint-line);white-space:nowrap}
+#stockOrderScreen .mo-ex.uni{background:#1F3A68;color:#fff;border-color:transparent}
+#stockOrderScreen .mo-ex.nxt{background:#F0326E;color:#fff;border-color:transparent}
+#stockOrderScreen .mo-ex.krx{background:#12B5CB;color:#fff;border-color:transparent}
+#stockOrderScreen .mo-ex.hol{background:#FBBF24;color:#4A3300;border-color:transparent}
+html[data-theme="dark"] #stockOrderScreen .mo-ex:not(.uni):not(.nxt):not(.krx):not(.hol){color:#9AF5E3}
+
+/* 1줄 슬림 계좌 바 */
+#stockOrderScreen .mo-acctbar{display:flex;align-items:center;gap:6px;margin:0 0 5px!important;padding:0 8px!important;height:32px;border:1px solid var(--ds-line)!important;border-radius:11px!important;background:var(--ds-surface)!important;overflow:hidden}
+#stockOrderScreen .mo-acctbar .ord-acct{flex:1 1 auto;min-width:0;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important}
+#stockOrderScreen .ord-acct .oa-wrap{display:flex!important;align-items:center;gap:6px;flex-wrap:nowrap!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;border-radius:0!important}
+#stockOrderScreen .ord-acct .oa-wrap label{display:none!important}
+#stockOrderScreen .ord-acct .oa-wrap select{flex:1 1 auto;min-width:0;height:26px;padding:0 20px 0 2px;border:0!important;border-radius:8px;background-color:transparent!important;color:var(--ds-ink)!important;font-size:12.5px;font-weight:800;line-height:1.2;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234A6B64' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 3px center;background-size:13px 13px}
+html[data-theme="dark"] #stockOrderScreen .ord-acct .oa-wrap select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A9CFC6' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>")}
+#stockOrderScreen .ord-acct .oa-no{flex:0 0 auto!important;width:auto!important;margin:0!important;padding:0 0 0 6px;border-left:1px solid var(--ds-line-2);font-size:9.5px!important;font-weight:700;color:var(--ds-sub-2);white-space:nowrap;letter-spacing:-.1px;max-width:42%;overflow:hidden;text-overflow:ellipsis}
+
+/* 컴팩트 탭바 — 밑줄 탭 */
+#stockOrderScreen .order-work-tabs{position:static!important;top:auto!important;z-index:auto;display:flex!important;align-items:center;gap:2px!important;margin:0 0 6px!important;padding:0 2px!important;
+  border:0!important;border-bottom:1px solid var(--ds-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none}
+#stockOrderScreen .order-work-tabs::-webkit-scrollbar{display:none}
+#stockOrderScreen .order-work-tabs button{flex:1 1 0;min-width:0;min-height:32px!important;height:32px!important;padding:0 2px!important;gap:3px;border:0!important;border-bottom:2.5px solid transparent!important;border-radius:0!important;background:transparent!important;
+  color:var(--ds-sub)!important;font-size:12px!important;font-weight:800!important;letter-spacing:-.4px;white-space:nowrap;box-shadow:none!important;display:flex!important;align-items:center;justify-content:center;line-height:1}
+#stockOrderScreen .order-work-tabs button>span{display:none!important}
+#stockOrderScreen .order-work-tabs button.on{color:var(--ds-ink)!important;background:transparent!important;border-bottom-color:var(--ds-ink)!important;box-shadow:none!important}
+#stockOrderScreen .order-work-tabs button.buy-tab.on{color:var(--ds-up)!important;border-bottom-color:var(--ds-up)!important}
+#stockOrderScreen .order-work-tabs button[data-order-tab="sell"].on{color:var(--ds-down)!important;border-bottom-color:var(--ds-down)!important}
+
+/* 패널 · 2컬럼 그리드 */
+#stockOrderScreen .order-content-panel{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
+#stockOrderScreen > .order-content-panel:not(#orderTradePanel){border:1px solid var(--ds-line)!important;border-radius:16px!important;background:var(--ds-surface)!important;overflow:hidden}
+#stockOrderScreen #orderTradePanel{display:flex;flex-direction:column}
+#stockOrderScreen .mo-gate{padding:0!important;margin:0 0 5px!important}
+#stockOrderScreen .mo-gate .tg-free,#stockOrderScreen .mo-gate .tg-open{display:flex!important;align-items:center;gap:5px;height:24px;min-height:0!important;padding:0 8px!important;margin:0!important;border-radius:8px!important;font-size:10px!important;font-weight:800!important;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stockOrderScreen .mo-gate .tg-free span,#stockOrderScreen .mo-gate .tg-open span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#stockOrderScreen .mo-gate .tg-free i{font-size:10px!important}
+#stockOrderScreen .mo-gate .tg-shut{margin:0!important;padding:8px 9px!important;border-radius:10px!important;font-size:10.5px!important;gap:7px!important}
+#stockOrderScreen .mo-gate .tg-shut .tg-ic{font-size:15px!important}
+#stockOrderScreen .mo-gate .tg-shut .tg-t{font-size:11px!important}
+#stockOrderScreen .mo-gate .tg-shut .tg-d{font-size:10px!important;line-height:1.45!important}
+#stockOrderScreen .mo-gate .tg-shut .tg-act button{font-size:10px!important;padding:4px 7px!important}
+#stockOrderScreen #orderLimitLock{margin:0 0 5px!important}
+#stockOrderScreen .mo-hidden-head{display:none!important}
+#stockOrderScreen .order-trade-layout.mo-grid{display:grid!important;grid-template-columns:minmax(0,41%) minmax(0,59%)!important;align-items:stretch;gap:0!important;min-width:0;
+  border:1px solid var(--ds-line)!important;border-radius:16px!important;background:var(--ds-surface)!important;box-shadow:var(--ds-hair)!important;overflow:hidden}
+#stockOrderScreen .mo-grid .order-book-pane{order:0!important}
+#stockOrderScreen .mo-grid .order-config-pane{order:0!important}
+#stockOrderScreen .order-book-pane{min-width:0;padding:0!important;border:0!important;border-right:1px solid var(--ds-line-2)!important;border-radius:0!important;background:var(--ds-surface-2)!important;display:flex;flex-direction:column}
+#stockOrderScreen .order-book-head{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0!important;padding:5px 7px 2px!important}
+#stockOrderScreen .order-book-title h3{font-size:10.5px!important;font-weight:800!important;color:var(--ds-sub);margin:0!important;letter-spacing:0}
+#stockOrderScreen .order-book-title .order-section-kicker{display:none!important}
+#stockOrderScreen .order-book-live{font-size:8.5px!important;padding:1px 5px!important;border-radius:999px;background:var(--ds-mint-1);color:#0F766E;border:0!important;font-weight:800;white-space:nowrap}
+#stockOrderScreen .order-book-body{flex:1 1 auto;min-height:0;padding:0}
+#stockOrderScreen .order-book-body .empty{padding:12px 8px;font-size:10.5px;line-height:1.5;text-align:center;color:var(--ds-sub)}
+#stockOrderScreen .order-book-body .empty b{display:block;font-size:11px;color:var(--ds-ink)}
+#stockOrderScreen .order-book-body .empty span{font-size:9.5px!important}
+
+/* 컴팩트 호가창(.obc) — 매도호가(파랑) → 현재가 → 매수호가(빨강) */
+.obc{display:flex;flex-direction:column;height:100%;min-height:0}
+.obc-lock{padding:0 5px 2px}
+.obc-lock .llk-strip{display:flex;align-items:center;gap:3px;padding:3px 5px;border-radius:7px;font-size:8.5px;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obc-lock .llk-strip.on{background:rgba(217,35,56,.10);color:#C2132B;border:1px solid rgba(217,35,56,.25)}
+.obc-lock .llk-strip.off{background:var(--ds-mint-1);color:#0F766E;border:1px solid var(--ds-mint-line)}
+.obc-head{display:none!important}
+.obc-asks,.obc-bids{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.obc-asks{justify-content:flex-end}
+.obc-asks .obc-r{display:none}
+.obc-asks .obc-r:nth-last-child(-n+5){display:flex}
+.obc-bids .obc-r:nth-child(n+6){display:none}
+.obc-r{position:relative;display:flex;align-items:center;justify-content:space-between;gap:3px;flex:1 1 0;min-height:20px;max-height:32px;padding:0 7px;overflow:hidden;cursor:pointer}
+.obc-r.s{background:linear-gradient(90deg,rgba(29,94,255,.085),rgba(29,94,255,.035))}
+.obc-r.b{background:linear-gradient(90deg,rgba(217,35,56,.08),rgba(217,35,56,.03))}
+html[data-theme="dark"] .obc-r.s{background:linear-gradient(90deg,rgba(105,160,255,.16),rgba(105,160,255,.05))}
+html[data-theme="dark"] .obc-r.b{background:linear-gradient(90deg,rgba(255,110,125,.15),rgba(255,110,125,.05))}
+.obc-r .obc-bar{position:absolute;top:2px;bottom:2px;right:0;height:auto;border-radius:4px;pointer-events:none;font-style:normal}
+.obc-r.s .obc-bar{background:rgba(29,94,255,.14)}
+.obc-r.b .obc-bar{background:rgba(217,35,56,.13)}
+html[data-theme="dark"] .obc-r.s .obc-bar{background:rgba(105,160,255,.24)}
+html[data-theme="dark"] .obc-r.b .obc-bar{background:rgba(255,110,125,.22)}
+.obc-r .obc-p{position:relative;z-index:1;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.25px;white-space:nowrap;line-height:1.2}
+.obc-r.s .obc-p{color:var(--ds-down)}
+.obc-r.b .obc-p{color:var(--ds-up)}
+.obc-r .obc-q{position:relative;z-index:1;font-size:9.5px;font-weight:700;color:var(--ds-sub);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.obc-r:active{filter:brightness(.95)}
+.obc-r.picked{box-shadow:inset 0 0 0 1.5px var(--ds-ink)}
+.obc-r.now .obc-p{text-decoration:underline;text-underline-offset:2px}
+.obc-cur{display:flex;align-items:baseline;justify-content:center;gap:5px;margin:2px 4px;padding:4px 4px;border-radius:9px;background:var(--ds-ink);color:var(--ds-bg);box-shadow:0 4px 10px rgba(15,41,35,.16);overflow:hidden}
+.obc-cur-k{display:none}
+.obc-cur b{font-size:12px;font-weight:900;letter-spacing:-.3px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.obc-cur i{font-style:normal;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;opacity:.85;white-space:nowrap;line-height:1.2}
+.obc-none{padding:6px 7px;font-size:9.5px;color:var(--ds-sub-2);text-align:center}
+
+/* 우측 주문 폼 */
+#stockOrderScreen .mo-form{min-width:0;padding:6px 7px 7px!important;display:flex;flex-direction:column;gap:5px;background:var(--ds-surface)}
+#stockOrderScreen .mo-form .ord-tabs{display:none!important}
+#stockOrderScreen .mo-mode{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2px;border-radius:9px;background:var(--ds-line-2);height:28px;flex:0 0 auto}
+#stockOrderScreen .mo-mode button{height:24px;min-height:24px;border:0;border-radius:7px;background:transparent;color:var(--ds-sub);font-size:11px;font-weight:800;line-height:1;padding:0}
+#stockOrderScreen .mo-mode button.on{background:var(--ds-surface);color:var(--ds-ink);box-shadow:0 1px 3px rgba(15,41,35,.12),inset 0 0 0 1px var(--ds-line)}
+html[data-theme="dark"] #stockOrderScreen .mo-mode{background:#0A1112}
+html[data-theme="dark"] #stockOrderScreen .mo-mode button.on{background:#243637;color:#D9FBF2;box-shadow:inset 0 0 0 1px rgba(110,231,200,.22)}
+#stockOrderScreen .mo-type{display:flex;align-items:center;gap:4px;min-width:0;flex:0 0 auto}
+#stockOrderScreen .mo-type .ot-select{flex:1 1 auto;min-width:0;width:auto!important;height:32px!important;min-height:32px!important;margin:0!important;padding:0 5px 0 8px!important;border:1px solid var(--ds-line)!important;border-radius:9px!important;background:var(--ds-surface-2)!important;color:var(--ds-ink)!important;font-size:11px!important;font-weight:800!important;
+  display:flex!important;align-items:center;justify-content:space-between;gap:3px;white-space:nowrap;overflow:hidden;line-height:1}
+#stockOrderScreen .mo-type .ot-select #otSelText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#stockOrderScreen .mo-type .ot-caret{flex:0 0 auto;font-size:9px;color:var(--ds-sub)}
+#stockOrderScreen .mo-mkt{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 2px;font-size:10.5px;font-weight:800;color:var(--ds-sub);white-space:nowrap;cursor:pointer;user-select:none}
+#stockOrderScreen .mo-mkt input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+#stockOrderScreen .mo-mkt i{display:grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1.5px solid var(--ds-sub-2);background:transparent;font-style:normal;flex:0 0 15px;box-sizing:border-box}
+#stockOrderScreen .mo-mkt input:checked+i{border-color:var(--ds-up);background:var(--ds-up)}
+#stockOrderScreen .mo-mkt input:checked+i::after{content:'✓';font-size:9.5px;font-weight:900;color:#fff;line-height:1}
+#stockOrderScreen .mo-mkt input:checked~span{color:var(--ds-ink)}
+#stockOrderScreen .mo-body{padding:0!important;display:flex;flex-direction:column;gap:5px;min-width:0}
+#stockOrderScreen .mo-field{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0!important}
+#stockOrderScreen .mo-step{display:flex;align-items:stretch;height:34px;border:1px solid var(--ds-line);border-radius:9px;background:var(--ds-surface-2);overflow:hidden}
+#stockOrderScreen .mo-step>button{flex:0 0 28px;width:28px;height:100%;border:0;background:transparent;color:var(--ds-sub);font-size:16px;font-weight:700;line-height:1;display:grid;place-items:center;padding:0}
+#stockOrderScreen .mo-step>button:active{background:var(--ds-mint-1)}
+#stockOrderScreen #qtyDown,#stockOrderScreen #qtyUp,#stockOrderScreen #pxDown,#stockOrderScreen #pxUp{flex:0 0 28px!important;width:28px!important;min-width:0!important;height:100%!important;min-height:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ds-sub)!important;font-size:16px!important;font-weight:700!important;line-height:1!important;padding:0!important;display:grid!important;place-items:center}
+#stockOrderScreen #qtyDown:active,#stockOrderScreen #qtyUp:active,#stockOrderScreen #pxDown:active,#stockOrderScreen #pxUp:active{background:var(--ds-mint-1)!important}
+#stockOrderScreen #qtyInput,#stockOrderScreen #pxInput{height:100%!important;min-height:0!important;font-size:13px!important;font-weight:900!important;border:0!important;border-radius:0!important;background:transparent!important;text-align:right!important;padding:0!important;line-height:1.2}
+#stockOrderScreen .mo-step .mo-in{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:3px;padding:0 4px;border-left:1px solid var(--ds-line-2);border-right:1px solid var(--ds-line-2);background:var(--ds-surface);margin:0}
+#stockOrderScreen .mo-step .mo-in>span{flex:0 0 auto;font-size:9.5px;font-weight:800;color:var(--ds-sub-2);letter-spacing:-.2px}
+#stockOrderScreen .mo-step .mo-in input{flex:1 1 auto;min-width:0;width:100%;height:100%;border:0;background:transparent;text-align:right;font-size:13px;font-weight:900;letter-spacing:-.3px;color:var(--ds-ink);font-variant-numeric:tabular-nums;padding:0;outline:none}
+#stockOrderScreen .mo-step .mo-in input:disabled{opacity:.45}
+#stockOrderScreen .mo-step .mo-in em{flex:0 0 auto;font-style:normal;font-size:9.5px;font-weight:700;color:var(--ds-sub-2)}
+#stockOrderScreen .mo-hint{display:none!important}
+#stockOrderScreen .mo-quick{margin:0!important;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:0!important}
+#stockOrderScreen .qty-quick.mo-quick button{flex:1 1 auto;height:24px!important;min-height:24px!important;border-radius:8px!important;font-size:10px!important;font-weight:800!important;border:1px solid var(--ds-line)!important;background:var(--ds-surface-2)!important;color:var(--ds-sub)!important;padding:0!important;line-height:1}
+#stockOrderScreen .qty-quick.mo-quick button:hover,#stockOrderScreen .qty-quick.mo-quick button.on{background:var(--ds-mint-1)!important;border-color:var(--ds-mint-line)!important;color:#0F766E!important}
+#stockOrderScreen .mo-quick button{height:24px;min-height:24px;padding:0!important;border:1px solid var(--ds-line)!important;border-radius:8px;background:var(--ds-surface-2);color:var(--ds-sub);font-size:10px;font-weight:800;line-height:1}
+#stockOrderScreen .mo-quick button:active{background:var(--ds-mint-1);color:#0F766E}
+#stockOrderScreen .mo-avail{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;font-size:10px;font-weight:700;color:var(--ds-sub-2);line-height:1.2}
+#stockOrderScreen .mo-avail b{font-size:11px;font-weight:800;color:var(--ds-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+#stockOrderScreen .mo-total{display:flex;align-items:center;gap:4px;padding:4px 0 0;border-top:1px dashed var(--ds-line);min-width:0}
+#stockOrderScreen .mo-reset{flex:0 0 22px;width:22px;height:22px;border:1px solid var(--ds-line);border-radius:7px;background:var(--ds-surface-2);color:var(--ds-sub);font-size:12px;line-height:1;display:grid;place-items:center;padding:0}
+#stockOrderScreen .mo-reset:active{background:var(--ds-mint-1);color:#0F766E}
+#stockOrderScreen .mo-total-k{flex:0 0 auto;font-size:10.5px;font-weight:800;color:var(--ds-sub)}
+#stockOrderScreen .mo-total .amt{flex:1 1 auto;min-width:0;text-align:right;font-size:16px;font-weight:900;letter-spacing:-.5px;color:var(--ds-ink)!important;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stockOrderScreen .mo-body .submit{width:100%;height:44px!important;min-height:44px!important;padding:0!important;border:0!important;border-radius:12px!important;font-size:15.5px!important;font-weight:900!important;letter-spacing:-.2px;color:#fff!important;margin:0!important}
+#stockOrderScreen .mo-body .submit.buy{background:linear-gradient(180deg,#ff5a6a,var(--up))!important;box-shadow:0 8px 18px rgba(217,35,56,.22)!important}
+#stockOrderScreen .mo-body .submit.sell{background:linear-gradient(180deg,#4f8bff,var(--down))!important;box-shadow:0 8px 18px rgba(29,94,255,.22)!important}
+#stockOrderScreen .mo-body .submit.locked{opacity:.45;filter:grayscale(.35)}
+#stockOrderScreen .mo-extra{display:none!important}
+#stockOrderScreen .mo-mode-note{font-size:9.5px;line-height:1.45;font-weight:700;color:var(--ds-sub-2);background:var(--ds-surface-2);border:1px solid var(--ds-line);border-radius:8px;padding:4px 6px}
+#stockOrderScreen .mo-mode-note[hidden]{display:none!important}
+#stockOrderScreen .mo-body .pend-box{margin:0;padding:6px 7px;font-size:10.5px;border-radius:9px}
+#stockOrderScreen .pend-box .pb-t{font-size:10.5px;margin-bottom:4px}
+#stockOrderScreen .pend-box .pb-t small{display:block;margin:2px 0 0;font-size:9px;line-height:1.4}
+#stockOrderScreen .pend-box .pb-r{flex-wrap:wrap;gap:4px 5px;font-size:10.5px;padding:4px 0}
+#stockOrderScreen .pend-box .pb-x{font-size:10px;padding:3px 7px}
+
+/* 정정/취소 · 체결/미체결 · 예약내역 패널 — 머리말 슬림 */
+#stockOrderScreen > .order-content-panel > .order-section-heading{padding:11px 12px 9px!important;gap:8px!important}
+#stockOrderScreen > .order-content-panel > .order-section-heading h2{font-size:16px!important;margin:2px 0 0!important}
+#stockOrderScreen > .order-content-panel > .order-section-heading p{display:none!important}
+#stockOrderScreen > .order-content-panel > .order-section-heading .order-mode-pill{padding:4px 7px;font-size:8px}
+#stockOrderScreen .order-list-body{padding:8px 10px 12px!important}
+#stockOrderScreen .order-footnote{margin:8px 0 0!important;font-size:9.5px!important;line-height:1.45}
+
+@media(max-width:360px){
+  #stockOrderScreen .mo-name b{font-size:15px}
+  #stockOrderScreen .mo-quote strong{font-size:21px}
+  #stockOrderScreen .mo-chip{padding:0 7px;font-size:10px}
+  #stockOrderScreen .order-work-tabs button{font-size:11px!important;letter-spacing:-.5px}
+  #stockOrderScreen .mo-step .mo-in>span{display:none}
+  #stockOrderScreen .obc-r .obc-p{font-size:10.5px}
+}
+@media(min-width:900px){
+  #stockOrderScreen{padding-top:4px}
+  #stockOrderScreen .order-workspace-head.mo-head{padding:8px 18px 9px 14px!important}
+  #stockOrderScreen .mo-name b{font-size:18px}
+  #stockOrderScreen .mo-r2{padding-left:4px}
+  #stockOrderScreen .mo-quote strong{font-size:26px}
+  #stockOrderScreen .order-trade-layout.mo-grid{grid-template-columns:minmax(0,340px) minmax(0,1fr)!important}
+  #stockOrderScreen .mo-form{padding:12px 14px 14px!important;gap:8px}
+  #stockOrderScreen .mo-step{height:38px}
+  #stockOrderScreen .mo-body .submit{height:48px!important}
+  #stockOrderScreen .obc-r .obc-p{font-size:12.5px}
+  #stockOrderScreen .obc-r .obc-q{font-size:10.5px}
 }

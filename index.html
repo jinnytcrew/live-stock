@@ -26,7 +26,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-v17-8-1.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=17.8.1">
 <link rel="apple-touch-icon" href="/icon-192-v17-8-1.png">
-<link rel="stylesheet" href="/app.css?v=808">
+<link rel="stylesheet" href="/app.css?v=809">
 <!-- ══ [v17.8.53] 앱 코드(app.js 2MB)를 여기서 먼저 받기 시작한다 ═══════════
      [무엇이 문제였나] 이 태그가 문서 맨 끝에 있어서, 브라우저는 130KB 짜리
      HTML 을 다 읽은 뒤에야 2MB 번들을 달라고 했다. 그동안 입장 화면은 첫
@@ -34,7 +34,7 @@
      사용자에게는 "8%에서 멈춘 화면"으로 보였다.
      [고침] head 에 둔다. type="module" 은 원래부터 지연 실행(파싱 후)이라
      실행 시점은 그대로이고, 받기 시작하는 시점만 앞당겨진다. -->
-<script type="module" src="/app.js?v=808" id="appBootScript"></script>
+<script type="module" src="/app.js?v=809" id="appBootScript"></script>
 </head>
 <body>
 
@@ -272,9 +272,9 @@ body.needs-auth #authGate{z-index:2000001}
        ② app.js 를 받지 못하면 스스로 두 번 더 받아 본다
        ③ 그래도 안 되면 이유와 [다시 시도]를 같은 자리에 보여 준다
        ④ rAF 가 멈춰도 판단이 이어지게 setInterval 감시를 따로 둔다 */
-  var APP_JS_KEY = '808';
+  var APP_JS_KEY = '809';
   var started = false, tries = 0, failNote = '', waitNote = '', fixShown = false;
-  try{ document.getElementById('bgVerBadge').textContent = 'v18.0.7'; }catch(e){}
+  try{ document.getElementById('bgVerBadge').textContent = 'v18.0.8'; }catch(e){}
 
   function showFix(title){
     if(fixShown) return;
@@ -1563,15 +1563,19 @@ body.needs-auth #authGate{z-index:2000001}
       </div>
       <div id="chartHome"><!-- [v4.57] 차트 카드의 원래 자리. 해외 화면에서는 usChartHost 로 옮겨 간다 -->
       <div id="chartCard" hidden>
+        <!-- [v18.0.8] 차트 도구 — 상단: 지표(MA·오버레이)+설정/확대·축소 · 하단: 기간(1분~월)+빠른 주문 -->
         <div class="chart-tools">
           <div class="ct-top">
-            <div class="tf-seg" id="tfSeg"></div>
+            <div class="ct-ind">
+              <div class="ma-seg" id="maSeg"></div>
+              <i class="ct-sep" aria-hidden="true"></i>
+              <div class="ovlo-seg" id="ovloSeg"></div>
+            </div>
             <div class="zoom"><button type="button" class="cc-gear" id="ccGear" title="차트 설정" aria-label="차트 설정"><svg class="gear-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" d="M10.25 5.07L10.57 2.56L13.43 2.56L13.75 5.07L15.66 5.86L17.67 4.31L19.69 6.33L18.14 8.34L18.93 10.25L21.44 10.57L21.44 13.43L18.93 13.75L18.14 15.66L19.69 17.67L17.67 19.69L15.66 18.14L13.75 18.93L13.43 21.44L10.57 21.44L10.25 18.93L8.34 18.14L6.33 19.69L4.31 17.67L5.86 15.66L5.07 13.75L2.56 13.43L2.56 10.57L5.07 10.25L5.86 8.34L4.31 6.33L6.33 4.31L8.34 5.86ZM12 8.95A3.05 3.05 0 1 0 12 15.05A3.05 3.05 0 1 0 12 8.95Z"/></svg></button><button type="button" id="zoomOut" aria-label="줄이기">－</button><button type="button" id="zoomIn" aria-label="늘리기">＋</button><button type="button" id="zoomReset" title="화면 맞춤" aria-label="화면 맞춤">⤢</button></div>
           </div>
-          <div class="ct-ind">
-            <div class="ma-seg" id="maSeg"></div>
-            <i class="ct-sep" aria-hidden="true"></i>
-            <div class="ovlo-seg" id="ovloSeg"></div>
+          <div class="ct-bot">
+            <div class="tf-seg" id="tfSeg"></div>
+            <button type="button" class="ct-order-btn" id="ctOrderBtn" aria-label="이 종목 주문하기"><span>주문</span></button>
           </div>
         </div>
         <!-- [v17.8.3] 가격 정보·이동평균 값·매물대 범례는 캔버스와 분리된 라벨 밴드에 둔다.
@@ -1582,15 +1586,30 @@ body.needs-auth #authGate{z-index:2000001}
     </div>
     </div>
 
-    <div id="stockOrderScreen" class="stock-order-screen" hidden>
-      <div class="order-workspace-head">
-        <button type="button" class="order-back" id="orderBackToDetail"><span aria-hidden="true">‹</span> 종목 상세</button>
-        <div class="order-stock-summary">
-          <div class="order-stock-kicker">DOMESTIC EQUITY · PAPER TRADING</div>
-          <div class="order-stock-main"><div><b id="orderStockName">—</b><span id="orderStockCode">—</span></div>
-            <div class="order-stock-quote"><strong id="orderStockPrice" class="num">—</strong><span id="orderStockChange" class="num">—</span></div></div>
+    <!-- ══ [v18.0.8] 거래·주문 — 미래에셋 MTS 2컬럼 레이아웃 ═════════════════════
+         ① 초슬림 2줄 종목 헤더 ② 1줄 계좌 바 ③ 컴팩트 탭바
+         ④ 좌 호가창(매도호가→현재가→매수호가) / 우 주문 폼(일반|신용·유형·시장가·
+            수량·단가·가능수량·주문금액·매수/매도) — 390×844 첫 화면에 전부 노출 -->
+    <div id="stockOrderScreen" class="stock-order-screen mo-workspace" hidden>
+      <div class="order-workspace-head mo-head">
+        <div class="mo-r1">
+          <button type="button" class="order-back" id="orderBackToDetail" aria-label="종목 상세로 돌아가기" title="종목 상세"><span aria-hidden="true">‹</span></button>
+          <div class="mo-name"><b id="orderStockName">—</b><span id="orderStockCode">—</span></div>
+          <div class="mo-chips">
+            <button type="button" class="mo-chip" id="orderGoBalance">잔고</button>
+            <button type="button" class="mo-chip" id="orderGoDetail">현재가</button>
+          </div>
+        </div>
+        <div class="mo-r2">
+          <div class="mo-quote">
+            <strong id="orderStockPrice" class="num">—</strong>
+            <span id="orderStockChange" class="num">—</span>
+          </div>
+          <div class="mo-meta"><span id="orderStockValue" class="num"></span><span class="mo-meta-dot" aria-hidden="true">·</span><span id="orderStockEx">통합</span></div>
         </div>
       </div>
+
+      <div class="mo-acctbar"><div class="ord-acct" id="ordAcct"></div></div>
 
       <div class="order-work-tabs" id="orderWorkTabs" role="tablist" aria-label="거래 화면 메뉴">
         <button type="button" role="tab" data-order-tab="buy" class="on buy-tab" aria-selected="true"><span>01</span>매수</button>
@@ -1600,47 +1619,56 @@ body.needs-auth #authGate{z-index:2000001}
         <button type="button" role="tab" data-order-tab="reserve" aria-selected="false"><span>05</span>예약내역</button>
       </div>
 
-      <div id="orderTradePanel" class="panel order-content-panel">
-        <div class="order-section-heading"><div><span class="order-section-kicker">PLACE AN ORDER</span><h2 id="orderFormTitle">매수 주문</h2><p>계좌와 주문 조건을 확인한 뒤 모의 주문을 접수하세요.</p></div><span class="order-mode-pill" id="orderModePill">BUY</span></div>
-        <!-- ══ [v17.8.37] 좌측 호가창 · 우측 주문 상세 설정 ═══════════════════════
-             넓은 화면에서는 호가를 보면서 주문 조건을 정하고, 좁은 화면에서는
-             호가가 위·주문이 아래로 자연스럽게 쌓인다(같은 DOM 순서). -->
-        <div class="order-trade-layout">
+      <div id="orderTradePanel" class="panel order-content-panel mo-panel">
+        <div class="tg-wrap mo-gate" id="tradeGate"></div>
+        <div class="limit-lock-box" id="orderLimitLock" hidden></div>
+        <div class="order-trade-layout mo-grid">
           <aside class="order-book-pane" id="orderBookPane" aria-labelledby="orderBookTitle">
             <div class="order-book-head">
-              <div class="order-book-title"><span class="order-section-kicker">ORDER BOOK</span><h3 id="orderBookTitle">호가</h3></div>
+              <div class="order-book-title"><h3 id="orderBookTitle">호가</h3></div>
               <span class="order-book-live" id="orderBookLive">—</span>
             </div>
             <div class="order-book-body" id="orderBookBody"><div class="empty">호가를 불러오는 중…</div></div>
           </aside>
-          <div class="order-config-pane">
-        <div class="ord-acct" id="ordAcct"></div>
-        <div class="ord-tabs" aria-hidden="true"><button class="buy on" data-side="buy" tabindex="-1">매수</button><button class="sell" data-side="sell" tabindex="-1">매도</button></div>
-        <div class="tg-wrap" id="tradeGate"></div>
-        <!-- [v17.8.45] 상·하한가 잠금 안내 — 주문 화면 -->
-        <div class="limit-lock-box" id="orderLimitLock" hidden></div>
-        <div class="ord-body">
-          <div class="order-form-grid">
-            <div class="order-form-main">
-              <button class="ot-select" id="otSelect"><span id="otSelText">KRX · 보통지정가</span><span class="ot-caret">▾</span></button>
-              <div class="field"><div class="lab"><span>주문가격</span><span id="priceHint" class="num"></span></div>
-                <div class="stepper"><button id="pxDown" aria-label="주문가격 낮추기">−</button><input id="pxInput" class="num" inputmode="numeric" aria-label="주문가격"><button id="pxUp" aria-label="주문가격 올리기">+</button><span class="unit">원</span></div></div>
-              <div class="ord-book-note">지정가는 <b>현재가에 닿아야 체결</b>돼요 · 조건에 닿기 전에는 미체결로 대기합니다</div>
-              <div class="field"><div class="lab"><span>주문수량</span><span class="num" id="maxQty"></span></div>
-                <div class="stepper"><button id="qtyDown" aria-label="수량 줄이기">−</button><input id="qtyInput" class="num" value="1" inputmode="numeric" aria-label="주문수량"><button id="qtyUp" aria-label="수량 늘리기">+</button><span class="unit">주</span></div>
-                <div class="qty-quick" id="qtyQuick"><button data-q="10">10%</button><button data-q="25">25%</button><button data-q="50">50%</button><button data-q="100">최대</button></div></div>
+          <div class="order-config-pane mo-form">
+            <div class="order-section-heading mo-hidden-head"><div><h2 id="orderFormTitle">매수 주문</h2></div><span class="order-mode-pill" id="orderModePill">BUY</span></div>
+            <div class="ord-tabs" aria-hidden="true"><button class="buy on" data-side="buy" tabindex="-1">매수</button><button class="sell" data-side="sell" tabindex="-1">매도</button></div>
+            <div class="mo-mode" id="ordModeSeg" role="group" aria-label="주문 방식">
+              <button type="button" data-mode="general" class="on" aria-pressed="true">일반</button>
+              <button type="button" data-mode="credit" aria-pressed="false">신용</button>
             </div>
-            <aside class="order-form-aside">
-              <div class="order-aside-kicker">ORDER SUMMARY</div>
-              <div class="order-summary-line"><span>주문 방향</span><b id="orderSummarySide">매수</b></div>
-              <div class="order-summary-line"><span>주문 가능 수량</span><b id="orderSummaryQty" class="num">—</b></div>
-              <div class="ord-summary"><span>주문금액</span><span class="amt num" id="ordTotal">0원</span></div>
-              <button class="submit buy" id="submitBtn">매수 주문</button>
-              <div class="ord-note">※ 주문 시 계좌 비밀번호 확인 · 로컬 모의 체결(실제 주문 아님)</div>
-            </aside>
-          </div>
-          <div class="pend-box" id="pendBox" hidden></div>
-        </div>
+            <div class="mo-type">
+              <button type="button" class="ot-select" id="otSelect"><span id="otSelText">KRX · 보통지정가</span><span class="ot-caret">▾</span></button>
+              <label class="mo-mkt" for="mktChk"><input type="checkbox" id="mktChk" aria-label="시장가"><i aria-hidden="true"></i><span>시장가</span></label>
+            </div>
+            <div class="ord-body mo-body">
+              <div class="mo-field">
+                <div class="mo-step">
+                  <button type="button" id="qtyDown" aria-label="수량 줄이기">−</button>
+                  <label class="mo-in"><span>수량</span><input id="qtyInput" class="num" value="1" inputmode="numeric" aria-label="주문수량"></label>
+                  <button type="button" id="qtyUp" aria-label="수량 늘리기">+</button>
+                </div>
+                <div class="qty-quick mo-quick" id="qtyQuick"><button type="button" data-q="10">10%</button><button type="button" data-q="25">25%</button><button type="button" data-q="50">50%</button><button type="button" data-q="100">최대</button></div>
+              </div>
+              <div class="mo-field">
+                <div class="mo-step">
+                  <button type="button" id="pxDown" aria-label="주문가격 낮추기">−</button>
+                  <label class="mo-in"><span>단가</span><input id="pxInput" class="num" inputmode="numeric" aria-label="주문가격"><em>원</em></label>
+                  <button type="button" id="pxUp" aria-label="주문가격 올리기">+</button>
+                </div>
+                <div class="mo-hint" id="priceHint" hidden></div>
+              </div>
+              <div class="mo-avail"><span class="mo-avail-k" id="maxQtyLab">원화현금 최대</span><b class="num" id="maxQty">—</b></div>
+              <div class="mo-total">
+                <button type="button" class="mo-reset" id="ordResetBtn" aria-label="주문 초기화" title="주문 초기화">↻</button>
+                <span class="mo-total-k">주문금액</span>
+                <b class="amt num" id="ordTotal">0원</b>
+              </div>
+              <button type="button" class="submit buy" id="submitBtn">매수</button>
+              <div class="mo-extra"><div class="order-summary-line"><span>주문 방향</span><b id="orderSummarySide">매수</b></div><div class="order-summary-line"><span>주문 가능 수량</span><b id="orderSummaryQty" class="num">—</b></div></div>
+              <div class="mo-mode-note" id="ordModeNote" hidden></div>
+              <div class="pend-box" id="pendBox" hidden></div>
+            </div>
           </div>
         </div>
       </div>

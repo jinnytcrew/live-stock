@@ -6775,7 +6775,7 @@ document.addEventListener('click',(e)=>{                       // [v2.5.3] 사�
 {const b=$('cmpBtn');if(b)b.onclick=()=>cmpToggle(selected);}
 {const b=$('dartBtn');if(b)b.onclick=()=>{if(selected)window.open('https://finance.naver.com/item/news_notice.naver?code='+selected,'_blank','noopener');};}
 {const b=$('holdMgBtn');if(b)b.onclick=openHoldGate;}
-{const b=$('sdBack');if(b)b.onclick=()=>{try{ if(_navStack.length)handleBack(); else showView('home'); }catch(e){}};}
+{const b=$('sdBack');if(b)b.onclick=()=>{try{ if(chartFsOn()){ exitChartFs(); return; } if(_navStack.length)handleBack(); else showView('home'); }catch(e){}};}
 /* [v18.0.5] briefTts 배선 삭제 — AI 브리핑 코너와 함께 음성 읽기 버튼을 걷어냈다. */
 {const b=$('stratStatBtn');if(b)b.onclick=openStratStats;}
 {const b=$('monthRptBtn');if(b)b.onclick=openMonthReport;}
@@ -8038,6 +8038,9 @@ function handleBack(){
     if(sp&&!sp.hidden&&stockSideCode){ closeStockSidePanel(); navPush(); return; }
   }catch(e){}
 
+  /* ①-b [v18.0.8] 차트 전체화면 — 뒤로가기 한 번이면 세부화면 일반 레이아웃으로 복귀 */
+  if(chartFsOn()){ exitChartFs(); navPush(); return; }
+
   /* ② 이전 화면으로 */
   if(_navStack.length){
     let prev=_navStack.pop();
@@ -8068,7 +8071,7 @@ function handleBack(){
 try{ navInit(); }catch(e){}
 
 function showView(name){
-  try{return _showView(name);}catch(e){console.error('[showView]',e);}
+  try{ if(name!=='trade'){ try{ setChartFs(false,{noScroll:true}); }catch(e){} } return _showView(name);}catch(e){console.error('[showView]',e);}
   finally{setTimeout(()=>{try{infoTabsSync();}catch(e){}},60);}
 }
 function _showView(name){
@@ -8206,6 +8209,7 @@ function openTrade(code){
      항목이 아예 없었다. 열기 전에 빈 껍데기라도 만들어 둔다. */
   try{ if(!byCode[code])ensureStock(code,'',''); }catch(e){}
   selected=code;userPrice=null;userPriceTouched=false;invExpanded=false;
+  try{ if(chartFsOn())setChartFs(false,{noScroll:true}); }catch(e){}
   const _detailScreen=$('stockDetailScreen'),_orderScreen=$('stockOrderScreen');
   if(_detailScreen)_detailScreen.hidden=false;if(_orderScreen)_orderScreen.hidden=true;
   setTradeHeading('detail');
@@ -16159,15 +16163,48 @@ try{
   });
   window.addEventListener('resize',()=>{try{infoTabsSync();}catch(e){}});
 }catch(e){}
+/* ══ [v18.0.8] 차트 전체화면 모드 ══════════════════════════════════════════
+   종목 세부화면에서 '차트' 탭으로 들어가면 상단 헤더·하단 탭바를 숨기고
+   100dvh 전체화면 차트로 바뀐다(미래에셋 MTS 차트 탭 참고). 뒤로가기·닫기·
+   다른 탭을 고르면 원래 세부화면 레이아웃과 보던 스크롤 위치로 돌아온다. */
+let _chartFsScroll=0;
+function chartFsOn(){ try{ return document.body.classList.contains('dt-chart-fs'); }catch(e){ return false; } }
+function setChartFs(on,opts){
+  opts=opts||{};
+  try{
+    const was=chartFsOn();
+    if(on){
+      const det=$('stockDetailScreen');
+      if(currentView!=='trade'||infoTab!=='chart'||!det||det.hidden||orderScreenOpen())on=false;
+    }
+    if(!!on===was){ if(on){ requestAnimationFrame(()=>requestAnimationFrame(()=>{try{drawChart();}catch(e){}})); } return; }
+    if(on){ _chartFsScroll=window.scrollY||0; document.body.classList.add('dt-chart-fs'); }
+    else{ document.body.classList.remove('dt-chart-fs'); }
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      try{
+        if(on){ window.scrollTo(0,0); drawChart(); }
+        else if(!opts.noScroll){ window.scrollTo(0,_chartFsScroll||0); }
+        else { /* 주문 화면 등 다른 화면이 스크롤을 정한다 */ }
+      }catch(e){}
+    }));
+  }catch(e){}
+}
+function exitChartFs(){
+  if(!chartFsOn())return;
+  const sb=document.querySelector('#stockDetailScreen .info-tabs button[data-info="summary"]');
+  if(sb){ try{sb.click();}catch(e){ setChartFs(false); } } else setChartFs(false);
+}
 function renderInfo(){
   try{ infoTabsSync(); }catch(e){}
   const el=$('infoBody'),cc=$('chartCard');
   if(infoTab==='chart'){
     if(cc)cc.hidden=false; el.style.display='none';
+    try{ setChartFs(true); }catch(e){}
     requestAnimationFrame(()=>requestAnimationFrame(()=>drawChart()));
     return;
   }
   if(cc)cc.hidden=true; el.style.display='';
+  try{ setChartFs(false); }catch(e){}
   if(infoTab==='sise'){renderSise(el);return;}
   if(infoTab==='asking'){renderAsking(el);obStart();return;}   /* [v9.81] 호가 */
   if(infoTab==='backtest'){renderSimBt(el);return;}            /* [v9.88] 백테스트 */
@@ -17972,6 +18009,34 @@ function obUnavailableWhy(d,code){
 function orderBookOn(){
   try{ return !!(orderScreenOpen()&&selected&&(orderWorkspaceTab==='buy'||orderWorkspaceTab==='sell')); }catch(e){ return false; }
 }
+/* ══ [v18.0.8] 거래 화면 전용 컴팩트 호가창 — 미래에셋 MTS 2컬럼 좌측 ════════
+   매도호가(위·파란 톤/잔량 바) → 현재가 강조 박스 → 매수호가(아래·빨간 톤)를
+   좁은 칸(≈40%)에 맞춰 그린다. 행은 .ob-r 로 두어 탭 시 applyBookPrice 가
+   그대로 동작하고, DOM 순서는 기존(매도 전체 → 매수 전체)과 같아 bindObRows 색인도
+   어긋나지 않는다. 깊이가 5단을 넘으면 가까운 5단만 CSS 로 보여 준다. */
+function orderBookCompactHtml(d,px,pc,code){
+  const nowPx=(d.price!=null?d.price:px);
+  const sells=(d.sell||[]), buys=(d.buy||[]);
+  const row=(x,side)=>`<div class="ob-r obc-r ${side}" data-p="${x.p}">
+      <i class="obc-bar" aria-hidden="true" style="width:${Math.max(0,Math.min(100,+x.r||0))}%"></i>
+      <b class="obc-p num">${KRW(x.p)}</b>
+      <span class="obc-q num">${obFmtQ(x.q)}</span>
+    </div>`;
+  const curRate=(nowPx!=null&&pc)?((nowPx-pc)/pc*100):null;
+  const curDir=(nowPx!=null&&pc)?dirOf(nowPx-pc):'flat';
+  const lkBox=limitLockBoxHtml(limitLockOf(code,px),'book');
+  return `<div class="obc">
+    ${lkBox?`<div class="obc-lock">${lkBox}</div>`:''}
+    <div class="obc-head"><span>호가</span><span>잔량</span></div>
+    <div class="obc-asks">${sells.length?sells.map(x=>row(x,'s')).join(''):'<div class="obc-none">매도호가 없음</div>'}</div>
+    <div class="obc-cur ${curDir}">
+      <span class="obc-cur-k">현재가</span>
+      <b class="num">${nowPx!=null?KRW(nowPx):'—'}</b>
+      <i class="num">${curRate==null?'—':(curRate>0?'+':'')+curRate.toFixed(2)+'%'}</i>
+    </div>
+    <div class="obc-bids">${buys.length?buys.map(x=>row(x,'b')).join(''):'<div class="obc-none">매수호가 없음</div>'}</div>
+  </div>`;
+}
 function renderOrderBook(){
   const el=$('orderBookBody'); if(!el)return;
   const live=$('orderBookLive');
@@ -18009,7 +18074,7 @@ function renderOrderBook(){
     setLive('대기'); return;
   }
   const px=livePx(code,null), pc=d.prevClose;
-  el.innerHTML=obBookHtml(d,px,pc,{hint:'호가를 누르면 주문가격 칸에 들어갑니다',code});
+  el.innerHTML=orderBookCompactHtml(d,px,pc,code);
   bindObRows(el,d);
   const ago=Math.max(0,Math.round((Date.now()-(d.at||Date.now()))/1000));
   setLive(ago<4?'LIVE · 방금':`LIVE · ${ago}초 전`);
@@ -18026,9 +18091,9 @@ function paintBookLive(code){
     if(b&&b.length){ const last=b[b.length-1];
       /* [v17.8.54] 호가 세로줄 끝의 현재가 표시도 틱 모션 — 호가창을 보고 있어도
          "지금도 체결이 들어오고 있다"가 보이게. */
-      const _d=tkEl(last,px);
-      last.textContent=KRW(px);
-      tkFlash(last,_d); }
+      /* [v18.0.8] 컴팩트 호가창의 현재가 상자(.obc-cur b)도 같은 틱으로 맞춘다 */
+      const cb=el.querySelector('.obc-cur b');
+      if(cb){ const _d2=tkEl(cb,px); cb.textContent=KRW(px); tkFlash(cb,_d2); } }
   }catch(e){}
 }
 /* 호가 탭을 보고 있는 동안만 갱신한다 — 안 보는 화면을 계속 부르지 않는다 */
@@ -21934,12 +21999,13 @@ function syncPriceField(force){
 function syncMaxQty(){const h=holdings.find(x=>x.code===selected);
   /* [v4.5] 수수료까지 감당 가능한 수량만 '가능'으로 표시한다. 예전엔 수수료를 빼먹어
      표시된 최대치를 그대로 주문하면 반드시 '예수금 부족'으로 거절됐다. */
-  if($('maxQty'))$('maxQty').textContent=ordSide==='buy'?'가능 '+KRW(maxBuyQty(getOrderPrice()))+'주':'매도 가능 '+KRW(sellAvail(selected))+'주';
+  const _mql=$('maxQtyLab'); if(_mql)_mql.textContent=ordSide==='buy'?'원화현금 최대':'매도 가능 수량';
+  if($('maxQty'))$('maxQty').textContent=KRW(ordSide==='buy'?maxBuyQty(getOrderPrice()):sellAvail(selected))+'주';
   try{renderPendBox();}catch(e){}
   try{if(orderScreenOpen())renderOrderHeader();}catch(e){}}
 document.querySelectorAll('.ord-tabs button').forEach(b=>b.onclick=()=>{
   ordSide=b.dataset.side;document.querySelectorAll('.ord-tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-  const sub=$('submitBtn');sub.className='submit '+ordSide;sub.textContent=ordSide==='buy'?'매수 주문':'매도 주문';syncPriceField(false);});
+  const sub=$('submitBtn');sub.className='submit '+ordSide;sub.textContent=ordSide==='buy'?'매수':'매도';syncPriceField(false);});
 // 거래소구분 / 주문유형 선택 (SOR·KRX·NXT)
 const ORDER_TYPES={
   SOR:['보통지정가','시장가','최유리지정가','최우선지정가','보통지정가 IOC','시장가 IOC','최유리 IOC','최우선 IOC','보통지정가 FOK','시장가 FOK','최유리 FOK'],
@@ -22214,6 +22280,7 @@ function applyOrderType(){
   ordType=isMarketType(ordTypeName)?'market':'limit';
   const av=availableExchanges();
   $('otSelText').textContent=(av.length>1?ordExchange+' · ':'KRX · ')+ordTypeName;
+  try{ const mk=$('mktChk'); if(mk)mk.checked=(ordType==='market'); }catch(e){}
   try{renderTradeGate();}catch(e){}
   const inp=$('pxInput');inp.disabled=ordType==='market';inp.style.opacity=ordType==='market'?.55:1;
   /* [v17.8.43] 시장가로 바꾸면 지정가 편집값은 의미가 없다 — 그때만 현재가로 되돌린다 */
@@ -22292,6 +22359,48 @@ $('qtyUp').onclick=()=>setQty(getQty()+1);$('qtyDown').onclick=()=>setQty(Math.m
 $('qtyInput').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9,]/g,'');updateOrderTotal();});
 $('qtyQuick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const r=+b.dataset.q/100;
   if(ordSide==='buy')setQty(Math.floor(maxBuyQty(getOrderPrice())*r));else{setQty(Math.floor(sellAvail(selected)*r));}});
+/* ══ [v18.0.8] MTS 주문 폼 — 시장가 토글 · 주문 초기화 · 일반|신용 세그먼트 ═══ */
+try{
+  const mk=$('mktChk');
+  if(mk)mk.addEventListener('change',e=>{
+    try{
+      ordTypeName=e.target.checked?'시장가':'보통지정가';
+      applyOrderType();
+      toast('ok',e.target.checked?'시장가 주문':'지정가 주문',e.target.checked?'최우선 호가로 즉시 체결을 시도합니다':'단가를 직접 정합니다');
+    }catch(err){}
+  });
+  const rb=$('ordResetBtn');
+  if(rb)rb.addEventListener('click',()=>{
+    try{
+      userPrice=null; userPriceTouched=false;
+      const qi=$('qtyInput'); if(qi)qi.value='1';
+      try{ ordModeSet('general'); }catch(e){}
+      applyOrderType(); syncPriceField(true); updateOrderTotal();
+      toast('ok','주문 초기화','수량 1주 · 현재가 기준으로 되돌렸습니다');
+    }catch(err){}
+  });
+  const goBal=$('orderGoBalance'); if(goBal)goBal.addEventListener('click',()=>{ try{ setChartFs(false,{noScroll:true}); showView('account'); }catch(e){} });
+  const goDet=$('orderGoDetail'); if(goDet)goDet.addEventListener('click',()=>{ try{ closeOrderScreen(); }catch(e){} });
+  const ctOrd=$('ctOrderBtn'); if(ctOrd)ctOrd.addEventListener('click',()=>{ try{ openOrderScreen(selected,'buy'); }catch(e){} });
+}catch(e){}
+/* 일반 | 신용 — 신용 주문 엔진은 이 모의투자에 없으므로 선택하면 그 사실을 밝히고
+   주문은 일반으로 접수한다(없는 기능을 있는 척하지 않는다). */
+let ordMode='general';
+function ordModeSet(m){
+  ordMode=(m==='credit')?'credit':'general';
+  document.querySelectorAll('#ordModeSeg button').forEach(b=>{const on=b.dataset.mode===ordMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
+  const note=$('ordModeNote');
+  if(note){
+    if(ordMode==='credit'){
+      const sf=(typeof stockFlags!=='undefined'&&stockFlags[selected])||{};
+      const mg=(sf.margin!=null&&isFinite(+sf.margin))?+sf.margin:null;
+      note.textContent='신용거래는 이 모의투자에서 제공되지 않아 일반 주문으로 접수됩니다'+(mg!=null?` · 이 종목 위탁증거금 ${mg}%`:'');
+      note.hidden=false;
+    } else note.hidden=true;
+  }
+  try{ renderOrderHeader(); }catch(e){}
+}
+try{ document.querySelectorAll('#ordModeSeg button').forEach(b=>b.addEventListener('click',()=>{ try{ ordModeSet(b.dataset.mode); }catch(e){} })); }catch(e){}
 
 /* 주문 → 계좌 비밀번호 → 체결 */
 let pendingOrder=null,pwBuf='',pwAlt=null;
@@ -22390,6 +22499,7 @@ function tradeSessionLabel(code){
   return '';
 }
 $('submitBtn').onclick=()=>{
+  if(typeof ordMode!=='undefined'&&ordMode==='credit'){ toast('warn','신용 주문 미지원','모의투자에서는 일반 주문으로 접수됩니다'); }
   const s=byCode[selected]||{};if(s.price==null){toast('warn','시세 수신 대기','가격을 받은 뒤 주문하세요');return;}
   if(settings.realHours&&!canTradeNow(s.code)){
     const _st=byCode[s.code];
@@ -22560,14 +22670,20 @@ function renderOrderHeader(){
   const diff=price!=null&&prev?price-prev:0,rate=price!=null&&prev?diff/prev*100:0,dir=dirOf(diff);
   const nm=$('orderStockName'),cd=$('orderStockCode'),px=$('orderStockPrice'),ch=$('orderStockChange');
   if(nm)nm.textContent=nmText(selected);
-  if(cd)cd.textContent=(st.code||selected)+' · '+(st.market||mktCache[String(selected).toUpperCase()]||'KRX');
+  if(cd)cd.textContent=(st.code||selected)+' · '+(st.market||mktCache[String(selected).toUpperCase()]||'KRX')+(function(){try{return nxtCapability(selected)===true?' · NXT':'';}catch(e){return '';}})();
   if(px){px.textContent=price!=null?KRW(price)+'원':'시세 확인 중';px.className='num '+dir;}
-  if(ch){ch.textContent=price!=null&&prev?`${diff>0?'▲':diff<0?'▼':'—'} ${KRW(Math.abs(diff))}원 (${rate>0?'+':''}${rate.toFixed(2)}%)`:'전일 대비 —';ch.className='num '+dir;}
+  if(ch){ch.textContent=price!=null&&prev?`${diff>0?'▲':diff<0?'▼':'—'} ${KRW(Math.abs(diff))} ${rate>0?'+':''}${rate.toFixed(2)}%`:'전일 대비 —';ch.className='num '+dir;}
+  /* [v18.0.8] 헤더 2줄 우측 — 거래대금 · 시세 기준 배지(통합/KRX/NXT) */
+  const val=$('orderStockValue');
+  if(val)val.textContent=(st.value!=null&&st.value>0)?('거래대금 '+KRW(st.value/1e8)+'억'):'';
+  const exb=$('orderStockEx');
+  if(exb){ try{ const b=mktBadgeInfo(selected); exb.textContent=b[0]; exb.className='mo-ex '+b[1]; }catch(e){ exb.textContent='통합'; exb.className='mo-ex'; } }
   const s=$('orderSummarySide');if(s)s.textContent=ordSide==='buy'?'매수':'매도';
   const ql=$('orderSummaryQty');if(ql)ql.textContent=ordSide==='buy'?KRW(maxBuyQty(getOrderPrice()))+'주':KRW(sellAvail(selected))+'주';
 }
 function openOrderScreen(code,tab='buy'){
   if(!code)return;
+  try{ if(chartFsOn())setChartFs(false,{noScroll:true}); }catch(e){}
   if(currentView!=='trade'||selected!==code)openTrade(code);
   const detail=$('stockDetailScreen'),screen=$('stockOrderScreen');
   if(detail)detail.hidden=true;if(screen)screen.hidden=false;
@@ -22597,7 +22713,7 @@ function setOrderWorkspaceTab(tab){
   if(tab==='buy'||tab==='sell'){
     ordSide=tab;
     document.querySelectorAll('.ord-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.side===tab));
-    const submit=$('submitBtn');if(submit){submit.className='submit '+tab;submit.textContent=tab==='buy'?'매수 주문':'매도 주문';}
+    const submit=$('submitBtn');if(submit){submit.className='submit '+tab;submit.textContent=tab==='buy'?'매수':'매도';}
     const title=$('orderFormTitle');if(title)title.textContent=tab==='buy'?'매수 주문':'매도 주문';
     const pill=$('orderModePill');if(pill){pill.textContent=tab==='buy'?'BUY':'SELL';pill.className='order-mode-pill '+tab;}
     const side=$('orderSummarySide');if(side)side.textContent=tab==='buy'?'매수':'매도';
