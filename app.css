@@ -14054,7 +14054,7 @@ html[data-theme="dark"] .ipo-kind{color:#9AF5E3}
   #view-sector .thm-sorts::-webkit-scrollbar{display:none}
   #view-sector .thm-sorts button{width:auto!important;flex:0 0 auto!important;height:34px!important;min-height:34px!important;padding:0 13px!important;font-size:12.5px!important;border-radius:999px!important;white-space:nowrap}
   #view-pro .pro-head>div:first-child{min-width:0}
-  #view-pro .pro-head-r{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
+  #view-pro .pro-head-r{flex-wrap:wrap!important;overflow:visible!important;scrollbar-width:none}
   #view-pro .pro-head-r::-webkit-scrollbar{display:none}
 }
 /* 공모주 스트립 — 긴 가격대도 잘리지 않게 열 비율·글자 크기 조정 */
@@ -14190,8 +14190,10 @@ html[data-theme="dark"] .ipo-kind{color:#9AF5E3}
 #view-pro .pro-head{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px!important;padding:9px 11px!important;margin-bottom:8px!important}
 #view-pro .pro-head>div:first-child{flex:1 1 100%;min-width:0}
 #view-pro .pro-head>div:first-child b{font-size:14px!important}
-#view-pro .pro-head-r{flex:1 1 100%;display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;gap:5px!important;scrollbar-width:none}
+#view-pro .pro-head-r{flex:1 1 100%;display:flex!important;flex-wrap:wrap!important;overflow:visible!important;gap:5px!important;row-gap:5px!important;scrollbar-width:none}
 #view-pro .pro-head-r::-webkit-scrollbar{display:none}
+/* [v18.2.1] 좁은 화면에서 줄바꿈 대신 가로 스크롤로 잘려 '다시 스…'가 되던 문제 —
+   flex-wrap:wrap 으로 전부 화면 안에 보이게 한다(호가·성적·다시 스캔 버튼 잘림 0). */
 #view-pro .pro-head-r>*{flex:0 0 auto!important;height:30px!important;min-height:30px!important;font-size:11.5px!important}
 #view-pro .surge-strats{gap:6px!important}
 #view-pro .ss-card{padding:8px 10px!important;border-radius:14px!important;min-height:0!important}
@@ -14370,9 +14372,31 @@ html[data-theme="dark"] .wn-art .s-dn{fill:#5B93FF}
   font-size:12px;font-weight:900;letter-spacing:.14em;color:#fff;background:linear-gradient(135deg,#12C8A8,#0B8E75);
   box-shadow:0 8px 20px rgba(12,154,128,.32)}
 .wn-cover-hi{margin-top:12px;font-size:clamp(13px,3.2vw,15.5px);font-weight:800;color:var(--wn-teal);letter-spacing:-.015em}
-.wn-cover h1{margin:6px 0 2px;font-size:clamp(40px,10vw,58px);font-weight:900;letter-spacing:-.05em;color:var(--wn-ink);line-height:1.02}
-.wn-cover-sub{margin-top:2px;font-size:clamp(15px,3.8vw,19px);font-weight:800;color:var(--wn-ink);letter-spacing:-.025em}
-.wn-cover-en{margin-top:8px;font-size:11.5px;font-weight:800;letter-spacing:.22em;color:var(--wn-teal)}
+/* [v18.2.1] 커버 타이포 재배치 — '환영합니다'는 작은 서브 인사말(15~17px·연한 톤),
+   'LIVE 증권 2세대 리뉴얼'이 가장 큰 메인 히어로 헤드라인(모바일 28~32px · 데스크톱 40px). */
+.wn-cover h1{margin:8px 0 4px;font-size:clamp(15px,3.9vw,17px);font-weight:700;letter-spacing:-.012em;color:var(--wn-sub);line-height:1.3}
+.wn-cover-sub{margin-top:0;font-size:clamp(28px,7.6vw,40px);font-weight:900;letter-spacing:-.045em;color:var(--wn-ink);line-height:1.12;word-break:keep-all;text-wrap:balance}
+.wn-cover-en{margin-top:10px;font-size:11.5px;font-weight:800;letter-spacing:.22em;color:var(--wn-teal)}
+/* ── [v18.2.1] 실제 리뉴얼 화면 캡처 — 폰/태블릿 목업 프레임 ─────────────────
+   추상 SVG 일러스트를 전부 걷어내고, 진짜 화면을 기기 베젤 안에 넣어 보여 준다.
+   사진은 assets/whatsnew/*.webp(각 60KB 이하 · loading=lazy). */
+.wn-shot{display:flex;justify-content:center;width:100%;min-width:0;margin:2px 0 16px;flex:0 0 auto}
+.wn-shot img{display:block;max-width:100%;height:auto}
+.wn-shot-phone{width:min(212px,56%)}
+.wn-shot-phone img{border-radius:26px;border:5px solid #0C2A25;background:#0C2A25;
+  box-shadow:0 20px 44px rgba(3,40,33,.26),0 0 0 1px rgba(3,40,33,.10)}
+html[data-theme="dark"] .wn-shot-phone img{border-color:#0A1A17;background:#0A1A17;box-shadow:0 20px 44px rgba(0,0,0,.5),inset 0 0 0 1px rgba(110,240,210,.16)}
+.wn-shot-wide{width:100%}
+.wn-shot-wide img{width:100%;border-radius:20px;border:5px solid #0C2A25;background:#0C2A25;
+  box-shadow:0 18px 40px rgba(3,40,33,.22)}
+html[data-theme="dark"] .wn-shot-wide img{border-color:#0A1A17;background:#0A1A17;box-shadow:0 18px 40px rgba(0,0,0,.46)}
+.wn-shots-pair{display:flex;justify-content:center;align-items:flex-start;gap:9px;width:100%;min-width:0;margin:2px 0 16px;flex:0 0 auto}
+.wn-shots-pair .wn-shot-phone{flex:1 1 0;width:auto;max-width:168px;margin:0}
+.wn-shots-pair .wn-shot-phone img{border-radius:22px;border:4px solid #0C2A25}
+/* 실화면 부분 확대(디테일) 카드 — 베젤 없이 화면 조각을 둥근 카드로 */
+.wn-shot-detail{width:min(322px,86%)}
+.wn-shot-detail img{width:100%;border-radius:18px;border:1px solid var(--wn-line);background:var(--wn-soft);box-shadow:0 16px 36px rgba(3,40,33,.16)}
+html[data-theme="dark"] .wn-shot-detail img{box-shadow:0 16px 36px rgba(0,0,0,.42)}
 .wn-start{appearance:none;border:0;margin-top:18px;width:min(340px,100%);padding:15px 22px;border-radius:16px;cursor:pointer;
   font-family:inherit;font-size:16px;font-weight:900;letter-spacing:-.01em;color:#fff;
   background:linear-gradient(135deg,#16CFAF,#0B947B);box-shadow:0 14px 30px rgba(12,154,128,.34)}
@@ -14396,6 +14420,24 @@ html[data-theme="dark"] .wn-art .s-dn{fill:#5B93FF}
   .wn-slide{padding:6px 18px 14px}
   .wn-brand i{display:none}
   .wn-dots{display:none}
+}
+/* [v18.2.1] 데스크톱(≥720px) — 실화면 목업은 왼쪽, 설명은 오른쪽 2컬럼으로 */
+@media (min-width:720px){
+  .wn-slide:not(.wn-cover){display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;
+    column-gap:30px;align-content:center;align-items:center;justify-items:start}
+  .wn-slide:has(.wn-shot-wide){grid-template-columns:minmax(0,430px) minmax(0,1fr)}
+  .wn-slide:has(.wn-shot-detail){grid-template-columns:minmax(0,330px) minmax(0,1fr)}
+  .wn-slide:has(.wn-shots-pair){grid-template-columns:minmax(0,372px) minmax(0,1fr)}
+  .wn-slide:not(.wn-cover)>*{margin-top:0;margin-bottom:0}
+  .wn-slide:not(.wn-cover)>.wn-shot,.wn-slide:not(.wn-cover)>.wn-shots-pair{grid-column:1;grid-row:1/span 5;align-self:center;justify-self:center;margin:0}
+  .wn-slide:not(.wn-cover)>.wn-shot-phone{width:min(236px,100%)}
+  .wn-slide:not(.wn-cover)>.wn-shot-detail{width:min(330px,100%)}
+  .wn-slide:not(.wn-cover)>:not(.wn-shot):not(.wn-shots-pair){grid-column:2;justify-self:start}
+  .wn-slide:not(.wn-cover)>.wn-eyebrow{grid-row:1}
+  .wn-slide:not(.wn-cover)>.wn-h{grid-row:2;margin:6px 0 10px}
+  .wn-slide:not(.wn-cover)>.wn-p{grid-row:3}
+  .wn-slide:not(.wn-cover)>.wn-tags{grid-row:4;margin-top:16px}
+  .wn-slide:not(.wn-cover)>.wn-last{grid-row:5;justify-self:stretch;width:100%;margin-top:18px}
 }
 @media (prefers-reduced-motion:reduce){ .wn-gate,.wn-box,.wn-track{transition:none} }
 
@@ -14764,3 +14806,19 @@ html[data-theme="dark"] .g2-fo-hero{background:radial-gradient(120% 130% at 100%
 #sectorMktTabs>button{flex:0 0 auto!important;min-height:34px;padding:8px 16px!important;font-size:12px!important}
 .g2-sec-head{display:flex;flex-direction:column;gap:6px;margin-bottom:2px}
 .g2-sec-head>.g2-seg{margin-bottom:6px}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   [v18.2.1] 해외주식 · 고급 서비스 미세 잘림 2건
+   ══════════════════════════════════════════════════════════════════════════ */
+/* ① 해외주식 마켓 클록 — 첫 조각 'ATS'(60/1440분 ≈ 4%)는 폭이 13px 남짓이라
+   가운데 정렬하면 라벨이 트랙 왼쪽 밖으로 삐져나와 왼쪽으로 쏠려 보였다.
+   첫 조각 라벨만 왼쪽 정렬 + 안쪽 여백으로 시각표의 시작점(아래 10:00 눈금)과
+   나란히 앉힌다. 나머지 조각(데이·프리·정규장·애프터)은 그대로 가운데 정렬. */
+.uz-seg.ats{justify-content:flex-start!important}
+.uz-seg.ats i{margin-left:4px}
+@media (max-width:420px){
+  .uz-seg.ats i{margin-left:3px}
+}
+/* ② 고급 서비스 '실시간 급등주 예측' 툴바 — [다시 스캔] 이 가로 스크롤 밖으로 잘려
+   '다시 스…'로 보이던 문제. 위 #view-pro .pro-head-r 규칙을 flex-wrap:wrap 으로
+   바꿔 모든 버튼이 한 화면 안에 들어오게 했다(overflow visible). */

@@ -1,12 +1,14 @@
 var BUNDLED_VERSION = {
-  version: "18.2.0",
-  releasedAt: "2027-01-01 22:30",
-  notes: ["✨ v18.2.0 2세대 — 새 로고 · 에디토리얼 입장 로딩 · 2027 업그레이드 쇼케이스 · 전 메뉴 전면 리빌딩",
-    "새 앱 아이콘 — 프리즘 L 모노그램 + 상승 캔들 · 입장 로딩 2세대(라이트 오로라/다크 옵시디언, 에디토리얼 키노트, 카드형 진행 독)",
-    "2027 새해 맞이 업그레이드 안내 쇼케이스 — 인트로 커버 + 10장 슬라이드(스와이프·이전/다음·도트·1/10 카운터) · 부팅 후 1회 자동 · 설정에서 다시 보기",
-    "해외주식 KPI 3칸 스트립·MTS 종목 행 · 주도 섹터 TOP3 스트립·게이지 랭킹 · 멤버십 리치 카드·등급 칩 비교·아코디언 FAQ",
-    "클랜 KPI 허브·리더보드 · 친구 검색바·아바타 랭킹 · 이벤트 피처드 배너·세그먼트·카드 · MY 데이터 KPI·게이지·리스트 · MY 포트폴리오 비중 바·히어로 · 고급 서비스 2열 타일 런처",
-    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · backdrop-filter 0 · 캐시 키 811 · SW v10.77"]
+  version: "18.2.1",
+  releasedAt: "2027-01-01 23:05",
+  notes: [
+    "🎯 v18.2.1 — 쇼케이스 실화면 교체 · 입장 로딩·커버 타이포 조정 · 미세 잘림 2건 수정",
+    "입장 로딩 — '2. New Generation' 확대(모바일 18~20px · 데스크톱 24px, 선명한 민트-틸)",
+    "업그레이드 커버 — '환영합니다'는 작은 서브 인사말로, 'LIVE 증권 2세대 리뉴얼'을 메인 히어로 헤드라인(모바일 28~32px · 데스크톱 40px)으로",
+    "업그레이드 1~10장 — 추상 SVG 일러스트 → 실제 리뉴얼 화면 캡처(폰/태블릿 목업 프레임, WebP · loading=lazy)",
+    "고급 서비스 '실시간 급등주 예측' 툴바 [다시 스캔] 잘림 수정 · 해외주식 마켓 클록 'ATS' 라벨 왼쪽 쏠림 수정",
+    "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · backdrop-filter 0 · 캐시 키 812 · SW v10.78"
+  ]
 };
 
 var __defProp = Object.defineProperty;
@@ -20390,7 +20392,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.0";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.1";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20487,9 +20489,9 @@ var worker_default = {
         prefer_related_applications: false,
         description: "\uC2E4\uC2DC\uAC04 \uC2DC\uC138\uB85C \uC5F0\uC2B5\uD558\uB294 \uAD6D\uB0B4\u00B7\uD574\uC678 \uC8FC\uC2DD \uBAA8\uC758\uD22C\uC790 \u00B7 v" + APP_VER,
         icons: [
-          { src: "/icon-192-v17-8-1.png?v=811", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "/icon-512-v17-8-1.png?v=811", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "/icon-maskable-512-v17-8-1.png?v=811", sizes: "512x512", type: "image/png", purpose: "maskable" }
+          { src: "/icon-192-v17-8-1.png?v=812", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icon-512-v17-8-1.png?v=812", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icon-maskable-512-v17-8-1.png?v=812", sizes: "512x512", type: "image/png", purpose: "maskable" }
         ]
       }, null, 2);
       return new Response(body, { headers: {
@@ -20756,7 +20758,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 22:30"; BUNDLED_VERSION.notes = ["✨ v18.2.0 2세대 — 새 로고 · 에디토리얼 입장 로딩 · 2027 업그레이드 쇼케이스 · 전 메뉴 전면 리빌딩", "새 앱 아이콘 — 프리즘 L 모노그램 + 상승 캔들 · 입장 로딩 2세대 · 카드형 진행 독", "2027 새해 맞이 업그레이드 안내 쇼케이스 — 인트로 커버 + 10장 슬라이드 · 부팅 후 1회 자동 · 설정에서 다시 보기", "전 메뉴 전면 리빌딩 — 해외주식·주도 섹터·멤버십·클랜·친구·이벤트·MY 데이터·MY 포트폴리오·고급 서비스", "KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · backdrop-filter 0 · 캐시 키 811 · SW v10.77"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 21:45"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-01 23:05"; BUNDLED_VERSION.notes = ["🎯 v18.2.1 — 쇼케이스 실화면 교체 · 입장 로딩·커버 타이포 조정 · 미세 잘림 2건 수정", "입장 로딩 — '2. New Generation' 확대(모바일 18~20px · 데스크톱 24px, 선명한 민트-틸)", "업그레이드 커버 — '환영합니다'는 작은 서브 인사말로, 'LIVE 증권 2세대 리뉴얼'을 메인 히어로 헤드라인(모바일 28~32px · 데스크톱 40px)으로", "업그레이드 1~10장 — 추상 SVG 일러스트 → 실제 리뉴얼 화면 캡처(폰/태블릿 목업 프레임, WebP · loading=lazy)", "고급 서비스 '실시간 급등주 예측' 툴바 [다시 스캔] 잘림 수정 · 해외주식 마켓 클록 'ATS' 라벨 왼쪽 쏠림 수정", "디자인·기능·API 계약 유지 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경 · backdrop-filter 0 · 캐시 키 812 · SW v10.78"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-01 23:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

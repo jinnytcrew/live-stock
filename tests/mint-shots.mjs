@@ -16,7 +16,7 @@ const MODE = process.argv[3] || 'full';
 const PREFIX = process.argv[4] || 'mint';
 fs.mkdirSync(OUT, { recursive: true });
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const srv = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
@@ -1566,6 +1566,158 @@ const main = async () => {
     await m.ctx.close();
     fs.writeFileSync(path.join('/workspace/work_v1820', 'v1820-report.json'), JSON.stringify({ R, errors }, null, 1));
     console.log('v1820 QA done');
+  }
+
+
+  if (MODE === 'v1821') {
+    /* ══ [v18.2.1] 쇼케이스 실화면 + 타이포 + 미세 잘림 2건 QA ══════════════ */
+    const DL = '/workspace/downloads';
+    const R = {};
+    V1820_DEMO = true;
+    const wnState = (pg) => pg.evaluate(() => {
+      const g = document.getElementById('wnGate'); const cur = window.__wn ? window.__wn.idx : -1;
+      const sl = document.querySelectorAll('.wn-slide')[cur];
+      const shot = sl ? sl.querySelector('.wn-shot img') : null;
+      return { open: !!g && g.hidden === false, idx: cur, count: (document.getElementById('wnCount') || {}).textContent || '',
+        dots: document.querySelectorAll('.wn-dot').length,
+        h: sl ? (sl.querySelector('.wn-h') || {}).textContent : '', eyebrow: sl ? (sl.querySelector('.wn-eyebrow') || {}).textContent : '',
+        img: shot ? { src: shot.getAttribute('src'), w: shot.naturalWidth, h: shot.naturalHeight, cw: Math.round(shot.getBoundingClientRect().width), ch: Math.round(shot.getBoundingClientRect().height) } : null,
+        nImg: sl ? sl.querySelectorAll('.wn-shot img').length : 0,
+        over: sl ? [...sl.querySelectorAll('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1.5 && !el.closest('svg'); }).length : -1,
+        slideOverX: sl ? (sl.scrollWidth - sl.clientWidth) : -1, slideScrollY: sl ? (sl.scrollHeight - sl.clientHeight) : -1 };
+    });
+    const waitImg = (pg) => pg.waitForFunction(() => {
+      const cur = window.__wn.idx; const sl = document.querySelectorAll('.wn-slide')[cur]; if (!sl) return true;
+      const ims = [...sl.querySelectorAll('.wn-shot img')];
+      return ims.length > 0 && ims.every(i => i.complete);
+    }, null, { timeout: 8000 }).catch(() => { });
+    /* 1) 390 라이트 — 커버 → 1 → 2 → 6 → 10 */
+    const a = await mkCtx({ width: 390, height: 844 }, { theme: 'light', seen: false });
+    await a.pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await a.pg.waitForFunction(() => { const g = document.getElementById('wnGate'); return g && g.hidden === false; }, null, { timeout: 25000 }).catch(() => { });
+    await a.pg.waitForTimeout(520);
+    R.cover390 = await wnState(a.pg);
+    R.coverTypo = await a.pg.evaluate(() => {
+      const q = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { fs: c.fontSize, fw: c.fontWeight, color: c.color, text: e.textContent, w: Math.round(e.getBoundingClientRect().width) }; };
+      return { hi: q('.wn-cover-hi'), h1: q('.wn-cover h1'), sub: q('.wn-cover-sub'), en: q('.wn-cover-en') };
+    });
+    await a.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-whatsnew-cover-390.png') });
+    console.log('WN cover390', JSON.stringify(R.cover390), JSON.stringify(R.coverTypo));
+    await a.pg.click('#wnStart'); await a.pg.waitForTimeout(480);
+    await waitImg(a.pg); await a.pg.waitForTimeout(200);
+    R.slide1 = await wnState(a.pg);
+    console.log('WN slide1', JSON.stringify(R.slide1));
+    const shots390 = [[2, 'live-stock-v1821-whatsnew-slide2-390.png'], [6, 'live-stock-v1821-whatsnew-slide6-390.png'], [10, 'live-stock-v1821-whatsnew-slide10-390.png']];
+    for (const [i, fn] of shots390) {
+      await a.pg.evaluate((k) => window.__wn.go(k), i); await a.pg.waitForTimeout(420); await waitImg(a.pg); await a.pg.waitForTimeout(220);
+      R['slide' + i] = await wnState(a.pg);
+      await a.pg.screenshot({ path: path.join(DL, fn) });
+      console.log('WN slide' + i, JSON.stringify(R['slide' + i]));
+    }
+    /* 전 슬라이드 넘침·이미지 적재 감사 */
+    R.audit = [];
+    for (let i = 0; i <= 10; i++) {
+      await a.pg.evaluate((k) => window.__wn.go(k), i); await a.pg.waitForTimeout(260);
+      if (i > 0) { await waitImg(a.pg); await a.pg.waitForTimeout(140); }
+      const st = await wnState(a.pg);
+      R.audit.push({ i, over: st.over, x: st.slideOverX, y: st.slideScrollY, nImg: st.nImg, img: st.img ? (st.img.src + ' ' + st.img.w + 'x' + st.img.h + ' cw' + st.img.cw) : '' });
+    }
+    console.log('WN audit', JSON.stringify(R.audit));
+    /* 마지막 장 + 시작하기 → 닫힘 + 저장 */
+    await a.pg.evaluate(() => window.__wn.go(10)); await a.pg.waitForTimeout(300);
+    await a.pg.click('#wnDone'); await a.pg.waitForTimeout(420);
+    R.afterDone = await a.pg.evaluate(() => ({ hidden: document.getElementById('wnGate').hidden, flag: localStorage.getItem('ls_whatsnew_v1820') }));
+    await a.ctx.close();
+    /* 2) 1280 데스크톱 — 커버 · 2컬럼 슬라이드 */
+    const w = await mkCtx({ width: 1280, height: 800 }, { theme: 'light', seen: false });
+    await w.pg.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load' });
+    await w.pg.waitForFunction(() => { const g = document.getElementById('wnGate'); return g && g.hidden === false; }, null, { timeout: 25000 }).catch(() => { });
+    await w.pg.waitForTimeout(520);
+    await w.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-whatsnew-cover-1280.png') });
+    R.w1280 = {};
+    for (const i of [2, 6]) {
+      await w.pg.evaluate((k) => window.__wn.go(k), i); await w.pg.waitForTimeout(460); await waitImg(w.pg); await w.pg.waitForTimeout(260);
+      R.w1280['s' + i] = await wnState(w.pg);
+      await w.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-whatsnew-slide' + i + '-1280.png') });
+    }
+    console.log('WN 1280', JSON.stringify(R.w1280));
+    await w.ctx.close();
+
+    /* 3) 입장 로딩 화면 — app.js 차단 + rAF 정지 후 정적 캡처 */
+    const sp = async (tag, vp, theme) => {
+      const mobile = vp.width < 600;
+      const c = await br.newContext({ viewport: vp, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
+      await c.addInitScript((t) => { try { localStorage.setItem('settings', JSON.stringify({ theme: t })); window.requestAnimationFrame = function () { return 0; }; window.cancelAnimationFrame = function () { }; } catch (e) { } }, theme);
+      const p = await c.newPage();
+      await p.route('**/app.js*', r => r.abort());
+      await p.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'domcontentloaded' }).catch(() => { });
+      await p.waitForTimeout(1100);
+      const info = await p.evaluate(() => {
+        const g = document.getElementById('bootGate'); if (!g) return null;
+        g.classList.remove('gone'); g.style.display = ''; g.style.opacity = '1';
+        const m = document.getElementById('bgMsg'); if (m) m.textContent = '국내·해외 종목 정보를 여는 중';
+        const pc = document.getElementById('bgPct'); if (pc) pc.textContent = '58%';
+        const f = document.getElementById('bgFill'); if (f) f.style.width = '58%';
+        const st = g.querySelectorAll('.bg-step'); if (st[0]) st[0].classList.add('done'); if (st[1]) st[1].classList.add('on');
+        const gg = g.querySelector('.bg-gen'); const gc = gg ? getComputedStyle(gg) : null;
+        return { dark: g.classList.contains('bg-dark'), gen: gg ? gg.textContent : '', genFs: gc ? gc.fontSize : '', genFw: gc ? gc.fontWeight : '', genColor: gc ? gc.color : '', genW: gg ? Math.round(gg.getBoundingClientRect().width) : 0,
+          docW: document.documentElement.scrollWidth, winW: window.innerWidth, ver: (g.querySelector('#bgVerBadge') || {}).textContent };
+      });
+      await p.waitForTimeout(300);
+      await p.screenshot({ path: path.join(DL, `live-stock-v1821-splash-${tag}.png`) });
+      console.log('SPLASH', tag, JSON.stringify(info));
+      R['splash_' + tag] = info;
+      await c.close();
+    };
+    await sp('1280-light', { width: 1280, height: 800 }, 'light');
+    await sp('390-light', { width: 390, height: 844 }, 'light');
+    await sp('390-dark', { width: 390, height: 844 }, 'dark');
+
+    /* 4) 실화면 소스 캡처(390) — 홈 상단(3D 리비) · 환율 마퀴 · 뉴스 + 고급 서비스/해외주식 검증 */
+    const m = await mkCtx({ width: 390, height: 844 }, { theme: 'light', rm: true });
+    await m.pg.addInitScript(() => { try { document.documentElement.classList.add('reduce-motion'); localStorage.setItem('rm', '1'); } catch (e) { } });
+    await boot(m.pg, 'light');
+    await m.pg.waitForTimeout(2600);
+    await m.pg.evaluate(() => { try { window.__diag.showView('home'); } catch (e) { } window.scrollTo(0, 0); });
+    await m.pg.waitForTimeout(2200);
+    await m.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-src-home.png') });
+    try { await m.pg.locator('#fxMarquee').screenshot({ path: path.join(DL, 'live-stock-v1821-src-fx.png') }); console.log('SRC fx ok'); } catch (e) { console.log('fx fail', String(e).slice(0, 120)); }
+    try {
+      await m.pg.evaluate(() => { const el = document.querySelector('#homeNews'); if (el) el.scrollIntoView({ block: 'center' }); });
+      await m.pg.waitForTimeout(700);
+      await m.pg.locator('#homeNews').locator('xpath=ancestor::div[contains(@class,"sec")][1]').screenshot({ path: path.join(DL, 'live-stock-v1821-src-news.png') });
+      console.log('SRC news ok');
+    } catch (e) { console.log('news fail', String(e).slice(0, 120)); }
+    /* 고급 서비스 — [다시 스캔] 잘림 0 실측 */
+    await m.pg.evaluate(() => { try { window.__diag.showView('pro'); } catch (e) { } window.scrollTo(0, 0); });
+    await m.pg.waitForTimeout(2000);
+    R.proFix = await m.pg.evaluate(() => {
+      const b = document.getElementById('surgeRun'); if (!b) return null;
+      const r = b.getBoundingClientRect(); const hr = b.closest('.pro-head-r') || b.parentElement; const hcs = getComputedStyle(hr);
+      const head = b.closest('.pro-head');
+      return { text: b.textContent, left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth, clipped: r.right > window.innerWidth + 0.5 || r.left < -0.5,
+        visibleW: Math.round(r.width), needW: b.scrollWidth, wrap: hcs.flexWrap, bufOverflowX: hcs.overflowX, docW: document.documentElement.scrollWidth, headH: head ? Math.round(head.getBoundingClientRect().height) : 0,
+        pr: Math.round(b.parentElement.getBoundingClientRect().right) };
+    });
+    await m.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-menu-pro.png') });
+    console.log('PRO fix', JSON.stringify(R.proFix));
+    /* 해외주식 — ATS 라벨 정렬 실측 */
+    await m.pg.evaluate(() => { try { window.__diag.showView('us'); } catch (e) { } window.scrollTo(0, 0); });
+    await m.pg.waitForTimeout(2600);
+    R.usFix = await m.pg.evaluate(() => {
+      const tr = document.querySelector('#usHero .uz-track'); const ats = document.querySelector('#usHero .uz-seg.ats'); const i = ats ? ats.querySelector('i') : null;
+      if (!tr || !ats || !i) return null;
+      const t = tr.getBoundingClientRect(), a = ats.getBoundingClientRect(), g = i.getBoundingClientRect();
+      const cs = getComputedStyle(ats), cis = getComputedStyle(i);
+      const dayL = document.querySelector('#usHero .uz-seg.day i');
+      return { trackL: Math.round(t.left), trackR: Math.round(t.right), segL: Math.round(a.left), segW: Math.round(a.width), labL: Math.round(g.left), labR: Math.round(g.right), labW: Math.round(g.width),
+        labInset: Math.round(g.left - t.left), justify: cs.justifyContent, ml: cis.marginLeft, dayL: dayL ? Math.round(dayL.getBoundingClientRect().left) : null, text: i.textContent, docW: document.documentElement.scrollWidth };
+    });
+    await m.pg.screenshot({ path: path.join(DL, 'live-stock-v1821-menu-us.png') });
+    console.log('US fix', JSON.stringify(R.usFix));
+    await m.ctx.close();
+    fs.writeFileSync(path.join('/workspace/work_v1821', 'v1821-report.json'), JSON.stringify({ R, errors }, null, 1));
+    console.log('v1821 QA done');
   }
 
   if (MODE === 'splash') {
