@@ -15861,13 +15861,16 @@ async function renderGlance(){
     body.innerHTML=
       '<div class="dg-lean '+lean[1]+'"><b>'+lean[0]+'</b><span class="num">매수 '+bPct+'% · 매도 '+aPct+'%</span></div>'
      +'<div class="dg-bar"><i class="b" style="width:'+bPct+'%"></i><i class="a" style="width:'+aPct+'%"></i></div>'
+     /* [v18.2.8] 4줄 세로 스택 → .dg-grid — ≥720px 1줄 4칸, 좁은 화면 2×2 컴팩트 그리드 */
+     +'<div class="dg-grid">'
      +'<div class="dg-row"><span class="dg-k">매수 잔량</span><span class="dg-v num">'+KRW(bq)+'<small>주</small></span></div>'
      +'<div class="dg-row"><span class="dg-k">매도 잔량</span><span class="dg-v num">'+KRW(aq)+'<small>주</small></span></div>'
      +'<div class="dg-row"><span class="dg-k">스프레드</span><span class="dg-v num">'
        +(spread!=null?KRW(spread)+'<small>원</small>':'—')+'</span>'
        +(tickN!=null?'<span class="dg-hint">'+tickN+'틱</span>':'')+'</div>'
      +'<div class="dg-row"><span class="dg-k">매수 가능</span><span class="dg-v num'+(canBuy>0?'':' zero')+'">'
-       +KRW(canBuy)+'<small>주</small></span><span class="dg-hint">현재 지정가</span></div>';
+       +KRW(canBuy)+'<small>주</small></span><span class="dg-hint">현재 지정가</span></div>'
+     +'</div>';
   }catch(e){ body.innerHTML='<div class="empty">체결 흐름을 만들지 못했습니다</div>'; }
 }
 
@@ -16085,19 +16088,22 @@ function renderExchangeRow(){
      · NXT 칸 → "매매 일시 중단 + 사유" (예전엔 '체결 없음'으로만 떠서 오류처럼 보였다)
      · 통합 칸 → 해제 전까지 KRX 시세를 그대로 반영 (중단 중 통합가는 KRX가 곧 정답) */
   const _sus=nxtSuspendInfo(selected);
+  /* ══ [v18.2.8] 스트립 아래 안내문 — 일상 세션 문구 삭제 ═══════════════════
+     [사용자 요청] "통합, KRX, NXT 가격 밑에 있는 장마감, 종가기준 저 문구는 필요 없을
+     거니깐 삭제" — '장 마감 · 최종 종가 기준'과 같은 일상 세션 안내(정규장·시간외·
+     KRX 전용)는 그리지 않는다. 그 자리에 남던 흰 띠까지 사라져 카드가 슬림해진다.
+     정말 알아야 하는 예외 상태(NXT 매매 일시 중단 · 거래소 소속 판정 불가)만 남긴다. */
+  const exNote=_sus
+    ?`<div class="ex-note">⛔ <b>${_sus.label}</b> — 넥스트레이드 규정상 NXT 매매가 일시 중단되어, 해제 전까지 <b>통합 시세는 KRX만</b> 반영합니다. 사유 해소 시 자동 복귀합니다.</div>`
+    :cap===null
+      ?`<div class="ex-note">${nxtPending(selected)
+        ?'거래소 소속을 확인하는 중입니다…'
+        :'<b>거래소 소속 신호를 얻지 못했습니다.</b> 추측 대신 표시를 보류합니다. <code>/api/nxtrefresh?run=1</code> 로 갱신하거나, <code>/api/nxtadmin</code> 에 명단을 등록하세요.'}</div>`
+      :'';
   el.innerHTML=EX_DEFS.map(([k,label,cls])=>{
     const q=(k==='unified'&&_sus&&boxes.krx&&boxes.krx.price)?boxes.krx:(boxes[k]||null);
     return exBoxHtml(k,label,cls,q,prev,Object.assign({},state,{sus:_sus,uniFromKrx:(k==='unified'&&!!_sus)}));
-  }).join('')
-    +`<div class="ex-note">${
-      _sus?('⛔ <b>'+_sus.label+'</b> — 넥스트레이드 규정상 NXT 매매가 일시 중단되어, 해제 전까지 <b>통합 시세는 KRX만</b> 반영합니다. 사유 해소 시 자동 복귀합니다.')
-      :cap===null?(nxtPending(selected)
-        ?'거래소 소속을 확인하는 중입니다…'
-        :'<b>거래소 소속 신호를 얻지 못했습니다.</b> 추측 대신 표시를 보류합니다. <code>/api/nxtrefresh?run=1</code> 로 갱신하거나, <code>/api/nxtadmin</code> 에 명단을 등록하세요.')
-      :noNxt?('이 종목은 <b>NXT 미취급(KRX 전용)</b>입니다. '+(nxtRemovedNote(selected)||'넥스트레이드 매매체결대상종목이 아니라')+' 통합 시세에 KRX만 반영됩니다.'+(NXTLIST.asOf?' <span class="ex-asof">명단 기준일 '+NXTLIST.asOf+'</span>':''))
-      :krxRegularOpen()?'KRX 정규장 · 세 시세가 함께 갱신됩니다.'
-      :nxtOnlyWindow()?'KRX 정규장 밖이라 KRX는 전일 종가로 고정됩니다. 실제 체결은 NXT에서 이뤄집니다.'
-      :'장 마감 · 최종 종가 기준'}</div>`;
+  }).join('')+exNote;
 }
 // 종목 대표 시세 = 통합 시세 (없으면 KRX)
 function unifiedQuote(code){

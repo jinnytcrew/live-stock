@@ -1948,6 +1948,107 @@ const main = async () => {
     console.log('v1827 QA done');
   }
 
+  if (MODE === 'v1828') {
+    /* ══ [v18.2.8] 종목 세부화면 상단 메타·스트립·체결 흐름 압축 QA ═══════════════
+       ① 메타 문구가 액션 툴바 오른쪽 한 줄로 (와이드) · 좁은 폭은 위아래 유지
+       ② 통합/KRX/NXT 아래 '장 마감 · 최종 종가 기준' 안내 띠 사라짐
+       ③ 체결 흐름 4지표 — ≥720px 1줄 4칸 · <720px 2×2
+       node tests/mint-shots.mjs /workspace/tmp/v1828 v1828 v1828
+       V1828_FINAL=1 이면 downloads/live-stock-v1828-*.png 로 저장 */
+    const DL = '/workspace/downloads';
+    const FINAL = !!process.env.V1828_FINAL;
+    const R = {};
+    const measure = (pg) => pg.evaluate(() => {
+      const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const q = (s) => document.querySelector(s);
+      const sy = window.scrollY;
+      const hero = q('#stockDetailScreen .stock-overview-panel');
+      const tb = q('#stockDetailScreen .d-toolbar');
+      const meta = q('#stockDetailScreen .sd-meta');
+      const tools = [...document.querySelectorAll('#stockDetailScreen .d-toolbar .d-tool')];
+      const tr = rr(tb), mr = rr(meta), hr = rr(hero), head = rr(q('#stockDetailScreen .d-head')), dtop = rr(q('#stockDetailScreen .d-top')), act = rr(q('#stockDetailScreen .d-actrow'));
+      const metaKids = meta ? [...meta.children].filter(c => !c.hidden && getComputedStyle(c).display !== 'none' && (c.textContent || '').trim()) : [];
+      const metaBg = meta ? getComputedStyle(meta) : null;
+      const exRow = q('#stockDetailScreen .ex-row');
+      const exNote = q('#stockDetailScreen .ex-row .ex-note');
+      const exBoxes = [...document.querySelectorAll('#stockDetailScreen .ex-row > .ex-box')];
+      const matrix = q('#stockDetailScreen .sd-matrix-card');
+      const g = q('#dGlance');
+      const gVisible = !!(g && !g.hidden && getComputedStyle(g).display !== 'none' && g.getBoundingClientRect().height > 0);
+      const grid = q('#dGlance .dg-grid');
+      const cells = grid ? [...grid.children] : [];
+      const cellInfo = cells.map(c => { const k = c.querySelector('.dg-k'), v = c.querySelector('.dg-v'), h = c.querySelector('.dg-hint'); const cr = rr(c), vr = rr(v), hr2 = rr(h); return {
+        w: cr.w, h: cr.h, topAbs: cr.t + sy, k: k ? k.textContent : null, v: v ? v.textContent : null, hint: h ? h.textContent : null,
+        vClipped: v ? v.scrollWidth > v.clientWidth + 1 : null, overRight: (hr2 && cr) ? Math.round(hr2.r - cr.r) : null,
+        valueRow: vr ? Math.round(vr.t - cr.t) : null }; });
+      const gRows = cells.length ? [...new Set(cells.map(c => Math.round(c.getBoundingClientRect().top)))].length : 0;
+      const gCols = cells.length ? [...new Set(cells.map(c => Math.round(c.getBoundingClientRect().left)))].length : 0;
+      const info = rr(q('#stockDetailScreen .info-panel'));
+      const orderBar = rr(q('#stockDetailScreen .detail-trade-actions'));
+      return {
+        vw: innerWidth, docW: document.documentElement.scrollWidth, scrollY: sy,
+        hero: hr, head, dtop, actrow: act, toolbar: tr, meta: mr,
+        metaSameRowAsTools: (tr && mr) ? (mr.t < tr.b && tr.t < mr.b) : null,
+        metaGapFromTools: (tr && mr) ? Math.round(mr.l - tr.r) : null,
+        metaInsideToolbarBox: (tr && mr) ? (mr.l >= tr.l - 1 && mr.r <= tr.r + 1) : null,
+        metaText: meta ? (meta.innerText || '').replace(/\s+/g, ' ').trim() : '',
+        metaKids: metaKids.length, metaClipped: meta ? meta.scrollWidth > meta.clientWidth + 1 : null,
+        metaOverflowX: metaBg ? metaBg.overflowX : null,
+        toolRows: tb ? new Set(tools.map(t => Math.round(t.getBoundingClientRect().top))).size : null,
+        toolClipped: tools.filter(t => { const s = t.querySelector('span'); return s && s.scrollWidth > s.clientWidth + 1; }).map(t => (t.textContent || '').trim()),
+        toolOverflowRight: tb ? tools.filter(t => t.getBoundingClientRect().right > tb.getBoundingClientRect().right + 1).length : null,
+        exRowH: rr(exRow) ? rr(exRow).h : null, exBoxH: exBoxes.length ? rr(exBoxes[0]).h : null,
+        exNote: exNote ? { h: rr(exNote).h, text: (exNote.textContent || '').slice(0, 60) } : null,
+        matrixH: rr(matrix) ? rr(matrix).h : null,
+        matrixBottomAbs: rr(matrix) ? Math.round(rr(matrix).b + sy) : null,
+        orderBarH: orderBar ? orderBar.h : null,
+        glanceVisible: gVisible, glanceH: gVisible ? Math.round(rr(g).h) : 0,
+        glanceTopAbs: gVisible ? Math.round(rr(g).t + sy) : null,
+        gridCols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : null,
+        gridDisplay: grid ? getComputedStyle(grid).display : null,
+        gRows, gCols, cells: cellInfo,
+        rowsH: q('#dGlance .dg-lean') ? Math.round(rr(q('#dGlanceBody')).h) : null,
+        infoTopAbs: info ? Math.round(info.t + sy) : null,
+        heroTopAbs: hr ? Math.round(hr.t + sy) : null,
+        aboveTabs: (info && hr) ? Math.round(info.t + sy - (hr.t + sy)) : null,
+        pageH: Math.round(document.documentElement.scrollHeight),
+        docOverflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    const vps = [
+      ['tablet-1280', { width: 1280, height: 800 }, 'light', true],
+      ['tablet-1100', { width: 1100, height: 800 }, 'light', true],
+      ['tablet-1024', { width: 1024, height: 768 }, 'light', false],
+      ['tablet-900', { width: 900, height: 800 }, 'light', false],
+      ['tablet-768', { width: 768, height: 900 }, 'light', false],
+      ['tablet-1159', { width: 1159, height: 800 }, 'light', false],
+      ['tablet-1160', { width: 1160, height: 800 }, 'light', false],
+      ['tablet-1280-dark', { width: 1280, height: 800 }, 'dark', 'tmp'],
+      ['mobile-390', { width: 390, height: 844 }, 'light', true],
+      ['mobile-360', { width: 360, height: 760 }, 'light', false],
+    ];
+    for (const [tag, vp, theme, save] of vps) {
+      const m = await mkCtx(vp, { theme });
+      await boot(m.pg, theme);
+      await m.pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await m.pg.waitForTimeout(3200);
+      await m.pg.evaluate(() => { document.querySelectorAll('.overlay:not(#authGate):not(#maintOverlay)').forEach(o => { o.hidden = true; }); document.body.classList.remove('menu-open'); window.scrollTo(0, 0); });
+      await m.pg.waitForTimeout(400);
+      await m.pg.evaluate(() => { const h = document.querySelector('#stockDetailScreen .stock-overview-panel'); if (!h) return; const t = h.getBoundingClientRect().top; if (t > 90) window.scrollTo(0, window.scrollY + t - 12); });
+      await m.pg.waitForTimeout(500);
+      R[tag] = await measure(m.pg);
+      if (save) {
+        const p = (save === 'tmp' || !FINAL) ? path.join(OUT, `v1828-${tag}-detail-top.png`) : path.join(DL, `live-stock-v1828-${tag}-detail-top.png`);
+        await m.pg.screenshot({ path: p });
+      }
+      console.log('V1828', tag, JSON.stringify(R[tag]));
+      await m.ctx.close();
+    }
+    fs.mkdirSync('/workspace/tmp/v1828', { recursive: true });
+    fs.writeFileSync(path.join('/workspace/tmp/v1828', FINAL ? 'v1828-report-final.json' : (process.env.V1828_OUT || 'v1828-report-before.json')), JSON.stringify({ R, errors }, null, 1));
+    console.log('v1828 QA done', errors.length ? errors.slice(0, 5) : 'no errors');
+  }
+
   if (MODE === 'splash') {
     for (const [tag, vp] of [['1280', { width: 1280, height: 800 }], ['390', { width: 390, height: 844 }]]) {
       const mobile = vp.width < 600;

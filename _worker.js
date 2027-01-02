@@ -1,11 +1,12 @@
 var BUNDLED_VERSION = {
-  version: "18.2.7",
-  releasedAt: "2027-01-02 12:05",
+  version: "18.2.8",
+  releasedAt: "2027-01-02 12:30",
   notes: [
-    "🎨 v18.2.7 — 종목 세부화면 통합/KRX/NXT 가격 정렬 · 관심~메모 툴바 슬림화",
-    "통합/KRX/NXT 스트립 — 배지(+거래량)와 가격(+등락률)을 한 쌍으로 붙여 가운데 정렬 · 칸 사이는 넓은 여백+세로 구분선 (태블릿 ≥768px)",
-    "관심~메모 6개 버튼 — 모바일 아이콘 24px·최소높이 40px로 축소, 태블릿(≥720px)은 아이콘+라벨 한 줄 인라인 필(30px)로 히어로 카드 높이 축소",
-    "v18.2.6 배포 뒤 추가 요청 반영 · 캐시 키 818 · SW v10.84 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
+    "🎨 v18.2.8 — 종목 세부화면 상단 메타·스트립·체결 흐름 세로 부피 압축",
+    "메타 문구(반도체·증거금 40%·신용 가능·장마감·종가 기준·시각)를 관심~메모 6개 필 버튼 오른쪽으로 — 넓은 화면 한 줄, 좁은 폭은 기존처럼 위아래",
+    "통합/KRX/NXT 가격 아래 '장 마감 · 최종 종가 기준' 안내 띠 삭제 — 스트립 카드 슬림화 (거래 중단·판정 불가 예외 안내만 유지)",
+    "체결 흐름 4지표(매수 잔량·매도 잔량·스프레드·매수 가능) 4줄 → 1줄 4칸(≥720px) · 좁은 화면 2×2 컴팩트 그리드",
+    "v18.2.7 배포 뒤 추가 요청 반영 · 캐시 키 819 · SW v10.85 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
   ]
 };
 
@@ -20576,7 +20577,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.7";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.8";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20942,7 +20943,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 12:05"; BUNDLED_VERSION.notes = ["🎨 v18.2.7 — 종목 세부화면 통합/KRX/NXT 가격 정렬 · 관심~메모 툴바 슬림화", "통합/KRX/NXT 스트립 — 배지(+거래량)와 가격(+등락률)을 한 쌍으로 붙여 가운데 정렬 · 칸 사이는 넓은 여백+세로 구분선 (태블릿 ≥768px)", "관심~메모 6개 버튼 — 모바일 아이콘 24px·최소높이 40px로 축소, 태블릿(≥720px)은 아이콘+라벨 한 줄 인라인 필(30px)로 히어로 카드 높이 축소", "v18.2.6 배포 뒤 추가 요청 반영 · 캐시 키 818 · SW v10.84 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 12:30"; BUNDLED_VERSION.notes = ["🎨 v18.2.8 — 종목 세부화면 상단 메타·스트립·체결 흐름 세로 부피 압축", "메타 문구(반도체·증거금 40%·신용 가능·장마감·종가 기준·시각)를 관심~메모 6개 필 버튼 오른쪽으로 — 넓은 화면 한 줄, 좁은 폭은 기존처럼 위아래", "통합/KRX/NXT 가격 아래 '장 마감 · 최종 종가 기준' 안내 띠 삭제 — 스트립 카드 슬림화 (거래 중단·판정 불가 예외 안내만 유지)", "체결 흐름 4지표(매수 잔량·매도 잔량·스프레드·매수 가능) 4줄 → 1줄 4칸(≥720px) · 좁은 화면 2×2 컴팩트 그리드", "v18.2.7 배포 뒤 추가 요청 반영 · 캐시 키 819 · SW v10.85 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
