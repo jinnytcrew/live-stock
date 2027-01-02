@@ -1884,6 +1884,70 @@ const main = async () => {
     console.log('V1824 ' + JSON.stringify(R));
   }
 
+  if (MODE === 'v1827') {
+    /* ══ [v18.2.7] 종목 세부화면 히어로 카드 QA ══════════════════════════════════
+       ① 통합/KRX/NXT 스트립 — 배지↔가격 간격(붙음) · 가격↔다음 배지 간격(벌어짐) · 세로 구분선
+       ② 관심~메모 툴바 — 높이·히어로 카드 높이 · 한 줄/줄바꿈 · 라벨 잘림 0
+       node tests/mint-shots.mjs /workspace/tmp/v1827 v1827 v1827 */
+    const DL = '/workspace/downloads';
+    const R = {};
+    const measure = (pg) => pg.evaluate(() => {
+      const rr = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const tb = document.querySelector('#stockDetailScreen .d-toolbar');
+      const tools = [...document.querySelectorAll('#stockDetailScreen .d-toolbar .d-tool')];
+      const hero = document.querySelector('#stockDetailScreen .stock-overview-panel');
+      const boxes = [...document.querySelectorAll('#stockDetailScreen .ex-row > .ex-box')];
+      const ex = boxes.map((b, i) => {
+        const badge = b.querySelector('.ex-b'), px = b.querySelector('.ex-px'), ch = b.querySelector('.ex-ch'), v = b.querySelector('.ex-v');
+        const nb = boxes[i + 1] ? boxes[i + 1].querySelector('.ex-b') : null;
+        const br = rr(badge), pr = rr(px), cr = rr(ch), vr = rr(v), nbr = rr(nb), bxr = rr(b);
+        return { cls: (b.className || '').trim(), boxW: bxr ? bxr.w : null, boxH: bxr ? bxr.h : null,
+          badgeToPrice: (br && pr) ? Math.round(pr.l - br.r) : null,
+          priceToNextBadge: (pr && nbr) ? Math.round(nbr.l - pr.r) : null,
+          badgeInset: (br && bxr) ? Math.round(br.l - bxr.l) : null,
+          priceInsetRight: (pr && bxr) ? Math.round(bxr.r - pr.r) : null,
+          badgePriceSameRow: (br && pr) ? (br.t < pr.b && pr.t < br.b) : null,
+          divider: (i > 0 && bxr) ? getComputedStyle(b).borderLeftWidth : null };
+      });
+      return {
+        vw: innerWidth, docW: document.documentElement.scrollWidth,
+        hero: rr(hero), head: rr(document.querySelector('#stockDetailScreen .d-head')),
+        toolbar: rr(tb), toolDir: tools[0] ? getComputedStyle(tools[0]).flexDirection : null,
+        tool: tools.map(t => ({ lab: (t.textContent || '').trim(), w: rr(t).w, h: rr(t).h, ic: rr(t.querySelector('.dt-ic')).w })),
+        toolRows: tb ? new Set(tools.map(t => Math.round(t.getBoundingClientRect().top))).size : null,
+        toolClipped: tools.filter(t => { const s = t.querySelector('span'); return s && s.scrollWidth > s.clientWidth + 1; }).map(t => (t.textContent || '').trim()),
+        ex, exRowH: (rr(document.querySelector('#stockDetailScreen .ex-row')) || {}).h,
+        stats: rr(document.querySelector('#stockDetailScreen .d-stats')),
+        scrollY: window.scrollY,
+      };
+    });
+    for (const [tag, vp, theme, save] of [
+      ['tablet-1280', { width: 1280, height: 800 }, 'light', true],
+      ['tablet-1100', { width: 1100, height: 800 }, 'light', true],
+      ['tablet-1024', { width: 1024, height: 768 }, 'light', false],
+      ['tablet-1280-dark', { width: 1280, height: 800 }, 'dark', false],
+      ['mobile-390', { width: 390, height: 844 }, 'light', true],
+      ['mobile-360', { width: 360, height: 760 }, 'light', false],
+    ]) {
+      const m = await mkCtx(vp, { theme });
+      await boot(m.pg, theme);
+      await m.pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await m.pg.waitForTimeout(2800);
+      await m.pg.evaluate(() => { document.querySelectorAll('.overlay:not(#authGate):not(#maintOverlay)').forEach(o => { o.hidden = true; }); document.body.classList.remove('menu-open'); window.scrollTo(0, 0); });
+      await m.pg.waitForTimeout(300);
+      /* 1024 처럼 히어로가 화면 아래에 걸린 폭에서는 히어로+스트립이 함께 보이게 스크롤 */
+      await m.pg.evaluate(() => { const h = document.querySelector('#stockDetailScreen .stock-overview-panel'); if (!h) return; const t = h.getBoundingClientRect().top; if (t > 90) window.scrollTo(0, window.scrollY + t - 12); });
+      await m.pg.waitForTimeout(500);
+      R[tag] = await measure(m.pg);
+      if (save) await m.pg.screenshot({ path: path.join(DL, `live-stock-v1827-${tag}-detail-top.png`) });
+      console.log('V1827', tag, JSON.stringify(R[tag]));
+      await m.ctx.close();
+    }
+    fs.mkdirSync('/workspace/tmp/v1827', { recursive: true });
+    fs.writeFileSync('/workspace/tmp/v1827/v1827-report.json', JSON.stringify({ R, errors }, null, 1));
+    console.log('v1827 QA done');
+  }
+
   if (MODE === 'splash') {
     for (const [tag, vp] of [['1280', { width: 1280, height: 800 }], ['390', { width: 390, height: 844 }]]) {
       const mobile = vp.width < 600;

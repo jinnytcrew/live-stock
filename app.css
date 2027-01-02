@@ -13361,19 +13361,19 @@ html[data-theme="dark"] #stockDetailScreen .d-change{background:rgba(6,18,16,.5)
 #stockDetailScreen .d-live .dl-ts{font-variant-numeric:tabular-nums}
 html[data-theme="dark"] #stockDetailScreen .d-live{color:var(--ds-sub)!important}
 
-/* 26-5. 액션 툴바 — 6열 한 줄(줄바꿈 0) */
-#stockDetailScreen .d-toolbar{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px!important;margin-top:10px!important;
-  padding:10px 0 0!important;border-top:1px solid var(--ds-mint-line)!important;overflow:visible!important;border-bottom:0!important}
-#stockDetailScreen .d-toolbar .d-tool{width:auto!important;min-width:0!important;margin:0!important;height:auto;min-height:56px;padding:5px 1px 4px!important;
-  display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:3px!important;border:0!important;border-radius:14px!important;
+/* 26-5. 액션 툴바 — 6열 한 줄(줄바꿈 0) · [v18.2.7] 세로 부피 축소(아이콘·패딩·최소높이) */
+#stockDetailScreen .d-toolbar{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px!important;margin-top:6px!important;
+  padding:6px 0 0!important;border-top:1px solid var(--ds-mint-line)!important;overflow:visible!important;border-bottom:0!important}
+#stockDetailScreen .d-toolbar .d-tool{width:auto!important;min-width:0!important;margin:0!important;height:auto;min-height:40px;padding:2px 0!important;
+  display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:2px!important;border:0!important;border-radius:12px!important;
   background:transparent!important;box-shadow:none!important;color:var(--ds-ink);cursor:pointer}
 #stockDetailScreen .d-toolbar .d-tool:hover{background:rgba(255,255,255,.55)!important}
 html[data-theme="dark"] #stockDetailScreen .d-toolbar .d-tool:hover{background:rgba(255,255,255,.06)!important}
-#stockDetailScreen .d-toolbar .d-tool .dt-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;flex:0 0 30px;
-  background:rgba(255,255,255,.78);border:1px solid var(--ds-mint-line);font-style:normal;font-size:14.5px;line-height:1;color:var(--ds-ink);
-  box-shadow:0 3px 8px rgba(40,130,110,.10)}
+#stockDetailScreen .d-toolbar .d-tool .dt-ic{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;flex:0 0 24px;
+  background:rgba(255,255,255,.78);border:1px solid var(--ds-mint-line);font-style:normal;font-size:12px;line-height:1;color:var(--ds-ink);
+  box-shadow:0 2px 5px rgba(40,130,110,.08)}
 html[data-theme="dark"] #stockDetailScreen .d-toolbar .d-tool .dt-ic{background:rgba(255,255,255,.08)}
-#stockDetailScreen .d-toolbar .d-tool span{font-size:11px!important;font-weight:800!important;color:var(--ds-ink)!important;letter-spacing:-.3px;
+#stockDetailScreen .d-toolbar .d-tool span{font-size:10.5px!important;font-weight:800!important;color:var(--ds-ink)!important;letter-spacing:-.3px;
   white-space:nowrap;line-height:1.15;max-width:100%}
 #stockDetailScreen .d-toolbar .d-tool.star-tool.on .dt-ic,#stockDetailScreen .d-toolbar .d-tool.star-tool[aria-pressed="true"] .dt-ic{
   background:linear-gradient(180deg,var(--ds-soft-1),var(--ds-soft-2));border-color:transparent;color:#053B32}
@@ -13382,6 +13382,19 @@ html[data-theme="dark"] #stockDetailScreen .d-toolbar .d-tool .dt-ic{background:
 @media (max-width:380px){
   #stockDetailScreen .d-toolbar{gap:2px!important}
   #stockDetailScreen .d-toolbar .d-tool span{font-size:10px!important;letter-spacing:-.4px}
+}
+/* [v18.2.7] ≥720px 액션 툴바 — 아이콘+라벨 한 줄 인라인 필. 세로로 쌓던 56px 버튼이 30px 필로 줄어 히어로 카드가 낮아진다 */
+@media (min-width:720px){
+  #stockDetailScreen .d-toolbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;
+    gap:6px!important;margin-top:6px!important;padding:8px 0 0!important}
+  #stockDetailScreen .d-toolbar .d-tool{flex:0 0 auto!important;width:auto!important;min-height:0!important;height:30px!important;
+    flex-direction:row!important;gap:4px!important;padding:0 11px 0 5px!important;border-radius:999px!important;
+    background:rgba(255,255,255,.62)!important;border:1px solid var(--ds-mint-line)!important;box-shadow:none!important}
+  html[data-theme="dark"] #stockDetailScreen .d-toolbar .d-tool{background:rgba(255,255,255,.06)!important}
+  #stockDetailScreen .d-toolbar .d-tool:hover{background:#fff!important}
+  html[data-theme="dark"] #stockDetailScreen .d-toolbar .d-tool:hover{background:rgba(255,255,255,.10)!important}
+  #stockDetailScreen .d-toolbar .d-tool .dt-ic{width:20px;height:20px;flex:0 0 20px;font-size:11px;box-shadow:none}
+  #stockDetailScreen .d-toolbar .d-tool span{font-size:11.5px!important;letter-spacing:-.2px!important;line-height:1}
 }
 
 /* 26-6. 시세 매트릭스 + 거래소 비교 스트립 + 1줄 거래 바 */
@@ -14281,16 +14294,24 @@ html[data-theme="dark"] .ipo-kind{color:#9AF5E3}
 }
 
 /* ══ 31. [v18.1.0] ① 태블릿 거래소별 시세(통합/KRX/NXT) 가로 카드 ② 좌측 레일 하단 정비 ══ */
-/* ① ≥768px: 좌측 = 배지 + 거래량 / 우측 = 가격 + 등락률 (2×2 그리드) */
+/* ① ≥768px: [배지/거래량] + [가격/등락률]을 한 쌍으로 붙이고 칸 가운데 정렬 — [v18.2.7]
+      전에는 칸 폭 전체를 좌우 양끝으로 벌려(space-between) 배지와 자기 가격이 170px 떨어지고
+      정작 가격과 다음 칸 배지가 19px로 붙어 보였다(사용자 지적). 이제 쌍은 안쪽 12px,
+      칸 사이는 넓은 여백 + 세로 구분선으로 분리한다. */
 @media (min-width:768px){
-  #view-trade .ex-row{gap:10px!important;padding:14px 16px 8px!important}
-  #view-trade .ex-box{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"b px" "v ch"!important;
-    align-items:center!important;column-gap:12px!important;row-gap:2px!important;min-height:62px!important;padding:11px 14px!important;border-radius:14px!important}
-  #view-trade .ex-box .ex-b{position:static!important;top:auto!important;left:auto!important;grid-area:b;justify-self:start;align-self:end;font-size:10.5px!important;padding:3px 9px!important;border-radius:999px!important;line-height:1.4!important}
-  #view-trade .ex-box .ex-v{grid-area:v;margin:0!important;justify-self:start;align-self:start;max-width:100%;font-size:11.5px!important;font-weight:700;color:var(--ds-sub)!important;text-align:left!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #view-trade .ex-box .ex-px{grid-area:px;margin:0!important;justify-self:end;align-self:end;font-size:22px!important;letter-spacing:-.6px!important;text-align:right!important;white-space:nowrap}
-  #view-trade .ex-box .ex-ch{grid-area:ch;margin:0!important;justify-self:end;align-self:start;justify-content:flex-end!important;font-size:12px!important;white-space:nowrap}
-  #view-trade .ex-box .ex-ch em{font-size:12.5px}
+  #stockDetailScreen .ex-row{gap:0!important;padding:0!important}
+  #stockDetailScreen .ex-row > .ex-box{display:grid!important;grid-template-columns:auto auto!important;grid-template-areas:"b px" "v ch"!important;
+    justify-content:center!important;align-content:center!important;align-items:center!important;
+    column-gap:12px!important;row-gap:2px!important;min-height:62px!important;padding:10px 18px!important;border-radius:0!important}
+  #stockDetailScreen .ex-row .ex-box .ex-b{grid-area:b;position:static!important;justify-self:end!important;align-self:center!important;
+    font-size:10.5px!important;padding:3px 9px!important;border-radius:999px!important;line-height:1.4!important}
+  #stockDetailScreen .ex-row .ex-box .ex-v{grid-area:v;justify-self:end!important;align-self:center!important;margin:0!important;max-width:100%;
+    font-size:11.5px!important;font-weight:700;color:var(--ds-sub)!important;text-align:right!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #stockDetailScreen .ex-row .ex-box .ex-px{grid-area:px;justify-self:start!important;align-self:center!important;margin:0!important;
+    font-size:22px!important;letter-spacing:-.6px!important;text-align:left!important;white-space:nowrap}
+  #stockDetailScreen .ex-row .ex-box .ex-ch{grid-area:ch;justify-self:start!important;align-self:center!important;margin:0!important;
+    justify-content:flex-start!important;font-size:12px!important;white-space:nowrap}
+  #stockDetailScreen .ex-row .ex-box .ex-ch em{font-size:12.5px}
 }
 /* ② 좌측 레일 하단 — 설정 정식 메뉴 버튼 + 상태 배지 정돈 */
 @media (min-width:1100px){

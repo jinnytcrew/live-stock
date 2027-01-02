@@ -1,12 +1,11 @@
 var BUNDLED_VERSION = {
-  version: "18.2.6",
-  releasedAt: "2027-01-02 00:20",
+  version: "18.2.7",
+  releasedAt: "2027-01-02 12:05",
   notes: [
-    "🤖 v18.2.6 — AI 자동매매 실제 체결 복구·업그레이드 · 관리자 탭바·공모주 그리드 수정",
-    "균형형 매수 기준 완화(골든크로스+RSI≤과매수선 · 정배열+RSI 눌림) · 초단타·단타 등 5분봉 지표(1분봉 5분 집계) 신설",
-    "직접 0종이면 관심·거래대금·모멘텀·신규상장 후보 자동 스캔 · 지금 신호 분석/1회 점검 카드에 종목별 점수·지표·진입·스킵 사유",
-    "멈춘 실제 이유 배너(배정·계좌 예수금·주문 가능 예수금 병기) · 일시정지 중 매수 가드·크론 중복 잠금 · 관리자 탭바 sticky 제거 · 공모주 ≥720px 다열 그리드",
-    "v18.2.5 배포 뒤 추가 요청 반영 · 캐시 키 817 · SW v10.83 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
+    "🎨 v18.2.7 — 종목 세부화면 통합/KRX/NXT 가격 정렬 · 관심~메모 툴바 슬림화",
+    "통합/KRX/NXT 스트립 — 배지(+거래량)와 가격(+등락률)을 한 쌍으로 붙여 가운데 정렬 · 칸 사이는 넓은 여백+세로 구분선 (태블릿 ≥768px)",
+    "관심~메모 6개 버튼 — 모바일 아이콘 24px·최소높이 40px로 축소, 태블릿(≥720px)은 아이콘+라벨 한 줄 인라인 필(30px)로 히어로 카드 높이 축소",
+    "v18.2.6 배포 뒤 추가 요청 반영 · 캐시 키 818 · SW v10.84 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
   ]
 };
 
@@ -20577,7 +20576,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.6";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.7";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20943,7 +20942,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 00:20"; BUNDLED_VERSION.notes = ["🤖 v18.2.6 — AI 자동매매 실제 체결 복구·업그레이드 · 관리자 탭바·공모주 그리드 수정", "균형형 매수 기준 완화(골든크로스+RSI≤과매수선 · 정배열+RSI 눌림) · 초단타·단타 등 5분봉 지표(1분봉 5분 집계) 신설", "직접 0종이면 관심·거래대금·모멘텀·신규상장 후보 자동 스캔 · 지금 신호 분석/1회 점검 카드에 종목별 점수·지표·진입·스킵 사유", "멈춘 실제 이유 배너(배정·계좌 예수금·주문 가능 예수금 병기) · 일시정지 중 매수 가드·크론 중복 잠금 · 관리자 탭바 sticky 제거 · 공모주 ≥720px 다열 그리드", "v18.2.5 배포 뒤 추가 요청 반영 · 캐시 키 817 · SW v10.83 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 00:20"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 12:05"; BUNDLED_VERSION.notes = ["🎨 v18.2.7 — 종목 세부화면 통합/KRX/NXT 가격 정렬 · 관심~메모 툴바 슬림화", "통합/KRX/NXT 스트립 — 배지(+거래량)와 가격(+등락률)을 한 쌍으로 붙여 가운데 정렬 · 칸 사이는 넓은 여백+세로 구분선 (태블릿 ≥768px)", "관심~메모 6개 버튼 — 모바일 아이콘 24px·최소높이 40px로 축소, 태블릿(≥720px)은 아이콘+라벨 한 줄 인라인 필(30px)로 히어로 카드 높이 축소", "v18.2.6 배포 뒤 추가 요청 반영 · 캐시 키 818 · SW v10.84 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:05"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;

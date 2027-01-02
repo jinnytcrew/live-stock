@@ -184,10 +184,10 @@ const env = makeEnv(kv);
 kv.__writes.length = 0;
 
 /* ══ A. 소스 계약 ══════════════════════════════════════════════════════════════ */
-ok('A1 버전 18.2.6 (_worker APP_VER)', /var APP_VER = "18\.2\.6"/.test(WORKER_SRC));
-ok('A2 캐시 키 817 (index.html)', /app\.js\?v=817/.test(INDEX) && /app\.css\?v=817/.test(INDEX) && /APP_JS_KEY = '817'/.test(INDEX));
-ok('A3 SW v10.83', /SW_VER = 'v10\.83'/.test(SW));
-ok('A4 version-info 18.2.6', /version: '18\.2\.6'/.test(VERINFO));
+ok('A1 버전 18.2.7 (_worker APP_VER)', /var APP_VER = "18\.2\.7"/.test(WORKER_SRC));
+ok('A2 캐시 키 818 (index.html)', /app\.js\?v=818/.test(INDEX) && /app\.css\?v=818/.test(INDEX) && /APP_JS_KEY = '818'/.test(INDEX));
+ok('A3 SW v10.84', /SW_VER = 'v10\.84'/.test(SW));
+ok('A4 version-info 18.2.7', /version: '18\.2\.7'/.test(VERINFO));
 ok('A5 0.00% 중립 배지 CSS (.g2-lb-r.flat · .g2-fr-pill.flat)', /\.g2-lb-r\.flat/.test(CSS) && /\.g2-fr-pill\.flat/.test(CSS));
 ok('A6 기준 토글 [누적 | 이번 달] 배선', /data-pb="cum"/.test(APPJS) && /data-pb="month"/.test(APPJS) && /perfWireSeg/.test(APPJS));
 ok('A7 내 줄 로컬 오버레이 (acctPerf · clanMembersLive)', /function acctPerf\(/.test(APPJS) && /function clanMembersLive\(/.test(APPJS));
