@@ -13269,6 +13269,9 @@ html[data-theme="dark"] #stockSidePanel .sp2-range-track i{border-color:#6EE7C8}
 #stockSidePanel .sp2-st b.down{color:var(--ds-down)}
 #stockSidePanel .sp2-foot{font-size:10px;line-height:1.55;color:var(--ds-sub-2);padding:0 2px}
 #stockSidePanel .ssp-mts{margin:0;padding:8px 12px 10px;border:1px solid var(--ds-line);border-radius:16px;background:var(--ds-surface-2)}
+/* [v18.2.11] 해외 미리보기 하단 지표 카드 — 값 옆 보조 표기(≈조원·환율) */
+#stockSidePanel .ssp-kv>b small{margin-left:5px;font-size:11px;font-weight:700;letter-spacing:-.1px;color:var(--sub-2);font-variant-numeric:tabular-nums}
+#stockSidePanel.side-us .ssp-kv>b{white-space:nowrap}
 #stockSidePanel .ss2-actions{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:8px;flex:0 0 auto;
   padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--ds-line);background:var(--ds-surface)}
 #stockSidePanel .ss2-act{min-width:0;min-height:50px;border-radius:16px;font-size:14.5px;font-weight:900;letter-spacing:-.25px;border:0;cursor:pointer;line-height:1}

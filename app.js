@@ -15513,7 +15513,8 @@ function renderStockSidePanel(code,preserveScroll=false){
       ${sideExtraHtml(code)}
       <div class="sp2-foot">시세·통계는 수신된 데이터만 표시합니다. LIVE증권은 실제 주문을 전송하지 않는 모의투자 서비스입니다.</div>
     </div>`;
-  if(preserveScroll)body.scrollTop=oldTop;
+  /* [v18.2.11] 미리보기를 새로 열 때는 맨 위부터 — 앞 종목에서 내려 둔 스크롤 위치가 남지 않게 */
+  body.scrollTop = preserveScroll ? oldTop : 0;
   updateSideStar();
 }
 function updateSideStar(){
@@ -15600,6 +15601,59 @@ function usSidePoints(code, px) {
   return pts;
 }
 function usSideKrw(v) { const fx = usFx() || 0; return fx && v != null ? '≈ ' + KRW(Math.round(v * fx)) + '원' : ''; }
+/* [v18.2.11] 해외 금액 표기 — $3.24T / $293.00B / $19.06M */
+function usBigUsd(v) {
+  if (!(v > 0) || !isFinite(+v)) return '—';
+  v = +v;
+  if (v >= 1e12) return '$' + (v / 1e12).toFixed(2) + 'T';
+  if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return '$' + (v / 1e3).toFixed(2) + 'K';
+  return '$' + USD2(v);
+}
+/* ══ [v18.2.11] 해외 미리보기 하단 지표 카드 — 국내 sideExtraHtml 과 같은 .ssp-mts / .ssp-kv 구조.
+   해외 시세 응답(usQ)에 실제로 들어 있는 값만 표시하고, 제공처가 주지 않는 항목
+   (PER·EPS·배당수익률)은 지어내지 않고 실제 값이 있을 때만 줄을 그린다. */
+function usSideExtraHtml(code) {
+  const m = usMeta[code] || {}, q = usQ[code] || {};
+  const fx = usFx() || 0;
+  const px = +q.price > 0 ? +q.price : 0;
+  const usdRow = (v) => (v != null && isFinite(+v) && +v > 0) ? '$' + USD2(+v) : '—';
+  const cap = +q.cap > 0 ? +q.cap : 0;
+  let capKrw = '';
+  if (cap && fx) { const krw = cap * fx;
+    capKrw = krw >= 1e12 ? '≈ ' + KRW(Math.round(krw / 1e12)) + '조원' : '≈ ' + KRW(Math.round(krw / 1e8)) + '억원'; }
+  const capHtml = cap ? usBigUsd(cap) + (capKrw ? `<small>${capKrw}</small>` : '') : '—';
+  const krwTxt = px && fx ? '≈ ' + KRW(Math.round(px * fx)) + '원' : '—';
+  const fxSmall = px && fx ? `<small>환율 ${KRW(Math.round(fx))}원</small>` : '';
+  const w52h = +q.w52h > 0 ? +q.w52h : null, w52l = +q.w52l > 0 ? +q.w52l : null;
+  const ex = ({ O: 'NASDAQ', N: 'NYSE', A: 'AMEX' }[m.sfx] || '');
+  const thRow = (typeof US_THEMES !== 'undefined' && US_THEMES.find(x => x[0] === m.theme))
+    || (typeof US_ETF_GROUPS !== 'undefined' && US_ETF_GROUPS.find(x => x[0] === m.theme)) || null;
+  const sec = thRow ? String(thRow[1]).replace(/^[^\w가-힣]+/, '').trim() : '';
+  const exSec = [ex, sec].filter(Boolean).join(' · ') || '—';
+  /* PER·EPS·배당수익률 — 시세 응답(usQ) 또는 이미 받아 둔 기업 정보(usInfoCache)에 실제 값이 있을 때만 */
+  const inf = (typeof usInfoCache !== 'undefined' && usInfoCache && usInfoCache[code]) || {};
+  const k = inf.metrics || {}, dv = inf.dividend || {};
+  const perRaw = (k.per != null && k.per !== '') ? k.per : (q.per != null && +q.per > 0 ? +q.per : null);
+  const epsRaw = (k.eps != null && k.eps !== '') ? k.eps : (q.eps != null && +q.eps > 0 ? +q.eps : null);
+  const divRaw = (dv.yield != null && dv.yield !== '') ? dv.yield : (q.div != null && +q.div > 0 ? +q.div : null);
+  const extraRows = [];
+  if (perRaw != null && isFinite(+perRaw) && +perRaw > 0) extraRows.push(`<div class="ssp-kv"><span>PER</span><b class="num">${(+perRaw).toFixed(2)}</b></div>`);
+  if (epsRaw != null && isFinite(+epsRaw)) extraRows.push(`<div class="ssp-kv"><span>EPS</span><b class="num">$${USD2(+epsRaw)}</b></div>`);
+  if (divRaw != null && isFinite(+divRaw) && +divRaw > 0) extraRows.push(`<div class="ssp-kv"><span>배당수익률</span><b class="num">${(+divRaw).toFixed(2)}%</b></div>`);
+  return `<div class="ssp-mts">
+      <div class="ssp-kv"><span>시가총액</span><b class="num">${capHtml}</b></div>
+      <div class="ssp-kv"><span>원화 환산가</span><b class="num">${krwTxt}${fxSmall}</b></div>
+      <div class="ssp-kv-sep"></div>
+      <div class="ssp-kv"><span>52주 최고</span><b class="num up">${usdRow(w52h)}</b></div>
+      <div class="ssp-kv"><span>52주 최저</span><b class="num down">${usdRow(w52l)}</b></div>
+      <div class="ssp-mts-t">해외 종목 정보</div>
+      <div class="ssp-kv"><span>거래소 · 섹터</span><b class="num">${htmlEsc(exSec)}</b></div>
+      ${extraRows.join('')}
+      <div class="ssp-note ssp-mts-note">시가총액·원화 환산가는 적용 환율 기준 참고값이며 거래대금은 현재가×거래량 추정치입니다. PER·EPS·배당수익률은 해외 시세 제공처가 준 값이 있을 때만 표시합니다.</div>
+    </div>`;
+}
 function renderUsSidePanel(code, preserveScroll) {
   const panel = $('stockSidePanel'), body = $('stockSideBody');
   if (!panel || !body || !code || stockSideCode !== code || panel.hidden) return;
@@ -15628,7 +15682,7 @@ function renderUsSidePanel(code, preserveScroll) {
      들어가고, [상세 보기]·[매도]·[매수] 는 고정 하단 버튼(#stockSideActionsUs)으로 뺀다. */
   const hiP = +q.high > 0 ? +q.high : null, loP = +q.low > 0 ? +q.low : null;
   const rngPct = (hiP && loP && hiP >= loP) ? Math.max(0, Math.min(100, (px - loP) / ((hiP - loP) || 1) * 100)) : 50;
-  const fxNow = usFx();
+  const valDollar = (px > 0 && +q.vol > 0) ? px * (+q.vol) : 0;
   body.innerHTML = `
     <div class="sp2">
       <div class="sp2-hero">
@@ -15647,15 +15701,16 @@ function renderUsSidePanel(code, preserveScroll) {
       </div>
       <div class="sp2-stats">
         <div class="sp2-st"><span>거래량</span><b class="num">${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
-        <div class="sp2-st"><span>시가총액</span><b class="num">${q.cap > 0 ? '$' + USD2(q.cap / 1e9) + 'B' : '—'}</b></div>
+        <div class="sp2-st"><span>거래대금</span><b class="num" title="현재가×거래량 추정">${valDollar > 0 ? usBigUsd(valDollar) : '—'}</b></div>
         <div class="sp2-st"><span>시가</span><b class="num">${num(q.open, 'usd')}</b></div>
         <div class="sp2-st"><span>고가</span><b class="num up">${num(q.high, 'usd')}</b></div>
         <div class="sp2-st"><span>저가</span><b class="num down">${num(q.low, 'usd')}</b></div>
         <div class="sp2-st"><span>전일 종가</span><b class="num">${num(q.prev, 'usd')}</b></div>
       </div>
-      <div class="sp2-foot">해외 종목은 원화 환산가를 함께 표시합니다(적용 환율 ${fxNow ? KRW(Math.round(fxNow)) + '원' : '—'}). LIVE증권은 실제 주문을 전송하지 않는 모의투자입니다.</div>
+      ${usSideExtraHtml(code)}
+      <div class="sp2-foot">시세·통계는 수신된 데이터만 표시합니다. LIVE증권은 실제 주문을 전송하지 않는 모의투자 서비스입니다.</div>
     </div>`;
-  if (preserveScroll) body.scrollTop = oldTop;
+  body.scrollTop = preserveScroll ? oldTop : 0;
   const usActs = $('stockSideActionsUs');
   if (usActs) {
     usActs.innerHTML = `<button type="button" class="ss2-act detail" data-usside-detail="${htmlEsc(code)}">상세 보기</button><button type="button" class="ss2-act sell" data-usside-order="sell">매도</button><button type="button" class="ss2-act buy" data-usside-order="buy">매수</button>`;

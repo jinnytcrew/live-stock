@@ -302,7 +302,7 @@ function apiBody(url, method) {
   if (p === 'etf') { const c = q.get('code'); return { ok: true, etf: ETF_LIST.find(e => e.code === c) || ETF_LIST[0], holdings: [], nav: 81080, aum: 91200, fee: 0.15, trace: 0.08 }; }
   if (p === 'usrank' || p === 'uspopular') return { ok: true, items: US_LIST.map(([t, n, px, prev], i) => ({ ticker: t, reu: t, name: n, price: px, prevClose: prev, rate: +(((px - prev) / prev) * 100).toFixed(2), vol: 12000000 + i * 3000000, value: px * (5e6 + i * 2e6) })) };
   if (p === 'usall') return { ok: true, items: US_LIST.map(([t, n, px]) => ({ ticker: t, reu: t, name: n, price: px })) };
-  if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach((c, i) => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; const h0 = [...String(c)].reduce((a, ch) => (a * 33 + ch.charCodeAt(0)) % 9973, 7); out[c] = { price: f[2], prev: f[3], prevClose: f[3], open: +(f[3] * 1.002).toFixed(2), high: +(Math.max(f[2], f[3]) * 1.01).toFixed(2), low: +(Math.min(f[2], f[3]) * 0.99).toFixed(2), volume: 18600000 + h0 * 900, vol: 18600000 + h0 * 900, cap: (180 + i * 97 + h0 % 400) * 1e9, w52h: +(f[2] * 1.32).toFixed(2), w52l: +(f[2] * 0.61).toFixed(2), rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
+  if (p === 'usquote') { const codes = String(q.get('codes') || '').split(',').filter(Boolean); const out = {}; codes.forEach((c, i) => { const f = US_LIST.find(x => x[0] === c) || US_LIST[0]; const h0 = [...String(c)].reduce((a, ch) => (a * 33 + ch.charCodeAt(0)) % 9973, 7); out[c] = { price: f[2], prev: f[3], prevClose: f[3], open: +(f[3] * 1.002).toFixed(2), high: +(Math.max(f[2], f[3]) * 1.01).toFixed(2), low: +(Math.min(f[2], f[3]) * 0.99).toFixed(2), volume: 18600000 + h0 * 900, vol: 18600000 + h0 * 900, cap: (180 + i * 97 + h0 % 400) * 1e9, w52h: +(f[2] * 1.32).toFixed(2), w52l: +(f[2] * 0.61).toFixed(2), rate: +(((f[2] - f[3]) / f[3]) * 100).toFixed(2), ...(c === 'MSFT.O' ? { per: 34.56, eps: 14.82, div: 0.71 } : {}) }; }); return { ok: true, codes: out, fx: 1472.5 }; }
   if (p === 'uscandle') {
     /* [v18.2.10] 해외 차트 QA — 달러 스케일(±1%대)의 일봉/분봉을 만든다(국내용 candles() 는 ±900원이라 해외에선 과대) */
     const f0 = US_LIST.find(x => x[0] === (q.get('code') || '')) || US_LIST[0];
@@ -2399,6 +2399,81 @@ const main = async () => {
     console.log('V18210', JSON.stringify(R).slice(0, 200));
     await m.ctx.close();
     console.log('v18210 QA done', errors.length ? errors.slice(0, 5) : 'no errors');
+  }
+
+  if (MODE === 'v18211') {
+    /* ══ [v18.2.11] 해외 미리보기 하단 지표 카드 — 국내 .ssp-mts 동일 구조 QA
+       node tests/mint-shots.mjs /workspace/tmp/v18211 v18211 v18211
+       V18211_FINAL=1 → downloads/live-stock-v18211-*.png 저장 */
+    const DL = '/workspace/downloads';
+    const FINAL = !!process.env.V18211_FINAL;
+    const tmp = '/workspace/tmp/v18211'; fs.mkdirSync(tmp, { recursive: true });
+    const R = {};
+    const vp = { width: 390, height: 844 };
+    const m = await mkCtx(vp, { theme: 'light' });
+    const pg = m.pg;
+    const clear = async () => { await pg.evaluate(() => { document.querySelectorAll('.overlay:not(#authGate):not(#maintOverlay)').forEach(o => { o.hidden = true; }); document.body.classList.remove('menu-open'); const t = document.getElementById('toastWrap'); if (t) t.innerHTML = ''; }); };
+    const snapTo = async (name) => { await clear(); await pg.screenshot({ path: FINAL ? path.join(DL, name) : path.join(tmp, name) }); console.log('shot', name); };
+    const measure = () => pg.evaluate(() => {
+      const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const panel = document.querySelector('#stockSidePanel'), body = document.querySelector('#stockSideBody');
+      const card = body.querySelector('.ssp-mts');
+      const acts = [...document.querySelectorAll('#stockSideActionsUs button')].filter(b => b.offsetParent);
+      const kvs = [...body.querySelectorAll('.ssp-mts .ssp-kv')].map(row => ({ k: (row.querySelector('span') || {}).textContent || '', v: (row.querySelector('b') || {}).innerText.replace(/\s+/g, ' ').trim() }));
+      return { panel: r(panel), bodyH: r(body) ? r(body).h : null, scrollH: body.scrollHeight, clientH: body.clientHeight,
+        noScroll: body.scrollHeight <= body.clientHeight + 2, scrollTop: body.scrollTop,
+        statsN: body.querySelectorAll('.sp2-st').length, statTexts: [...body.querySelectorAll('.sp2-st')].map(x => x.innerText.replace(/\s+/g, ' ')),
+        cardCls: card ? card.className : null, cardR: r(card), kvN: kvs.length, kvs,
+        seps: body.querySelectorAll('.ssp-mts .ssp-kv-sep').length, titles: [...body.querySelectorAll('.ssp-mts .ssp-mts-t')].map(x => x.innerText.replace(/\s+/g, ' ')),
+        note: (body.querySelector('.ssp-mts .ssp-mts-note') || {}).textContent || null,
+        foot: (body.querySelector('.sp2-foot') || {}).textContent || null, footR: r(body.querySelector('.sp2-foot')),
+        acts: acts.map(b => ({ t: b.textContent.trim(), r: r(b) })), actsAllInView: acts.every(b => { const q = b.getBoundingClientRect(); return q.bottom <= innerHeight + 1 && q.top >= 0; }),
+        docW: document.documentElement.scrollWidth, vw: innerWidth,
+        over: [...body.querySelectorAll('.ssp-mts *')].filter(e => { const q = e.getBoundingClientRect(); return q.right > innerWidth + 1 || q.left < -1; }).map(e => e.className || e.tagName) };
+    });
+    const scrollBodyBottom = () => pg.evaluate(() => { const b = document.querySelector('#stockSideBody'); if (b) b.scrollTop = b.scrollHeight; });
+    await boot(pg, 'light');
+
+    /* 1) 국내 미리보기 — 비교 기준 */
+    await pg.evaluate(() => { window.scrollTo(0, 0); try { window.__diag.sidePreview('005930'); } catch (e) { } });
+    await pg.waitForTimeout(1600);
+    R.kr = await measure();
+    await snapTo('live-stock-v18211-kr-preview-top-390.png');
+    await scrollBodyBottom(); await pg.waitForTimeout(250);
+    R.krBottom = await measure();
+    await snapTo('live-stock-v18211-kr-preview-390.png');
+    await pg.evaluate(() => { const x = document.getElementById('stockSideClose'); if (x) x.click(); });
+    await pg.waitForTimeout(500);
+
+    /* 2) 해외 미리보기 NVDA — 실 API 처럼 PER/EPS/배당 없음 */
+    await pg.evaluate(() => { try { window.__diag.showView('us'); } catch (e) { } });
+    await pg.waitForTimeout(2200);
+    await clear();
+    await pg.evaluate(() => { try { window.__diag.sidePreview('NVDA'); } catch (e) { } });
+    await pg.waitForTimeout(1800);
+    R.us = await measure();
+    await snapTo('live-stock-v18211-us-preview-top-390.png');
+    await scrollBodyBottom(); await pg.waitForTimeout(250);
+    R.usBottom = await measure();
+    await snapTo('live-stock-v18211-us-preview-390.png');
+    await pg.evaluate(() => { const x = document.getElementById('stockSideClose'); if (x) x.click(); });
+    await pg.waitForTimeout(500);
+
+    /* 3) 해외 MSFT — mock 에 per/eps/div 가 있는 경우에만 추가 줄 */
+    await pg.evaluate(() => { try { window.__diag.showView('us'); } catch (e) { } });
+    await pg.waitForTimeout(1200);
+    await clear();
+    await pg.evaluate(() => { try { window.__diag.sidePreview('MSFT'); } catch (e) { } });
+    await pg.waitForTimeout(1600);
+    R.msft = await measure();
+    await scrollBodyBottom(); await pg.waitForTimeout(250);
+    R.msftBottom = await measure();
+    await snapTo('live-stock-v18211-us-preview-per-390.png');
+
+    R.errors = errors.slice(0, 10);
+    fs.writeFileSync(path.join(tmp, FINAL ? 'v18211-report-final.json' : 'v18211-data.json'), JSON.stringify(R, null, 1));
+    await m.ctx.close();
+    console.log('v18211 QA done', errors.length ? errors.slice(0, 5) : 'no errors');
   }
 
   if (MODE === 'splash') {
