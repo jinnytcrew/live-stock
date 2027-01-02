@@ -8115,7 +8115,7 @@ function _showView(name){
     const y=_scrollPos[name];
     requestAnimationFrame(()=>{ try{window.scrollTo(0,y);}catch(e){} });
   }else window.scrollTo(0,0);
-  {const cta=$('usCta'); if(cta)cta.hidden=(name!=='ustrade');}   // [v4.50] 주문바는 상세에서만
+  {const cta=$('usCta'); if(cta)cta.hidden=(name!=='ustrade'||(typeof usOrderScreenOpen==='function'&&usOrderScreenOpen()));}   // [v4.50] 주문바는 상세에서만
   try{usBadgeSync();}catch(e){}                     // [v4.88] 화면을 옮길 때 장 구분 맞추기
   /* [v9.81] 호가 탭을 떠나면 갱신을 멈춘다 — 안 보는 화면을 계속 부르지 않는다 */
   if(name!=='trade'){ try{ if(_obTimer){clearInterval(_obTimer);_obTimer=null;} }catch(e){} }
@@ -15622,38 +15622,50 @@ function renderUsSidePanel(code, preserveScroll) {
   const ses = usSession();
   try{ panel.classList.add('side-us'); }catch(e){}
   fillSideHead(code, name, `<span class="ss2-code num">${htmlEsc(code)}</span><span class="ss2-dot">·</span><span>${htmlEsc(m.en || 'US')}</span><span class="ss2-badge us">해외</span>`);
+  /* [v18.2.9] 국내 미리보기(v18.0.7)와 같은 컴팩트 .sp2 구조로 통일 —
+     390×844 첫 화면에 종목명·현재가(달러+원화)·차트·3×2 핵심 지표가 스크롤 없이
+     들어가고, [상세 보기]·[매도]·[매수] 는 고정 하단 버튼(#stockSideActionsUs)으로 뺀다. */
+  const hiP = +q.high > 0 ? +q.high : null, loP = +q.low > 0 ? +q.low : null;
+  const rngPct = (hiP && loP && hiP >= loP) ? Math.max(0, Math.min(100, (px - loP) / ((hiP - loP) || 1) * 100)) : 50;
+  const fxNow = usFx();
   body.innerHTML = `
-    <div class="ssp-price-block">
-      <div class="ssp-price num ${dir}">${hasPx ? '$' + USD2(px) : '시세 확인 중'}</div>
-      <div class="ssp-change ${dir}">${diff == null ? '전일 대비 —' : `${diff > 0 ? '▲' : diff < 0 ? '▼' : '—'} $${USD2(Math.abs(diff))} <span>${rate > 0 ? '+' : ''}${rate.toFixed(2)}%</span>`}</div>
-      <div class="ssp-live-label">${usSideKrw(hasPx ? px : null) || '환율 확인 중'} · ${ses.label} · 모의투자</div>
-      <div class="ssp-chart">${chart}</div>${times}
-    </div>
-    <div class="ssp-stats">
-      <div class="ssp-stat"><span>${q.ext?'정규 ':''}거래량</span><b>${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
-      <div class="ssp-stat"><span>시가총액</span><b>${q.cap > 0 ? '$' + USD2(q.cap / 1e9) + 'B' : '—'}</b></div>
-      <div class="ssp-stat"><span>${q.ext?'정규 ':''}시가</span><b>${num(q.open, 'usd')}</b></div>
-      <div class="ssp-stat"><span>${q.ext?'정규 ':''}고가</span><b class="up">${num(q.high, 'usd')}</b></div>
-      <div class="ssp-stat"><span>${q.ext?'정규 ':''}저가</span><b class="down">${num(q.low, 'usd')}</b></div>
-      <div class="ssp-stat"><span>전일 종가</span><b>${num(q.prev, 'usd')}</b></div>
-      <div class="ssp-stat"><span>52주 최고</span><b>${num(q.w52h, 'usd')}</b></div>
-      <div class="ssp-stat"><span>52주 최저</span><b>${num(q.w52l, 'usd')}</b></div>
-    </div>
-    <div class="ssp-actions">
-      <button type="button" class="ssp-act detail" data-usside-detail="${htmlEsc(code)}">상세 보기</button>
-      <button type="button" class="ssp-act sell" data-usside-order="sell">매도</button>
-      <button type="button" class="ssp-act buy" data-usside-order="buy">매수</button>
-    </div>
-    <div class="ssp-note">해외 종목은 원화 환산가를 함께 표시합니다(적용 환율 ${usFx() ? KRW(Math.round(usFx())) + '원' : '—'}). LIVE증권은 실제 주문을 전송하지 않는 모의투자입니다.</div>`;
+    <div class="sp2">
+      <div class="sp2-hero">
+        <div class="sp2-price-row">
+          <div class="sp2-price num ${dir}">${hasPx ? '$' + USD2(px) : '시세 확인 중'}</div>
+          <span class="sp2-status"><span class="ss2-badge us">해외</span></span>
+        </div>
+        <div class="sp2-chgrow">
+          <div class="sp2-chg num ${dir}">${diff == null ? '전일 대비 —' : `<span class="ar">${diff > 0 ? '▲' : diff < 0 ? '▼' : '—'}</span><span>$${USD2(Math.abs(diff))}</span><b>${rate > 0 ? '+' : ''}${rate.toFixed(2)}%</b>`}</div>
+          <span class="sp2-note">${usSideKrw(hasPx ? px : null) || '환율 확인 중'} · ${ses.label}</span>
+        </div>
+      </div>
+      <div class="sp2-chart-card">
+        <div class="sp2-chart">${chart}</div>${times}
+        ${(hiP && loP) ? `<div class="sp2-rangebar"><div class="sp2-range-lab"><span>저가 <b class="num">$${USD2(loP)}</b></span><span>고가 <b class="num">$${USD2(hiP)}</b></span></div><div class="sp2-range-track"><i style="left:${rngPct}%"></i></div></div>` : ''}
+      </div>
+      <div class="sp2-stats">
+        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}거래량</span><b class="num">${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
+        <div class="sp2-st"><span>시가총액</span><b class="num">${q.cap > 0 ? '$' + USD2(q.cap / 1e9) + 'B' : '—'}</b></div>
+        <div class="sp2-st"><span>전일 종가</span><b class="num">${num(q.prev, 'usd')}</b></div>
+        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}고가</span><b class="num up">${num(q.high, 'usd')}</b></div>
+        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}저가</span><b class="num down">${num(q.low, 'usd')}</b></div>
+        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}시가</span><b class="num">${num(q.open, 'usd')}</b></div>
+      </div>
+      <div class="sp2-foot">해외 종목은 원화 환산가를 함께 표시합니다(적용 환율 ${fxNow ? KRW(Math.round(fxNow)) + '원' : '—'}). LIVE증권은 실제 주문을 전송하지 않는 모의투자입니다.</div>
+    </div>`;
   if (preserveScroll) body.scrollTop = oldTop;
-  const det = body.querySelector('[data-usside-detail]');
-  if (det) det.onclick = () => { closeStockSidePanel(); openUS(code); };
-  body.querySelectorAll('[data-usside-order]').forEach(b => b.onclick = () => {
-    const side = b.dataset.ussideOrder === 'sell' ? 'sell' : 'buy';
-    closeStockSidePanel();
-    openUS(code);
-    usSide = side; usOrderTab = side; usOrdPx = Q2(code); renderUsOrder();
-  });
+  const usActs = $('stockSideActionsUs');
+  if (usActs) {
+    usActs.innerHTML = `<button type="button" class="ss2-act detail" data-usside-detail="${htmlEsc(code)}">상세 보기</button><button type="button" class="ss2-act sell" data-usside-order="sell">매도</button><button type="button" class="ss2-act buy" data-usside-order="buy">매수</button>`;
+    const det = usActs.querySelector('[data-usside-detail]');
+    if (det) det.onclick = () => { closeStockSidePanel(); openUS(code); };
+    usActs.querySelectorAll('[data-usside-order]').forEach(b => b.onclick = () => {
+      const side = b.dataset.ussideOrder === 'sell' ? 'sell' : 'buy';
+      closeStockSidePanel();
+      openUsOrderScreen(code, side);
+    });
+  }
   updateSideStar();
 }
 function Q2(code) { const q = usQ[code] || {}; return q.price != null ? +(+q.price).toFixed(2) : null; }
@@ -15757,11 +15769,10 @@ function usActChoose(act) {
   usActClose();
   if (!(p > 0) || !code) return;
   if (act === 'manage') return;                 /* [v17.8.41] 창만 닫고 보던 자리로 */
-  openUS(code);
-  usSide = act === 'sell' ? 'sell' : 'buy';
-  usOrderTab = usSide; usOrdPx = p;
+  /* [v18.2.9] 분리된 해외 주문창을 연 뒤 누른 가격대를 주문가로 채운다 */
+  openUsOrderScreen(code, act === 'sell' ? 'sell' : 'buy');
+  usOrdPx = p;
   renderUsOrder();
-  try { const c = $('usOrder'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
 }
 function bindStockClicks(root){
   /* 목록의 당일 봉은 수신된 시세로 그린다. 탭하면 공통 미리보기 패널을 연다. */
@@ -21352,14 +21363,18 @@ function drawChart(){
      [고침] 매물대가 켜져 있으면 그 폭만큼 캔들판을 줄여 전용 칸을 만든다.
      캔들·MA·보조지표는 모두 줄어든 판(plotW2) 위에서 그리므로 구조적으로
      겹칠 수 없고, 마지막 봉과 가격축 사이에도 여백이 생긴다. */
+  /* [v18.2.9] 매물대는 오른쪽 전용 칸이 아니라 캔들판 안쪽 왼쪽에 겹쳐 그린다
+     (미래에셋 MTS 실기 화면과 같은 오버레이). 전용 칸을 빼앗기지 않으므로
+     캔들·MA·오버레이가 오른쪽 가격축까지 넓게 쓰인다. */
   const vpOn=(chartCfg.ov.vp!==0);
-  const vpColW=vpOn?clamp(Math.round(plotW*0.16),30,64):0;
-  const plotR=padL+plotW-vpColW-(vpOn?5:6);          // 캔들판 오른쪽 끝
+  const vpColW=0;
+  const plotR=padL+plotW-6;                         // 캔들판 오른쪽 끝(가격축 바로 앞)
   const plotW2=Math.max(48,plotR-padL);
   const avail=H-padT-axisH-gap;
-  const priceH=Math.max(90,Math.round(avail*0.71));
+  /* [v18.2.9] 거래량 판을 20~24% 로 슬림하게 — 캔들 차트가 세로를 더 가진다 */
+  const priceH=Math.max(90,Math.round(avail*0.785));
   const volTop=padT+priceH+gap;
-  const volH=Math.max(36,H-axisH-volTop);
+  const volH=Math.max(28,H-axisH-volTop);
   const x0=padL,x1=padL+plotW,x1c=plotR;
   const n=cs.length;
   const count=Math.max(8,Math.min(view.count,n));
@@ -21526,7 +21541,11 @@ function drawChart(){
     if(valTxt){ctx.font='10px Pretendard,system-ui,sans-serif';ctx.fillStyle=PAL.text;
       ctx.fillText(valTxt,x0+4+nw+7,ly);}
   }
-  /* ══ 매물대 — 봉 뒤에 깔린다. 실제 분포(고가~저가 균등 + 종가 가중) ══ */
+  /* ══ 매물대 — 캔들판 왼쪽 기준으로 안쪽에 겹쳐 그린다(미래에셋 MTS 실화면) ══
+     [v18.2.9] 막대는 왼쪽 끝(x0)에서 시작해 거래량 비중만큼 안으로 뻗고, 모든
+     가격대에 % 라벨을 막대 안 오른쪽에 적는다. 최대 매물대는 연한 주황, 현재가
+     구간은 연한 파랑, 나머지는 연회색 — 반투명이라 캔들·가격선이 그대로 읽힌다.
+     봉보다 먼저 그려 캔들이 막대 위에 얹히게 한다. */
   if(chartCfg.ov.vp!==0){
     const bins=24,binVol=new Array(bins).fill(0);
     const _rng=(hi-lo)||1;
@@ -21542,27 +21561,31 @@ function drawChart(){
     if(_tot>0){
       const maxB=binVol.indexOf(bmax);
       let curB=Math.floor(((cs[end].c)-lo)/(hi-lo)*bins);curB=clamp(curB,0,bins-1);
-      /* [v17.8.51] 매물대는 오른쪽 전용 칸(vpColW) 안에서만 그린다 — 캔들 위로
-         넘어오지 않으므로 막대·% 라벨이 봉이나 MA선을 가리지 않는다. */
-      const vpChartW=vpColW;
+      const DK=!!PAL.dark;
+      const cMax=DK?'rgba(245,158,11,.34)':'rgba(245,158,11,.26)';
+      const cCur=DK?'rgba(59,130,246,.28)':'rgba(59,130,246,.17)';
+      const cBase=DK?'rgba(120,136,158,.22)':'rgba(100,116,139,.13)';
+      const cTxt=DK?'#b9c4d3':'#475569';
+      const maxW=Math.max(42,plotW2*0.46);
+      ctx.save();
+      ctx.beginPath();ctx.rect(x0,padT,plotW2,priceH);ctx.clip();
+      ctx.font='bold 8.5px Pretendard,system-ui,sans-serif';ctx.textBaseline='middle';
       for(let b=0;b<bins;b++){
         if(!binVol[b])continue;
-        const w=Math.max(2,binVol[b]/bmax*(vpChartW-4));
-        const bh=binH*0.72,y=padT+priceH-(b+1)*binH+(binH-bh)/2;
-        ctx.fillStyle=(b===curB)?PAL.vpCur:(b===maxB)?PAL.vpPoc:PAL.vpBase;
-        rr(x1-1-w,y,w,bh,1.5);
-        /* [v17.8.40] % 라벨은 최대 매물대 한 곳만.
-           [v17.8.51] 라벨은 막대 안쪽 오른쪽에 붙여, 막대가 얇을 때만 왼쪽으로 뺀다. */
-        if(b===maxB){
-          const pct=binVol[b]/totV*100;
-          const txt=pct.toFixed(1)+'%';
-          ctx.fillStyle=PAL.vpPocT;
-          ctx.font='bold 8.5px Pretendard,system-ui,sans-serif';ctx.textAlign='right';
-          const tw=ctx.measureText(txt).width;
-          ctx.fillText(txt,w>tw+6?x1-4:x1-w-3,y+bh/2);
-          ctx.textAlign='left';
-        }
+        const pct=binVol[b]/totV*100;
+        const w=Math.max(10,binVol[b]/bmax*maxW);
+        const bh=Math.max(2,binH*0.78),y=padT+priceH-(b+1)*binH+(binH-bh)/2;
+        const isMax=(b===maxB),isCur=(b===curB&&!isMax);
+        ctx.fillStyle=isMax?cMax:(isCur?cCur:cBase);
+        rr(x0,y,w,bh,3);
+        const txt=pct.toFixed(2)+'%';
+        const tw=ctx.measureText(txt).width;
+        ctx.textAlign='right';
+        ctx.fillStyle=isMax?PAL.vpPocT:(isCur?PAL.vpCurT:cTxt);
+        ctx.fillText(txt,x0+Math.max(w,tw+10)-4,y+bh/2);
       }
+      ctx.restore();
+      ctx.textAlign='left';
     }
     if(VPLG)VPLG.hidden=false;
   }else if(VPLG)VPLG.hidden=true;
@@ -21641,16 +21664,20 @@ function drawChart(){
     ctx.strokeStyle=PAL.down;ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.beginPath();
     vis.forEach((c,i)=>{const x=X(i),y=Yp(c.c);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
     ctx.stroke();ctx.restore();}
-  if(CCv.lower!=='vol')safeRun('ccLower',()=>drawLowerPane(ctx,cs,start,end,X,padL,plotW,volTop,volH,PAL,PAL.up,PAL.down));
-  /* ══ 이동평균선 — 실선 1.4px, 현재값은 범례에 ══ */
+  if(CCv.lower!=='vol')safeRun('ccLower',()=>drawLowerPane(ctx,cs,start,end,X,padL,plotW2,volTop,volH,PAL,PAL.up,PAL.down));
+  /* ══ 이동평균선 — 실선 1.4px, 현재값은 범례에 ══
+     [v18.2.9] 가격판 안으로 클립한다 — 가격 범위 밖 MA(예: 장기 이평)가 거래량 판까지
+     흘러내려 막대와 겹치던 문제(사용자 실기 사진)를 막는다. */
   const prefix=[0];for(let i=0;i<cs.length;i++)prefix[i+1]=prefix[i]+cs[i].c;
   const maAt=(p,i)=>(i+1<p)?null:(prefix[i+1]-prefix[i+1-p])/p;
+  ctx.save();ctx.beginPath();ctx.rect(x0,padT-1,plotW2,priceH+2);ctx.clip();
   MAS.forEach(([p,col])=>{if(!maOn[p])return;
     ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.lineJoin='round';ctx.beginPath();let started=false;
     for(let gi=start;gi<=end;gi++){const v=maAt(p,gi);if(v==null){started=false;continue;}
       const x=X(gi-start),y=Yp(v);if(started)ctx.lineTo(x,y);else{ctx.moveTo(x,y);started=true;}}
     ctx.stroke();});
-  safeRun('ccOv2',()=>drawChartOverlays(ctx,cs,start,end,X,Yp,padL,plotW,padT,priceH,PAL));   // [v3.6] 오버레이
+  safeRun('ccOv2',()=>drawChartOverlays(ctx,cs,start,end,X,Yp,padL,plotW2,padT,priceH,PAL));   // [v3.6] 오버레이
+  ctx.restore();
   /* ══ 화면 안 최고가 ▲ / 최저가 ▼ ══ */
   {let hiI=0,loI=0;
    vis.forEach((c,i)=>{if(c.h>vis[hiI].h)hiI=i;if(c.l<vis[loI].l)loI=i;});
@@ -22932,7 +22959,10 @@ function syncOrderBleed(){
     const tb=document.getElementById('tabbar');
     let tbTop=window.innerHeight;
     if(tb){ const cs=getComputedStyle(tb); const r=tb.getBoundingClientRect(); if(cs.display!=='none'&&r.width>0&&r.height>0)tbTop=Math.round(r.top); }
-    const h=Math.round(tbTop-hb-6);
+    /* [v18.2.9] 화면 맨 아래 안내문까지 탭바 위에 들어오도록 안내문 높이도 뺍다 */
+    const fn=document.querySelector('#stockOrderScreen .order-footnote');
+    const fh=fn?Math.round(fn.getBoundingClientRect().height)+6:0;
+    const h=Math.round(tbTop-hb-6-fh);
     if(h>240)document.documentElement.style.setProperty('--ord-h',h+'px');
   }catch(e){}
 }
@@ -26665,6 +26695,7 @@ function usApplyCandleExtras(j){
 }
 function openUS(t){ if(!usMeta[t])return;
   usSel=t; usSide='buy'; usOrdPx=null; usOrdQty=1; usCandles=null;
+  {const ds=$('usDetailScreen'), os=$('usOrderScreen'); if(ds)ds.hidden=false; if(os)os.hidden=true;}   /* [v18.2.9] 종목을 새로 열면 항상 상세화면부터 */
   usOrderTab='buy';                                      /* [v17.8.41] 들어오면 01 매수 탭 */
   usMinRaw=null; usMinSpan=null; _usMinFor=null;        // [v4.60] 분봉 캐시도 종목별
   /* [v4.56] 해외도 '최근 본 종목'에 국내와 같은 목록으로 남긴다 —
@@ -26737,7 +26768,9 @@ function renderUsTrade(){
   /* [v4.50] 하단 고정 주문바 — 모듈이라 inline onclick 을 쓸 수 없어 여기서 묶는다 */
   {const b=$('usCtaBuy'), sl=$('usCtaSell');
    if(b&&!b._w){b._w=1;b.addEventListener('click',()=>usCtaGo('buy'));}
-   if(sl&&!sl._w){sl._w=1;sl.addEventListener('click',()=>usCtaGo('sell'));}}
+   if(sl&&!sl._w){sl._w=1;sl.addEventListener('click',()=>usCtaGo('sell'));}
+   const bk=$('usOrderBack'); if(bk&&!bk._w){bk._w=1;bk.addEventListener('click',()=>closeUsOrderScreen());}
+   const dg=$('usOrderDetailGo'); if(dg&&!dg._w){dg._w=1;dg.addEventListener('click',()=>{ usInfoTab='summary'; closeUsOrderScreen(); });}}
   renderUsCta();
 }
 /* ══ [v4.37] 해외 종목정보 — 국내와 같은 8개 코너 ═══════════════════════════ */
@@ -30526,7 +30559,7 @@ try{ window.addEventListener('resize',()=>{ if(currentView==='ustrade')usSyncTab
    → 현재가를 붙인 고정 바를 깔고, 누르면 주문 카드로 데려가며 매수/매도까지 맞춰 둔다. */
 function renderUsCta(){
   const bar=$('usCta'); if(!bar)return;
-  if(currentView!=='ustrade'||!usSel){bar.hidden=true;return;}
+  if(currentView!=='ustrade'||!usSel||usOrderScreenOpen()){bar.hidden=true;return;}
   usSyncTabbarH();
   const q=usQ[usSel]||{};
   bar.hidden=false;
@@ -30538,9 +30571,31 @@ function renderUsCta(){
   const on=bar.querySelector(usSide==='sell'?'.sell':'.buy'); if(on)on.classList.add('on');
 }
 function usCtaGo(side){
-  usSide=side; usOrderTab=side; renderUsOrder(); renderUsCta();
-  const card=$('usOrder');
-  if(card)try{card.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){card.scrollIntoView();}
+  /* [v18.2.9] 상세 하단 매수·매도 → 분리된 해외 주문창을 연다(국내와 같은 흐름) */
+  openUsOrderScreen(usSel, side);
+}
+function usOrderScreenOpen(){ const e=$('usOrderScreen'); return !!(e&&!e.hidden); }
+/* ══ [v18.2.9] 해외주식 주문창 — 종목 상세화면과 분리된 별도 주문 화면 ═══════════
+   국내(#stockDetailScreen ↔ #stockOrderScreen)와 같은 UX. 상세·미리보기의
+   [매수]/[매도] 가 이 창을 열고, 뒤로가기로 상세화면으로 돌아온다. 기존 주문 로직
+   (달러/원화 환산·수량·지정가·수수료·정규/프리/애프터·예약)은 renderUsOrder 를 그대로 쓴다. */
+function openUsOrderScreen(code, side){
+  if(!code||!usMeta[code])return;
+  if(usSel!==code)openUS(code);
+  const detail=$('usDetailScreen'), screen=$('usOrderScreen');
+  usSide=side==='sell'?'sell':'buy'; usOrderTab=usSide;
+  usOrdPx=Q2(code); if(usOrdQty==null||!(+usOrdQty>0))usOrdQty=1;
+  if(detail)detail.hidden=true; if(screen)screen.hidden=false;
+  renderUsOrder();
+  try{renderUsCta();}catch(e){}
+  try{window.scrollTo(0,0);}catch(e){}
+}
+function closeUsOrderScreen(){
+  const detail=$('usDetailScreen'), screen=$('usOrderScreen');
+  if(screen)screen.hidden=true; if(detail)detail.hidden=false;
+  try{ renderUsInfo(); }catch(e){}
+  try{renderUsCta();}catch(e){}
+  try{window.scrollTo(0,0);}catch(e){}
 }
 /* ══════════════════════════════════════════════════════════════════════════════
    [v17.8.41] 해외 거래 화면 — 국내와 같은 트레이딩 터미널형 5탭 작업대로 개편
@@ -30959,6 +31014,11 @@ try{
     showView:(v)=>showView(v),
     openTrade:(c)=>openTrade(c),
     openUS:(t)=>openUS(t),
+    /* [v18.2.9] QA 진단 통로 — 주문 화면·미리보기 열기와 차트 좌표 읽기만 한다 */
+    openOrder:(c,t)=>openOrderScreen(c||selected||'005930',t||'buy'),
+    sidePreview:(c)=>{ try{ openStockSidePanel(c); }catch(e){ return String(e); } return true; },
+    chartGeo:()=>chartGeo,
+    chartCfg:()=>chartCfg,
     idxOpen:(k)=>idxOpen(k),
     /* [v17.8.56] 뒤로 가기·해외 장시간 회귀 검증 통로 — 화면 상태를 읽기만 한다 */
     nav:()=>({view:currentView,stack:_navStack.slice(),hist:history.length}),

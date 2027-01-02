@@ -12187,8 +12187,10 @@ button:active{transform:scale(.97)}
 /* ── 22-4. 화면·모달·시트 전환 모션 ─────────────────────────────────────── */
 @keyframes viewIn{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 /* [v18.0.3] 뷰 전환 모션 260→160ms · translate3d 로 GPU 합성 — 100행 목록 위에서도 가볍게 */
-.view:not([hidden]){animation:viewIn .16s var(--ds-ease) both}
-#stockDetailScreen:not([hidden]),#stockOrderScreen:not([hidden]),#orderTradePanel:not([hidden]){animation:viewIn .16s var(--ds-ease) both}
+/* [v18.2.9] fill-mode both → backwards. both 로 끝나면 transform:translate3d(0,0,0) 이 남아
+   뷰가 position:fixed 자손(해외 하단 주문바 #usCta 등)의 기준상자가 되어 화면 밖으로 밀렸다. */
+.view:not([hidden]){animation:viewIn .16s var(--ds-ease) backwards}
+#stockDetailScreen:not([hidden]),#stockOrderScreen:not([hidden]),#orderTradePanel:not([hidden]){animation:viewIn .16s var(--ds-ease) backwards}
 .overlay:not([hidden]){animation:backdropIn .22s ease both}
 .overlay:not([hidden]) > .modal,.overlay:not([hidden]) > .sheet,.overlay:not([hidden]) > .modal-card{animation:popIn .28s var(--ds-ease) both}
 
@@ -15026,4 +15028,121 @@ body.dt-chart-fs #stockDetailScreen .d-actrow{display:none!important}
 @media (min-width:720px){
   #dGlance .dg-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   #dGlance .dg-grid .dg-row{padding:8px 13px}
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   33. [v18.2.9] 7건 통합 수정 — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 ·
+       ETF 표 · 해외 미리보기 · 해외 상세/주문 분리 · 거래 호가창 리뉴얼
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── ① 차트 설정 · 거래시간 모달 — 화면 안에 가두고 본문만 위·아래 자유 스크롤 ──
+   [원인] 모바일에서 .overlay{align-items:flex-end!important} + .cc-box{min-height:100%}
+   조합이라 내용이 화면보다 길면 상자가 위로 넘쳐(top<0) 맨 위 항목에 닿을 수 없었다. */
+#ccOv{align-items:center!important;justify-content:center!important;padding:12px!important;overflow:hidden!important}
+#ccOv .cc-box,#hrOv .cc-box{width:min(360px,92vw);min-height:0!important;max-height:calc(100dvh - 24px);height:auto;margin:auto;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:20px}
+#ccOv .cc-h,#hrOv .cc-h{flex:0 0 auto;position:static!important;padding:13px 14px!important}
+#ccOv .cc-body,#hrOv .cc-body{flex:1 1 auto;min-height:0;overflow-y:auto!important;overscroll-behavior:contain;
+  touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:8px 16px calc(24px + env(safe-area-inset-bottom))!important}
+
+/* ── ④ ETF 표 — 헤더 잘림·순위/로고/이름 겹침 0 ── */
+#view-etf .etf-table-head{height:auto!important;min-height:26px!important;align-items:end!important;padding:10px 8px 6px!important;
+  line-height:1.25!important;overflow:visible!important;white-space:nowrap}
+@media(max-width:680px){
+  #view-etf .etf-table-head{grid-template-columns:20px 28px minmax(0,1fr) auto auto!important;gap:6px!important;padding:7px 6px 5px!important;margin-top:8px!important}
+  #view-etf .etf-row{grid-template-columns:20px 28px minmax(0,1fr) auto auto!important;gap:6px!important;padding-left:6px!important;padding-right:6px!important}
+  #view-etf .etf-row .rk{min-width:0!important;width:20px!important;height:20px!important;padding:0!important;margin:0!important;
+    border-radius:6px!important;font-size:10.5px!important;line-height:1;justify-self:center}
+  #view-etf .etf-row .lgo{width:26px!important;height:26px!important;min-width:0!important;border-radius:8px!important;
+    justify-self:center!important;margin:0!important}
+  #view-etf .etf-row .lgo>i{font-size:9px!important;letter-spacing:-.3px!important}
+  #view-etf .etf-row .c1{min-width:0;overflow:hidden}
+  #view-etf .etf-row .e2-nm b{font-size:12.5px!important;line-height:1.25}
+  #view-etf .etf-row .c2,#view-etf .etf-row .c3{font-size:12px!important;min-width:0;white-space:nowrap}
+}
+
+/* ── ⑤ 해외 미리보기 — 국내와 같은 컴팩트 .sp2 + 고정 하단 버튼 3개 ── */
+#stockSidePanel .ss2-actions-us{display:none!important}
+#stockSidePanel.side-us .stock-side-body{padding:4px 14px 12px!important}
+#stockSidePanel.side-us .ss2-actions-us{display:grid!important;grid-template-columns:minmax(0,.95fr) minmax(0,1fr) minmax(0,1fr);
+  gap:8px;flex:0 0 auto;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--ds-line);background:var(--ds-surface)}
+#stockSidePanel.side-us .ss2-actions-us .ss2-act{min-width:0;min-height:50px;border-radius:16px;font-size:14px;font-weight:900;
+  letter-spacing:-.25px;border:0;cursor:pointer;line-height:1}
+#stockSidePanel.side-us .ss2-actions-us .ss2-act.detail{background:var(--ds-mint-1);color:var(--ds-ink);border:1px solid var(--ds-mint-line);font-size:13px}
+#stockSidePanel.side-us .ss2-actions-us .ss2-act.sell{color:#fff;background:linear-gradient(135deg,#4f8bff,var(--ds-down,#1d5eff))}
+#stockSidePanel.side-us .ss2-actions-us .ss2-act.buy{color:#fff;background:linear-gradient(135deg,#ff5a6a,var(--ds-up,#d92338))}
+#stockSidePanel.side-us .ss2-actions-us .ss2-act:active{transform:scale(.98)}
+#stockSidePanel.side-us .sp2-status .ss2-badge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;
+  font-size:10px;font-weight:900;background:rgba(29,94,255,.10);color:#1D5EFF;border:1px solid rgba(29,94,255,.22)}
+html[data-theme="dark"] #stockSidePanel.side-us .sp2-status .ss2-badge{color:#8FB4FF}
+
+/* ── ⑥ 해외주식 상세 ↔ 주문창 분리 ── */
+#usOrderScreen[hidden]{display:none!important}
+.us-order-topbar{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
+.us-order-back{width:36px;height:36px;flex:0 0 36px;border-radius:12px;border:1px solid var(--ds-line);background:var(--ds-surface);
+  display:grid;place-items:center;padding:0;cursor:pointer}
+.us-order-back span{font-size:26px;line-height:1;color:var(--ds-ink);margin-top:-4px}
+.us-order-bar-t{flex:1 1 auto;min-width:0;font-size:16px;font-weight:900;letter-spacing:-.4px}
+.us-order-detail-btn{flex:0 0 auto;height:32px;padding:0 11px;border-radius:10px;border:1px solid var(--ds-mint-line);
+  background:var(--ds-mint-1);color:#0F766E;font-size:11.5px;font-weight:900;cursor:pointer}
+#usOrderScreen .us-card{margin-bottom:10px}
+@media(max-width:900px){
+  #usOrderScreen .panel.us-card{border-radius:0!important;border-left:0!important;border-right:0!important;box-shadow:none!important}
+  #usOrderScreen{padding:0 0 calc(var(--tabbar-h,64px) + 24px)}
+  #usOrderScreen .us-order-topbar{padding:8px 10px 2px;margin:0}
+  #usOrderScreen #usOrder{padding:10px 10px 16px!important}
+}
+/* 데스크톱에서도 상세화면에서 매수·매도로 주문창을 연다 */
+@media(min-width:901px){
+  .uz-cta{display:flex;position:sticky;bottom:12px;z-index:40;align-items:center;gap:10px;margin:14px 0 4px;padding:10px 14px;
+    border:1px solid var(--ds-line);border-radius:18px;background:var(--ds-surface);box-shadow:0 12px 30px rgba(15,41,35,.14)}
+  .uz-cta[hidden]{display:none!important}
+  .uz-cta-px{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.2}
+  .uz-cta-px b{font-size:19px;font-weight:900;letter-spacing:-.4px;font-variant-numeric:tabular-nums;color:var(--text)}
+  .uz-cta-px span{font-size:12px;font-weight:800;color:var(--sub-2)}
+  .uz-cta-px span.up{color:var(--up)} .uz-cta-px span.down{color:var(--down)}
+  .uz-cta-b{flex-shrink:0;min-width:112px;height:46px;border:0;border-radius:13px;cursor:pointer;font-size:14.5px;font-weight:900;letter-spacing:-.2px}
+  .uz-cta-b.buy{background:var(--up);color:#fff}
+  .uz-cta-b.sell{background:var(--ds-surface-2);color:var(--down);border:1px solid var(--ds-line)}
+}
+
+/* ── ⑦ 거래 화면 호가창 — 겹침 0 + 미래에셋 MTS 스타일 리뉴얼 ── */
+#stockOrderScreen .order-trade-layout.mo-grid{min-width:0}
+#stockOrderScreen .mo-grid>.order-book-pane,#stockOrderScreen .mo-grid>.order-config-pane{min-width:0!important;max-width:100%;overflow:hidden;box-sizing:border-box}
+#stockOrderScreen .order-book-body{overflow:hidden;min-width:0}
+#stockOrderScreen .obc{min-width:0}
+#stockOrderScreen .obc-asks,#stockOrderScreen .obc-bids{gap:2px;padding:0 4px}
+#stockOrderScreen .obc-r{overflow:hidden;padding:0 8px!important;gap:5px!important;border:0;border-radius:8px}
+#stockOrderScreen .obc-r.s{background:linear-gradient(90deg,rgba(29,94,255,.065),rgba(29,94,255,.018))}
+#stockOrderScreen .obc-r.b{background:linear-gradient(90deg,rgba(217,35,56,.06),rgba(217,35,56,.016))}
+html[data-theme="dark"] #stockOrderScreen .obc-r.s{background:linear-gradient(90deg,rgba(105,160,255,.13),rgba(105,160,255,.04))}
+html[data-theme="dark"] #stockOrderScreen .obc-r.b{background:linear-gradient(90deg,rgba(255,110,125,.12),rgba(255,110,125,.04))}
+#stockOrderScreen .obc-r .obc-bar{top:3px!important;bottom:3px!important;right:2px!important;border-radius:6px!important}
+#stockOrderScreen .obc-r.s .obc-bar{background:linear-gradient(90deg,rgba(29,94,255,.13),rgba(29,94,255,.24))!important}
+#stockOrderScreen .obc-r.b .obc-bar{background:linear-gradient(90deg,rgba(217,35,56,.12),rgba(217,35,56,.22))!important}
+html[data-theme="dark"] #stockOrderScreen .obc-r.s .obc-bar{background:linear-gradient(90deg,rgba(105,160,255,.20),rgba(105,160,255,.34))!important}
+html[data-theme="dark"] #stockOrderScreen .obc-r.b .obc-bar{background:linear-gradient(90deg,rgba(255,110,125,.19),rgba(255,110,125,.32))!important}
+#stockOrderScreen .obc-r .obc-p{font-size:14.5px!important;font-weight:800!important;letter-spacing:-.4px!important;line-height:1.15!important}
+#stockOrderScreen .obc-r.s .obc-p{color:var(--ds-down)}
+#stockOrderScreen .obc-r.b .obc-p{color:var(--ds-up)}
+#stockOrderScreen .obc-pl{gap:0!important}
+#stockOrderScreen .obc-rate{font-size:10.5px!important;font-weight:700!important;opacity:.85}
+#stockOrderScreen .obc-r .obc-q{font-size:12px!important;font-weight:750!important;color:var(--ds-sub);letter-spacing:-.1px}
+#stockOrderScreen .obc-r.picked{box-shadow:inset 0 0 0 1.5px #12C8A8!important;background:linear-gradient(90deg,rgba(18,200,168,.13),rgba(18,200,168,.04))!important}
+#stockOrderScreen .obc-r.now .obc-p{text-decoration:none!important}
+/* 현재가 — 무거운 검정 알약 제거, 얇은 라운드 띠 + 등락 방향 색 */
+#stockOrderScreen .obc-cur{background:var(--ds-surface-2)!important;color:var(--ds-ink)!important;border:1px solid var(--ds-line-2);
+  border-radius:9px!important;box-shadow:none!important;margin:4px 5px!important;padding:5px 6px!important;gap:5px!important;align-items:baseline!important}
+#stockOrderScreen .obc-cur-k{display:inline!important;font-size:9px!important;font-weight:800!important;color:var(--ds-sub-2)!important;letter-spacing:0!important;margin-right:1px}
+#stockOrderScreen .obc-cur b{font-size:13.5px!important;font-weight:900!important;letter-spacing:-.35px!important;color:inherit!important}
+#stockOrderScreen .obc-cur i{font-size:10.5px!important;font-weight:800!important;opacity:.9!important;color:inherit!important}
+#stockOrderScreen .obc-cur.up{color:var(--ds-up)!important}
+#stockOrderScreen .obc-cur.down{color:var(--ds-down)!important}
+#stockOrderScreen .obc-cur.flat{color:var(--ds-ink)!important}
+html[data-theme="dark"] #stockOrderScreen .obc-cur{background:#0F1A19!important;border-color:rgba(110,231,200,.16)}
+@media(max-width:899px){
+  /* 행 높이 34→30px — 10단 호가 + 폼이 탭바 위 한 화면에 들어와 하단 안내문이 가려지지 않는다 */
+  #stockOrderScreen .obc-r{min-height:30px!important}
+  #stockOrderScreen .obc-cur{margin:2px 5px!important;padding:4px 5px!important}
+  #stockOrderScreen .order-footnote{margin:6px 0 0!important;padding-bottom:10px!important}
 }

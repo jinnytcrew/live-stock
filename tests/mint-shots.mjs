@@ -2049,6 +2049,145 @@ const main = async () => {
     console.log('v1828 QA done', errors.length ? errors.slice(0, 5) : 'no errors');
   }
 
+  if (MODE === 'v1829') {
+    /* ══ [v18.2.9] 7건 통합 QA — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 · ETF · 해외 미리보기 · 해외 상세/주문 분리 · 호가창 겹침
+       node tests/mint-shots.mjs /workspace/tmp/v1829 v1829 v1829
+       V1829_FINAL=1 이면 downloads/live-stock-v1829-*.png 로 저장 */
+    const DL = '/workspace/downloads';
+    const FINAL = !!process.env.V1829_FINAL;
+    const R = {};
+    const rr = (pg, sel) => pg.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; }, sel);
+    for (const [tag, vp, theme, mobile] of [['m390', { width: 390, height: 844 }, 'light', true], ['m360', { width: 360, height: 760 }, 'light', true], ['t1280', { width: 1280, height: 800 }, 'light', false]]) {
+      if (process.env.V1829_TAG && !new RegExp(process.env.V1829_TAG).test(tag)) continue;
+      const m = await mkCtx(vp, { theme });
+      const pg = m.pg; const save = mobile && FINAL; const out = {};
+      const snap = async (opt) => { await pg.evaluate(() => { const t = document.getElementById('toastWrap'); if (t) t.innerHTML = ''; }); await pg.screenshot(opt); };
+      await boot(pg, theme);
+      /* ── A. 차트(셀트리온) + 차트 설정 스크롤 ── */
+      await pg.evaluate(() => { try { window.__diag.openTrade('068270'); } catch (e) { } });
+      await pg.waitForTimeout(2600);
+      await pg.evaluate(() => { document.querySelectorAll('.overlay:not(#authGate):not(#maintOverlay)').forEach(o => { o.hidden = true; }); document.body.classList.remove('menu-open'); window.scrollTo(0, 0); });
+      await pg.waitForTimeout(300);
+      await pg.evaluate(() => { const b = document.querySelector('#stockDetailScreen .info-tabs button[data-info="chart"]'); if (b) b.click(); });
+      await pg.waitForTimeout(2000);
+      await pg.evaluate(() => { const t = document.querySelector('#stockDetailScreen .info-tabs'); if (!t) return; const r = t.getBoundingClientRect(); window.scrollTo(0, Math.max(0, window.scrollY + r.top - 70)); });
+      await pg.waitForTimeout(700);
+      out.chart = await pg.evaluate(() => {
+        const c = document.querySelector('#chart'); const r = c ? c.getBoundingClientRect() : null; const g = (() => { try { return window.__diag.chartGeo(); } catch (e) { return null; } })();
+        return { canvas: r ? { w: Math.round(r.width), h: Math.round(r.height), t: Math.round(r.top), b: Math.round(r.bottom) } : null, geo: g ? { priceH: g.priceH, volH: g.volH, padL: g.padL, plotW: g.plotW, vpColW: g.vpColW, x1c: g.x1c, x1: g.x1 } : null };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-chart-volume-profile.png' : `v1829-${tag}-chart.png`) });
+      await pg.evaluate(() => { const b = document.getElementById('ccGear'); if (b) b.click(); });
+      await pg.waitForTimeout(600);
+      out.cc = await pg.evaluate(() => {
+        const box = document.querySelector('#ccOv .cc-box'), body = document.querySelector('#ccOv .cc-body'), head = document.querySelector('#ccOv .cc-h');
+        if (!box || !body) return null;
+        const r = (e) => { const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height), l: Math.round(b.left), r: Math.round(b.right) }; };
+        const first = body.querySelector('.cc-sec'); const fr = first ? first.getBoundingClientRect() : null;
+        body.scrollTop = 0; const top0 = body.scrollTop; const br = r(body);
+        const firstVisibleAtTop = !!(fr && fr.top >= br.t - 1 && fr.bottom <= br.b + 1);
+        body.scrollTop = body.scrollHeight; const bottom = body.scrollTop; body.scrollTop = 0;
+        return { box: r(box), head: r(head), body: br, bodyScrollH: body.scrollHeight, bodyClientH: body.clientHeight, canScroll: body.scrollHeight > body.clientHeight + 2, top0, bottom, firstVisibleAtTop, vh: innerHeight, inViewport: r(box).t >= 0 && r(box).b <= innerHeight + 1 };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-chart-settings-scroll.png' : `v1829-${tag}-cc.png`) });
+      await pg.evaluate(() => { const x = document.getElementById('ccX'); if (x) x.click(); });
+      /* ── B. 호가창 + 주문 폼 ── */
+      await pg.evaluate(() => { try { window.__diag.openTrade('005930'); } catch (e) { } });
+      await pg.waitForTimeout(2200);
+      await pg.evaluate(() => { try { window.__diag.openOrder('005930', 'buy'); } catch (e) { } });
+      await pg.waitForTimeout(2200);
+      /* 호가 행을 눌러 선택(picked) 상태와 주문가 반영까지 확인 */
+      await pg.evaluate(() => { const r = document.querySelector('#orderBookBody .obc-r[data-p="182300"]'); if (r) r.click(); });
+      await pg.waitForTimeout(500);
+      out.order = await pg.evaluate(() => {
+        const rect = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+        const pane = document.querySelector('#stockOrderScreen .order-book-pane'), form = document.querySelector('#stockOrderScreen .order-config-pane');
+        const pr = rect(pane), fr = rect(form);
+        const body = document.querySelector('#orderBookBody'); const br = rect(body);
+        const rows = [...document.querySelectorAll('#orderBookBody .obc-r')];
+        const rowOver = rows.filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.right > (br ? br.r : pr.r) + 1 || r.left < (br ? br.l : pr.l) - 1); }).length;
+        const txtOver = rows.filter(x => { const p = x.querySelector('.obc-p'), q = x.querySelector('.obc-q'); if (!p || !q) return false; const a = p.getBoundingClientRect(), b = q.getBoundingClientRect(), rr2 = x.getBoundingClientRect(); return a.right > b.left + 1 || a.left < rr2.left - 1 || b.right > rr2.right + 1; }).map(x => (x.textContent || '').trim().slice(0, 20));
+        const fkids = [...form.querySelectorAll('.mo-mode,.mo-type,.ot-select,.mo-step,.mo-quick,.mo-avail,.mo-total,.submit,.mo-mkt')];
+        const fOver = fkids.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < fr.l - 1 || r.right > fr.r + 1); }).map(e => ({ c: String(e.className || e.id).slice(0, 24), l: Math.round(e.getBoundingClientRect().left), r: Math.round(e.getBoundingClientRect().right) }));
+        /* 호가창 오른쪽 끝이 폼 왼쪽을 넘어 덮는지 */
+        const cover = rect(body) ? Math.max(0, Math.round(rect(body).r - fr.l)) : null;
+        const docW = document.documentElement.scrollWidth, vw = innerWidth;
+        const cta = document.querySelector('#usCta');
+        const fn = document.querySelector('#stockOrderScreen .order-footnote'), tb = document.querySelector('#tabbar');
+        const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height) }; };
+        return { vw, docW, pane: pr, form: fr, bookBody: br, rows: rows.length, rowOver, txtOver, fOver, cover, tableW: rect(document.querySelector('#stockOrderScreen .mo-grid')), footnote: r(fn), tabbar: r(tb), fnOverTab: (fn && tb) ? Math.round(fn.getBoundingClientRect().bottom - tb.getBoundingClientRect().top) : null, picked: (() => { const p = document.querySelector('#orderBookBody .obc-r.picked'); return p ? { p: p.dataset.p, shadow: getComputedStyle(p).boxShadow, bg: getComputedStyle(p).backgroundColor } : null; })(), pxVal: (document.getElementById('pxInput') || {}).value };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-orderbook-390.png' : `v1829-${tag}-order.png`) });
+      /* ── C. ETF 메뉴 ── */
+      await pg.evaluate(() => { try { window.__diag.showView('etf'); } catch (e) { } });
+      await pg.waitForTimeout(2400);
+      out.etf = await pg.evaluate(() => {
+        const rect = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+        const wrap = document.querySelector('#etfRows'); const head = document.querySelector('#view-etf .etf-table-head');
+        const rows = [...document.querySelectorAll('#etfRows .etf-row')];
+        const bad = [];
+        rows.forEach((row, i) => {
+          const rk = row.querySelector('.rk'), lg = row.querySelector('.lgo'), c1 = row.querySelector('.c1'), e2 = row.querySelector('.e2-nm b'), c2 = row.querySelector('.c2'), c3 = row.querySelector('.c3');
+          const a = rect(rk), b = rect(lg), c = rect(c1), p = rect(c2), q = rect(c3), rr2 = rect(row);
+          const hit = (x, y) => x && y && x.l < y.r - 1 && y.l < x.r - 1 && x.t < y.b - 1 && y.t < x.b - 1;
+          const over = hit(a, b) || hit(b, c) || hit(c, p) || hit(p, q) || (rr2 && (a.l < rr2.l - 1 || q.r > rr2.r + 1));
+          const nameClip = e2 ? (e2.scrollWidth > e2.clientWidth + 1) : false;
+          if (over || nameClip) bad.push({ i: i + 1, nm: e2 ? e2.textContent : '', over, nameClip, rk: a, lgo: b, c1: c });
+        });
+        const hr = rect(head), wrapR = rect(wrap);
+        return { vw: innerWidth, docW: document.documentElement.scrollWidth, rows: rows.length, bad: bad.slice(0, 5), badN: bad.length, head: hr, headH: hr ? hr.h : null, headClipped: head ? (head.scrollHeight > head.clientHeight + 1) : null, firstRow: rect(rows[0]), headText: head ? head.innerText.replace(/\s+/g, ' ').trim() : '' };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-etf-390.png' : `v1829-${tag}-etf.png`) });
+      /* ── D. 해외 미리보기 ── */
+      await pg.evaluate(() => { try { window.__diag.openUS('NVDA'); } catch (e) { } });
+      await pg.waitForTimeout(2200);
+      await pg.evaluate(() => { try { window.__diag.sidePreview('NVDA'); } catch (e) { } });
+      await pg.waitForTimeout(1800);
+      out.usPrev = await pg.evaluate(() => {
+        const rect = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+        const panel = document.querySelector('#stockSidePanel'), body = document.querySelector('#stockSideBody'), acts = document.querySelector('#stockSideActionsUs');
+        const btns = [...document.querySelectorAll('#stockSideActionsUs button')].filter(b => b.offsetParent);
+        const r = rect(panel), br = rect(body), ar = rect(acts);
+        return { vh: innerHeight, panel: r, body: br, bodyScrollH: body ? body.scrollHeight : null, bodyClientH: body ? body.clientHeight : null, noScroll: body ? body.scrollHeight <= body.clientHeight + 2 : null, acts: ar, btns: btns.map(b => ({ t: (b.textContent || '').trim(), r: rect(b) })), allVisible: !!(ar && r && ar.b <= r.b + 1 && (!body || body.scrollHeight <= body.clientHeight + 2)) };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-us-preview-390.png' : `v1829-${tag}-usprev.png`) });
+      await pg.evaluate(() => { try { document.getElementById('stockSideClose')?.click(); } catch (e) { } });
+      await pg.waitForTimeout(400);
+      /* ── E. 해외 상세 ↔ 주문 분리 ── */
+      out.usDetail = await pg.evaluate(() => {
+        const d = document.querySelector('#usDetailScreen'), o = document.querySelector('#usOrderScreen');
+        const vis = (e) => !!(e && !e.hidden && e.offsetParent !== null);
+        return { detailVis: vis(d), orderVis: vis(o), ctaVis: (() => { const c = document.getElementById('usCta'); return !!(c && !c.hidden && getComputedStyle(c).display !== 'none'); })(), ctaRect: (() => { const c = document.getElementById('usCta'); if (!c) return null; const b = c.getBoundingClientRect(); const cs = getComputedStyle(c); return { t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right), pos: cs.position, bottom: cs.bottom, z: cs.zIndex, hidden: c.hidden }; })(), tabbarRect: (() => { const c = document.getElementById('tabbar'); if (!c) return null; const b = c.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom) }; })(), detailTitle: d ? (d.innerText || '').slice(0, 60) : '' };
+      });
+      if (mobile && FINAL) {
+        await snap(path.join(DL, 'live-stock-v1829-us-detail-390.png'));
+      } else if (mobile) await snap({ path: path.join(OUT, `v1829-${tag}-usdetail.png`) });
+      /* 미리보기 매수 버튼 → 분리된 주문창 */
+      await pg.evaluate(() => { try { window.__diag.sidePreview('NVDA'); } catch (e) { } });
+      await pg.waitForTimeout(1000);
+      await pg.evaluate(() => { const b = document.querySelector('#stockSideActionsUs [data-usside-order="buy"]'); if (b) b.click(); });
+      await pg.waitForTimeout(1800);
+      out.usOrder = await pg.evaluate(() => {
+        const rect = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+        const d = document.querySelector('#usDetailScreen'), o = document.querySelector('#usOrderScreen');
+        const vis = (e) => !!(e && !e.hidden && e.offsetParent !== null);
+        const sub = document.querySelector('#usSubmit'); const px = document.querySelector('#usPxIn'); const qty = document.querySelector('#usQtyIn');
+        const tabs = document.querySelector('#usOrderTabs');
+        const back = document.querySelector('#usOrderScreen .us-order-back') || document.querySelector('#usOrderBack');
+        return { detailVis: vis(d), orderVis: vis(o), title: o ? (o.innerText || '').slice(0, 80) : '', sub: sub ? { t: sub.textContent.trim(), r: rect(sub) } : null, px: px ? px.value : null, qty: qty ? qty.value : null, tabsN: tabs ? tabs.querySelectorAll('button').length : 0, back: rect(back), vh: innerHeight, docW: document.documentElement.scrollWidth, vw: innerWidth, subInView: sub ? (rect(sub).t >= 0 && rect(sub).b <= innerHeight) : null };
+      });
+      if (mobile) await snap({ path: path.join(FINAL ? DL : OUT, FINAL ? 'live-stock-v1829-us-detail-and-order-390.png' : `v1829-${tag}-usorder.png`) });
+      /* 뒤로 → 상세 복귀 */
+      out.usBack = await pg.evaluate(() => { const b = document.querySelector('#usOrderBack'); if (b) b.click(); return new Promise(res => setTimeout(() => { const d = document.querySelector('#usDetailScreen'), o = document.querySelector('#usOrderScreen'); const vis = (e) => !!(e && !e.hidden && e.offsetParent !== null); res({ detailVis: vis(d), orderVis: vis(o) }); }, 500)); });
+      R[tag] = out;
+      console.log('V1829', tag, JSON.stringify(out).slice(0, 4000));
+      await m.ctx.close();
+    }
+    fs.mkdirSync('/workspace/tmp/v1829', { recursive: true });
+    fs.writeFileSync(path.join('/workspace/tmp/v1829', FINAL ? 'v1829-report-final.json' : (process.env.V1829_OUT || 'v1829-report-before.json')), JSON.stringify({ R, errors }, null, 1));
+    console.log('v1829 QA done', errors.length ? errors.slice(0, 5) : 'no errors');
+  }
+
   if (MODE === 'splash') {
     for (const [tag, vp] of [['1280', { width: 1280, height: 800 }], ['390', { width: 390, height: 844 }]]) {
       const mobile = vp.width < 600;

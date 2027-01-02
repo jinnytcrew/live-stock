@@ -1,12 +1,16 @@
 var BUNDLED_VERSION = {
-  version: "18.2.8",
-  releasedAt: "2027-01-02 12:30",
+  version: "18.2.9",
+  releasedAt: "2027-01-02 15:05",
   notes: [
-    "🎨 v18.2.8 — 종목 세부화면 상단 메타·스트립·체결 흐름 세로 부피 압축",
-    "메타 문구(반도체·증거금 40%·신용 가능·장마감·종가 기준·시각)를 관심~메모 6개 필 버튼 오른쪽으로 — 넓은 화면 한 줄, 좁은 폭은 기존처럼 위아래",
-    "통합/KRX/NXT 가격 아래 '장 마감 · 최종 종가 기준' 안내 띠 삭제 — 스트립 카드 슬림화 (거래 중단·판정 불가 예외 안내만 유지)",
-    "체결 흐름 4지표(매수 잔량·매도 잔량·스프레드·매수 가능) 4줄 → 1줄 4칸(≥720px) · 좁은 화면 2×2 컴팩트 그리드",
-    "v18.2.7 배포 뒤 추가 요청 반영 · 캐시 키 819 · SW v10.85 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
+    "✨ v18.2.9 — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 · ETF 표 · 해외 미리보기·주문 분리 · 호가창 리뉴얼 (7건)",
+    "차트 설정·거래시간 모달 — 화면 안에 가두고 본문만 위·아래 자유 스크롤(맨 위 항목까지 완전 복귀)",
+    "매물대 — 오른쪽 전용 칸 제거, 캔들 차트 왼쪽 안쪽 오버레이(가로 막대 + % 라벨 · 최대 매물대 주황·현재가 파랑)",
+    "하단 거래량 판 20~24% 로 슬림화 · 가격 범위 밖 MA 선이 거래량 판으로 흘러내리던 문제 클립",
+    "ETF 표 — 헤더 잘림 해소 · 순위·로고·이름·현재가·등락률 겹침 0건 (360/390px)",
+    "해외 미리보기 — 국내와 같은 컴팩트 3×2 지표 + 고정 하단 [상세 보기·매도·매수] (390×844 스크롤 없이)",
+    "해외주식 상세 ↔ 주문창 분리 — 미리보기·상세의 매수/매도가 별도 주문창을 열고 뒤로가기로 상세 복귀",
+    "거래 호가창 — 검정 선택 테두리·검정 현재가 알약 제거, 라운드 행·슬림 현재가 띠·1px 민트 선택 링 · 하단 안내문이 탭바에 가리지 않게",
+    "v18.2.8 배포 뒤 추가 요청 반영 · 캐시 키 820 · SW v10.86 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
   ]
 };
 
@@ -20577,7 +20581,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.8";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.9";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20943,7 +20947,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 12:30"; BUNDLED_VERSION.notes = ["🎨 v18.2.8 — 종목 세부화면 상단 메타·스트립·체결 흐름 세로 부피 압축", "메타 문구(반도체·증거금 40%·신용 가능·장마감·종가 기준·시각)를 관심~메모 6개 필 버튼 오른쪽으로 — 넓은 화면 한 줄, 좁은 폭은 기존처럼 위아래", "통합/KRX/NXT 가격 아래 '장 마감 · 최종 종가 기준' 안내 띠 삭제 — 스트립 카드 슬림화 (거래 중단·판정 불가 예외 안내만 유지)", "체결 흐름 4지표(매수 잔량·매도 잔량·스프레드·매수 가능) 4줄 → 1줄 4칸(≥720px) · 좁은 화면 2×2 컴팩트 그리드", "v18.2.7 배포 뒤 추가 요청 반영 · 캐시 키 819 · SW v10.85 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 15:05"; BUNDLED_VERSION.notes = ["✨ v18.2.9 — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 · ETF 표 · 해외 미리보기·주문 분리 · 호가창 리뉴얼 (7건)", "차트 설정·거래시간 모달 — 화면 안에 가두고 본문만 위·아래 자유 스크롤(맨 위 항목까지 완전 복귀)", "매물대 — 오른쪽 전용 칸 제거, 캔들 차트 왼쪽 안쪽 오버레이(가로 막대 + % 라벨 · 최대 매물대 주황·현재가 파랑)", "하단 거래량 판 20~24% 로 슬림화 · 가격 범위 밖 MA 선이 거래량 판으로 흘러내리던 문제 클립", "ETF 표 — 헤더 잘림 해소 · 순위·로고·이름·현재가·등락률 겹침 0건 (360/390px)", "해외 미리보기 — 국내와 같은 컴팩트 3×2 지표 + 고정 하단 [상세 보기·매도·매수] (390×844 스크롤 없이)", "해외주식 상세 ↔ 주문창 분리 — 미리보기·상세의 매수/매도가 별도 주문창을 열고 뒤로가기로 상세 복귀", "거래 호가창 — 검정 선택 테두리·검정 현재가 알약 제거, 라운드 행·슬림 현재가 띠·1px 민트 선택 링 · 하단 안내문이 탭바에 가리지 않게", "v18.2.8 배포 뒤 추가 요청 반영 · 캐시 키 820 · SW v10.86 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
