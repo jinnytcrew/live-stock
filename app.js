@@ -8071,7 +8071,7 @@ function handleBack(){
 try{ navInit(); }catch(e){}
 
 function showView(name){
-  try{ if(name!=='trade'){ try{ setChartFs(false,{noScroll:true}); }catch(e){} } return _showView(name);}catch(e){console.error('[showView]',e);}
+  try{ if(name!=='trade'&&name!=='ustrade'){ try{ setChartFs(false,{noScroll:true}); }catch(e){} } return _showView(name);}catch(e){console.error('[showView]',e);}
   finally{setTimeout(()=>{try{infoTabsSync();}catch(e){}},60);}
 }
 function _showView(name){
@@ -15614,10 +15614,11 @@ function renderUsSidePanel(code, preserveScroll) {
   const dir = diff == null ? 'flat' : diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
   loadUsSideMinute(code);
   const pts = usSidePoints(code, px);
-  const stroke = diff == null || diff === 0 ? '#98a2b3' : (diff > 0 ? '#df5864' : '#3478e8');
+  /* [v18.2.10] 국내 미리보기와 같은 선 색·빈 문구 */
+  const stroke = diff == null || diff === 0 ? '#94A3B8' : (diff > 0 ? '#D92338' : '#1D5EFF');
   let chart = sideChartSvg(pts, prev, stroke);
   let times = chart ? sideChartTimes(pts) : '';
-  if (!chart) { const ld = usSideMin[code] && usSideMin[code].loading; chart = `<div class="ssp-chart-empty">${ld ? '분봉 불러오는 중…' : '시세를 받으면 흐름이 표시됩니다'}</div>`; }
+  if (!chart) { const ld = usSideMin[code] && usSideMin[code].loading; chart = `<div class="ssp-chart-empty">${ld ? '분봉 불러오는 중…' : '실시간 시세를 받으면 흐름이 표시됩니다'}</div>`; }
   const num = (v, unit) => (v != null && isFinite(+v) ? (unit === 'usd' ? '$' + USD2(+v) : KRW(Math.round(+v))) + (unit === 'usd' ? '' : '원') : '—');
   const ses = usSession();
   try{ panel.classList.add('side-us'); }catch(e){}
@@ -15633,11 +15634,11 @@ function renderUsSidePanel(code, preserveScroll) {
       <div class="sp2-hero">
         <div class="sp2-price-row">
           <div class="sp2-price num ${dir}">${hasPx ? '$' + USD2(px) : '시세 확인 중'}</div>
-          <span class="sp2-status"><span class="ss2-badge us">해외</span></span>
+          <span class="sp2-status">${usBadgeHtml()}</span>
         </div>
         <div class="sp2-chgrow">
           <div class="sp2-chg num ${dir}">${diff == null ? '전일 대비 —' : `<span class="ar">${diff > 0 ? '▲' : diff < 0 ? '▼' : '—'}</span><span>$${USD2(Math.abs(diff))}</span><b>${rate > 0 ? '+' : ''}${rate.toFixed(2)}%</b>`}</div>
-          <span class="sp2-note">${usSideKrw(hasPx ? px : null) || '환율 확인 중'} · ${ses.label}</span>
+          <span class="sp2-note">${usSideKrw(hasPx ? px : null) || '환율 확인 중'} · ${ses.label} · 모의투자</span>
         </div>
       </div>
       <div class="sp2-chart-card">
@@ -15645,12 +15646,12 @@ function renderUsSidePanel(code, preserveScroll) {
         ${(hiP && loP) ? `<div class="sp2-rangebar"><div class="sp2-range-lab"><span>저가 <b class="num">$${USD2(loP)}</b></span><span>고가 <b class="num">$${USD2(hiP)}</b></span></div><div class="sp2-range-track"><i style="left:${rngPct}%"></i></div></div>` : ''}
       </div>
       <div class="sp2-stats">
-        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}거래량</span><b class="num">${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
+        <div class="sp2-st"><span>거래량</span><b class="num">${q.vol != null ? KRW(q.vol) + '주' : '—'}</b></div>
         <div class="sp2-st"><span>시가총액</span><b class="num">${q.cap > 0 ? '$' + USD2(q.cap / 1e9) + 'B' : '—'}</b></div>
+        <div class="sp2-st"><span>시가</span><b class="num">${num(q.open, 'usd')}</b></div>
+        <div class="sp2-st"><span>고가</span><b class="num up">${num(q.high, 'usd')}</b></div>
+        <div class="sp2-st"><span>저가</span><b class="num down">${num(q.low, 'usd')}</b></div>
         <div class="sp2-st"><span>전일 종가</span><b class="num">${num(q.prev, 'usd')}</b></div>
-        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}고가</span><b class="num up">${num(q.high, 'usd')}</b></div>
-        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}저가</span><b class="num down">${num(q.low, 'usd')}</b></div>
-        <div class="sp2-st"><span>${q.ext ? '정규 ' : ''}시가</span><b class="num">${num(q.open, 'usd')}</b></div>
       </div>
       <div class="sp2-foot">해외 종목은 원화 환산가를 함께 표시합니다(적용 환율 ${fxNow ? KRW(Math.round(fxNow)) + '원' : '—'}). LIVE증권은 실제 주문을 전송하지 않는 모의투자입니다.</div>
     </div>`;
@@ -16405,8 +16406,12 @@ function setChartFs(on,opts){
   try{
     const was=chartFsOn();
     if(on){
-      const det=$('stockDetailScreen');
-      if(currentView!=='trade'||infoTab!=='chart'||!det||det.hidden||orderScreenOpen())on=false;
+      /* [v18.2.10] 해외 상세(#usDetailScreen)의 차트 탭도 같은 전체화면 차트를 쓴다 */
+      const us=currentView==='ustrade';
+      const det=us?$('usDetailScreen'):$('stockDetailScreen');
+      const tabOk=us?(usInfoTab==='chart'):(infoTab==='chart');
+      const ordOpen=us?usOrderScreenOpen():orderScreenOpen();
+      if((currentView!=='trade'&&!us)||!tabOk||!det||det.hidden||ordOpen)on=false;
     }
     if(!!on===was){ if(on){ requestAnimationFrame(()=>requestAnimationFrame(()=>{try{drawChart();}catch(e){}})); } return; }
     if(on){ _chartFsScroll=window.scrollY||0; document.body.classList.add('dt-chart-fs'); }
@@ -16422,7 +16427,10 @@ function setChartFs(on,opts){
 }
 function exitChartFs(){
   if(!chartFsOn())return;
-  const sb=document.querySelector('#stockDetailScreen .info-tabs button[data-info="summary"]');
+  /* [v18.2.10] 해외 상세에서 전체화면 차트를 열었다면 해외 '종목요약' 탭으로 되돌린다 */
+  const sb=currentView==='ustrade'
+    ?document.querySelector('#usInfoTabs button[data-uinfo="summary"]')
+    :document.querySelector('#stockDetailScreen .info-tabs button[data-info="summary"]');
   if(sb){ try{sb.click();}catch(e){ setChartFs(false); } } else setChartFs(false);
 }
 function renderInfo(){
@@ -19497,6 +19505,8 @@ function holdTipFit(){
   }catch(e){}
 }
 try{window.addEventListener('resize',()=>{clearTimeout(window._hhT);window._hhT=setTimeout(holdHeadFit,150);});}catch(e){}
+function usMktEx(code){ const x=(usMeta[code]||{}).sfx; return x==='N'?'NYSE':x==='A'?'AMEX':x==='O'?'NASDAQ':(usMeta[code]&&usMeta[code].etf?'ETF':'US'); }
+function usMktCls(code){ const m=usMeta[code]||{}; return m.etf?'etf':m.sfx==='N'?'kq':m.sfx==='A'?'kx':'kp'; }
 function renderHoldings(){
   const _pt0=window.__perfOn?_perfNowMs():0;
   safeRun('h:head',holdHeadFit);
@@ -19533,7 +19543,7 @@ function renderHoldings(){
     const _pxDir=s.price!=null?dirOf(s.price-s.prevClose):'flat';
     _cards.push(`<div class="hcard" data-code="${h.code}" ${h.us?'data-usopen="1"':''}>
       <div class="hc-top">
-        <div class="hc-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="hc-id"><div class="hc-nm"><span class="nm">${nm}</span>${h.us?'<span class="mkt-tag nxt" style="background:#1d3f8f">🇺🇸 미국</span>':mktTag(h.code,s.market)}</div><div class="cd num">${h.us?h.code:codeLine(h.code,s.market)}</div></div></div>
+        <div class="hc-l">${h.us?usTick(h.code):anyLogo(h.code,nm)}<div class="hc-id"><div class="hc-nm"><span class="nm">${nm}</span></div><div class="hc-sub">${h.us?`<span class="mkt-tag ${usMktCls(h.code)}">${usMktEx(h.code)}</span><span class="cd num">${h.code}</span>`:`${mktTag(h.code,s.market)}<span class="cd num">${h.code}</span>`}</div></div></div>
         <div class="hc-r"><b class="hc-ev num${tkCls(_tEv)}">${KRW(evalAmt)}원</b><div class="hc-pl num ${dir}${tkCls(_tPl)}">${signed(pnl)} <span class="${tkCls(_tRt)}">(${pctS(rate)})</span></div></div>
       </div>
       <div class="hc-grid">
@@ -22664,7 +22674,7 @@ try{
   });
   const goBal=$('orderGoBalance'); if(goBal)goBal.addEventListener('click',()=>{ try{ setChartFs(false,{noScroll:true}); showView('account'); }catch(e){} });
   const goDet=$('orderGoDetail'); if(goDet)goDet.addEventListener('click',()=>{ try{ closeOrderScreen(); }catch(e){} });
-  const ctOrd=$('ctOrderBtn'); if(ctOrd)ctOrd.addEventListener('click',()=>{ try{ openOrderScreen(selected,'buy'); }catch(e){} });
+  const ctOrd=$('ctOrderBtn'); if(ctOrd)ctOrd.addEventListener('click',()=>{ try{ /* [v18.2.10] 해외 차트 전체화면의 빠른 주문은 해외 주문창으로 */ if(currentView==='ustrade') openUsOrderScreen(usSel,'buy'); else openOrderScreen(selected,'buy'); }catch(e){} });
 }catch(e){}
 /* 일반 | 신용 — 신용 주문 엔진은 이 모의투자에 없으므로 선택하면 그 사실을 밝히고
    주문은 일반으로 접수한다(없는 기능을 있는 척하지 않는다). */
@@ -25963,7 +25973,7 @@ function usRow(t,rank,metric){
   /* ══ [v18.2.0] 2세대 MTS 스타일 해외 종목 행 — 티커 배지·국가·등락 알약·우측 정렬 ══ */
   return `<div class="sr us-row g2-usrow${rank?' has-rk':''}" data-us="${t}" data-code="${t}" role="button" tabindex="0">
     ${rank?`<span class="g2-urk${rank<=3?' top':''}">${rank}</span>`:''}
-    <span class="g2-utk">${t}</span>
+    ${usTick(t)}
     <div class="g2-unm"><b>${htmlEsc(m.kr||t)}</b><span>🇺🇸 ${t}${m.etf?' · ETF':''}${(m.en&&m.kr&&m.en!==m.kr)?' · '+htmlEsc(m.en):''}</span></div>
     <div class="g2-upx num ${cls}"><b>${has?'$'+USD2(q.price):'—'}</b><small>${has?USDKR(q.price):''}</small></div>
     <span class="g2-uchg num ${cls}">${rt||'—'}</span>
@@ -26694,6 +26704,7 @@ function usApplyCandleExtras(j){
   }catch(e){}
 }
 function openUS(t){ if(!usMeta[t])return;
+  try{ if(chartFsOn())setChartFs(false,{noScroll:true}); }catch(e){}
   usSel=t; usSide='buy'; usOrdPx=null; usOrdQty=1; usCandles=null;
   {const ds=$('usDetailScreen'), os=$('usOrderScreen'); if(ds)ds.hidden=false; if(os)os.hidden=true;}   /* [v18.2.9] 종목을 새로 열면 항상 상세화면부터 */
   usOrderTab='buy';                                      /* [v17.8.41] 들어오면 01 매수 탭 */
@@ -26750,6 +26761,7 @@ function wireUsStar(){
     if(v.trim())stockMemos[usSel]=v.trim(); else delete stockMemos[usSel];
     saveState(); renderUsHead();
   }));
+  {const mt=$('usdMemoTop'); if(mt&&!mt._w){ mt._w=1; mt.addEventListener('click',()=>{ const b=$('usMemoBtn'); if(b)b.click(); }); }}
 }
 function renderUsTrade(){
   if(!usSel){showView('us');return;}
@@ -26762,22 +26774,25 @@ function renderUsTrade(){
     renderUsInfo();});
   document.querySelectorAll('#usInfoTabs button').forEach(x=>x.classList.toggle('on',x.dataset.uinfo===usInfoTab));
   renderUsInfo();
-  usEnsureQuotes([usSel],true,true).then(()=>{renderUsHead();renderUsOrder();renderUsInfo();renderUsCta();});
+  usEnsureQuotes([usSel],true,true).then(()=>{renderUsHead();renderUsOrder();renderUsInfo();});
   usEnsureCandles();          // [v4.60] 탭과 무관하게 바로 — 시세 탭도 이 데이터를 쓴다
   usPollStart([usSel]);
-  /* [v4.50] 하단 고정 주문바 — 모듈이라 inline onclick 을 쓸 수 없어 여기서 묶는다 */
-  {const b=$('usCtaBuy'), sl=$('usCtaSell');
-   if(b&&!b._w){b._w=1;b.addEventListener('click',()=>usCtaGo('buy'));}
-   if(sl&&!sl._w){sl._w=1;sl.addEventListener('click',()=>usCtaGo('sell'));}
+  /* [v18.2.10] 해외 상세 히어로·거래 바 — 국내 #stockDetailScreen 과 같은 자리·같은 동작 */
+  {const w=(id,ev,fn)=>{ const e=$(id); if(e&&!e['_w'+ev]){ e['_w'+ev]=1; e.addEventListener(ev,fn); } };
+   const back=$('usdBack'); if(back&&!back._w){ back._w=1; back.addEventListener('click',()=>{ try{ if(chartFsOn()){ exitChartFs(); return; } if(_navStack.length)handleBack(); else showView('us'); }catch(e){} }); }
+   w('usdBuyEntry','click',()=>{ try{ openUsOrderScreen(usSel,'buy'); }catch(e){} });
+   w('usdSellEntry','click',()=>{ try{ openUsOrderScreen(usSel,'sell'); }catch(e){} });
+   w('usdOrdersEntry','click',()=>{ try{ openUsOrderScreen(usSel,'buy'); usOrderTab='history'; renderUsOrder(); }catch(e){} });
    const bk=$('usOrderBack'); if(bk&&!bk._w){bk._w=1;bk.addEventListener('click',()=>closeUsOrderScreen());}
    const dg=$('usOrderDetailGo'); if(dg&&!dg._w){dg._w=1;dg.addEventListener('click',()=>{ usInfoTab='summary'; closeUsOrderScreen(); });}}
-  renderUsCta();
 }
 /* ══ [v4.37] 해외 종목정보 — 국내와 같은 8개 코너 ═══════════════════════════ */
 function renderUsInfo(){
   const el=$('usInfoBody'), cc=$('usChartCard');
   if(usInfoTab==='chart'){ if(cc)cc.hidden=false; el.style.display='none';
     usChartMount(true);                                    // [v4.57] 국내 차트 카드를 이리로
+    /* [v18.2.10] 국내와 같은 차트 전체화면 — 해외 차트 탭에서도 헤더·탭바를 숨기고 100dvh */
+    try{ setChartFs(true); }catch(e){}
     try{ buildTfSeg(); buildMaSeg(); }catch(e){}
     /* [v4.60] 분봉도 지원하므로 더 이상 감추지 않는다 */
     try{ document.querySelectorAll('#tfSeg [data-tf]').forEach(b=>{b.style.display='';}); }catch(e){}
@@ -26786,6 +26801,7 @@ function renderUsInfo(){
     return; }
   if(cc)cc.hidden=true; el.style.display='';
   usChartMount(false);                                     // 다른 탭으로 가면 제자리로
+  try{ setChartFs(false); }catch(e){}
   const f={summary:renderUsSummary,ai:renderUsAi,sise:renderUsSiseTab,news:renderUsNews,
            company:renderUsCompany,consensus:renderUsCons,finance:renderUsFin,
            dividend:renderUsDividend,strength:renderUsStrength,asking:renderUsLadderTab}[usInfoTab];
@@ -26858,10 +26874,9 @@ function renderUsSummary(el){
   const lb=usTodayLiveBar(), lv=(lb&&q.ext)?lb:null;
   const ss=lv?(q.ext==='PRE'?'프리마켓':'애프터'):'';
   const O=lv?lv.o:q.open, H=lv?lv.h:q.high, L=lv?lv.l:q.low, V=lv?lv.v:q.vol;
-  el.innerHTML=`<div class="us-px-big"><b class="num ${dirOf(d||0)}">$${USD2(q.price)}</b>
-      <span class="num ${dirOf(d||0)}">${d==null?'':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</span>
-      <i class="num">${USDKR(q.price)}</i></div>
-    <div class="us-sum-card"><div class="us-sum-h">기업 개요 <span class="ai-badge">AI</span></div>
+  /* [v18.2.10] 상단 히어로에 $ 현재가·등락·원화 환산이 이미 있다 — 종목요약 안의
+     중복 큰 가격 박스(.us-px-big)는 그리지 않는다. */
+  el.innerHTML=`<div class="us-sum-card"><div class="us-sum-h">기업 개요 <span class="ai-badge">AI</span></div>
       <p>${usCompanyBrief(usSel)}</p>
       <div class="us-tagrow">${th?`<span class="us-tag">${th}</span>`:''}${m.etf?'<span class="us-tag">ETF</span>':''}
         <span class="us-tag">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span></div>
@@ -30209,36 +30224,113 @@ function renderUsHead(){
   try{ wireUsStar(); }catch(e){}
 }
 function _renderUsHeadInner(){
-  const m=usMeta[usSel],q=usQ[usSel]||byCode[usSel]||{};
-  const ses=usSession();
-  const d=(q.price!=null&&q.prev)?q.price-q.prev:null;
-  /* [v17.8.54] 해외 상세 현재가·등락에 틱 모션 — 헤더를 통째로 다시 만드는 자리라
-     키 기억(tkMem)으로 방향을 정해 HTML 에 싣는다(삽입 순간 애니메이션). */
-  const _dTk=tkMem('u:'+usSel+':px',q.price);
-  $('usHead').innerHTML=`<div class="us-head-top">
-    <div class="us-head-l">${usTick(usSel)}
-      <div class="us-head-nm"><b>${htmlEsc(m.kr)}<span class="us-ex">${{O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||''}</span>${m.etf?'<span class="us-ex">ETF</span>':''}
-</b>
-        <span>${usSel} · ${htmlEsc(m.en||'')}</span></div></div>
-    <div class="us-head-px">${q.ext?`<span class="us-ext-chip ${(q.ext==='AFTER'||q.ext==='after')?'aft':'pre'}">${usExtLabel(q.ext)} 체결가</span>`:''}<div class="p num ${dirOf(d||0)}${tkCls(_dTk)}">$${USD2(q.price)}</div>
-      <div class="k num">${USDKR(q.price)}</div>
-      <div class="d num ${dirOf(d||0)}${tkCls(_dTk)}">${d==null?'—':(d>=0?'+':'')+USD2(d)+' ('+usRateTxt(q)+')'}</div>
-      ${q.ext&&q.regClose!=null?`<div class="us-ext-note num">정규장 종가 $${USD2(q.regClose)} 대비</div>`:''}</div></div>
-  <!-- ══ [v10.6] 해외에도 국내와 같은 도구 줄 ═══════════════════════════════
-       관심·가격알림·비교함·공시·손절익절·메모가 해외에는 아예 없었다.
-       같은 기능을 같은 자리에 둔다. 관심은 눈에 띄게 칩 모양으로 크게. -->
-  <div class="d-toolbar us-toolbar">
-    <button class="d-tool star-tool ${watchlist.includes(usSel)?'on':''}" id="usStarBtn"
-      title="관심종목에 담기">${watchlist.includes(usSel)?'★':'☆'}<span>관심${watchlist.includes(usSel)?' 담김':''}</span></button>
-    <button class="d-tool" id="usAlertBtn" title="목표가에 도달하면 알려 줍니다">🔔<span>가격 알림</span></button>
-    <button class="d-tool" id="usCmpBtn" title="여러 종목을 표로 비교합니다">⚖<span>비교함</span></button>
-    <button class="d-tool" id="usDartBtn" title="이 종목의 공시·뉴스를 새 탭에서 봅니다">📄<span>공시</span></button>
-    <button class="d-tool" id="usHoldBtn" title="손절가·익절가 설정">🎯<span>손절·익절</span></button>
-    <button class="d-tool" id="usMemoBtn" title="이 종목에 메모를 남깁니다">📝<span>메모</span></button>
-  </div>
-  <div class="us-sess-line ${(ses.phase==='regular'||ses.phase==='ats'||ses.phase==='day')?'on':ses.phase==='closed'?'':'ext'}"><i class="us-sess-dot"></i>
-    ${ses.label}${ses.phase==='closed'?' · 다음 개장 '+ses.next+' (한국시간)':(ses.phase==='break'?' · '+ses.kst.brk+' KST · ATS 예약주문':' · 정규장 '+ses.kst.open+'~'+ses.kst.close+' KST'+(ses.dst?' · 서머타임':''))}
-    ${q.at?` · <span class="num">${new Date(q.at).toTimeString().slice(0,5)} 수신</span>`:''}</div>`;
+  /* ══ [v18.2.10] 해외 종목 상세 히어로 — 국내 #stockDetailScreen 과 같은 DOM·클래스 ══
+     왼쪽 로고·종목명·시장 배지·코드 / 오른쪽 $ 현재가 + 세션 배지 + 등락 알약,
+     메타(원화 환산·환율·세션) + 6열 액션 툴바, 2×4 시세 매트릭스, 세션 3열 스트립. */
+  const m=usMeta[usSel]||{}, q=usQ[usSel]||byCode[usSel]||{}, ses=usSession(), fx=usFx()||0;
+  const hasPx=q.price!=null&&+q.price>0;
+  const px=hasPx?+q.price:0;
+  const prev=+q.prev>0?+q.prev:0;
+  const diff=(hasPx&&prev)?px-prev:null;
+  const rate=diff!=null?diff/prev*100:null;
+  const dir=diff==null?'flat':diff>0?'up':diff<0?'down':'flat';
+  const EXN={O:'NASDAQ',N:'NYSE',A:'AMEX'}[m.sfx]||'US';
+  const extLab=q.ext?(/^af/i.test(q.ext)?'애프터마켓':'프리마켓'):'';
+  /* ── 로고·종목명·시장 배지 — 종목이 바뀔 때만 (로고 img 가 다시 그려지며 깜빡이지 않게) ── */
+  const nmEl=$('usdName');
+  if(nmEl&&nmEl.dataset.for!==usSel){
+    const mk=m.etf?'etf':(m.sfx==='N'?'kq':m.sfx==='A'?'kx':'kp');
+    nmEl.dataset.for=usSel;
+    nmEl.innerHTML=`${usTick(usSel)}<span class="dn-t">${htmlEsc(m.kr||usSel)}</span><span class="mkt-tag ${mk}">${m.etf?'ETF':EXN}</span>`;
+  }
+  const cdEl=$('usdCode');
+  if(cdEl) cdEl.innerHTML=`${htmlEsc(usSel)} · ${EXN}${m.en?` · ${htmlEsc(m.en)}`:''}`;
+  /* ── 현재가·등락 ── */
+  const _dTk=tkMem('u:'+usSel+':px',hasPx?px:null);
+  const pe=$('usdPrice');
+  if(pe){ pe.textContent=hasPx?'$'+USD2(px):'—'; pe.className='d-price num '+dir+tkCls(_dTk); }
+  const bb=usBadgeInfo();
+  const srcEl=$('usdSrc');
+  if(srcEl){ srcEl.hidden=false; srcEl.textContent=bb[0]; srcEl.className='d-src '+bb[1]; }
+  const ce=$('usdChange');
+  if(ce){
+    if(diff==null) ce.innerHTML='';
+    else{
+      const ar=diff>0?'▲':diff<0?'▼':'—';
+      ce.innerHTML=`<span class="${dir}"><span class="arrow">${ar}</span> ${diff>=0?'+':'-'}$${USD2(Math.abs(diff))}</span><span class="${dir}">${rate>0?'+':''}${rate.toFixed(2)}%</span>`;
+    }
+  }
+  /* ── 메타(국내 태그·세션 문구 자리) ── */
+  const tags=$('usdTags');
+  if(tags){
+    const t=[];
+    if(hasPx&&fx)t.push('≈ '+KRW(Math.round(px*fx))+'원');
+    if(q.ext)t.push(extLab+' 체결가');
+    tags.innerHTML=t.map(x=>`<span class="tag">${x}</span>`).join('');
+  }
+  const live=$('usdLive');
+  if(live){
+    let t=ses.label;
+    if(ses.phase==='closed') t+=' · 다음 개장 '+ses.next;
+    else if(ses.phase==='break') t+=' 10분 · ATS 예약주문';
+    else t+=' · 정규장 '+ses.kst.open+'~'+ses.kst.close+' KST'+(ses.dst?' · 서머타임':'');
+    if(q.at) t+=' · '+new Date(q.at).toTimeString().slice(0,5)+' 수신';
+    live.textContent=t;
+  }
+  /* ── 시세 매트릭스(2×4) — 국내 .d-stats 와 같은 8칸 ── */
+  const stats=$('usdStats');
+  if(stats){
+    const f=(v)=>v!=null&&isFinite(+v)&&+v>0?'$'+USD2(+v):'—';
+    const volS=(q.vol!=null&&+q.vol>0)?KRW(+q.vol)+'주':'—';
+    const capS=q.cap>0?(q.cap>=1e12?'$'+(q.cap/1e12).toFixed(2)+'T':q.cap>=1e9?'$'+(q.cap/1e9).toFixed(1)+'B':'$'+(q.cap/1e6).toFixed(0)+'M'):'—';
+    const cells=[
+      ['거래량', volS],
+      ['시가총액', capS],
+      ['시가', f(q.open)],
+      ['고가', `<span class="up">${f(q.high)}</span>`],
+      ['저가', `<span class="down">${f(q.low)}</span>`],
+      ['전일종가', f(q.prev)],
+      ['52주 최고', f(q.w52h)],
+      ['52주 최저', f(q.w52l)],
+    ];
+    stats.innerHTML=cells.map(([k,v])=>`<div class="st"><div class="k">${k}</div><div class="v num">${v}</div></div>`).join('');
+  }
+  /* ── 세션 3열 스트립 — 국내 통합/KRX/NXT 자리에 [현재 세션 · 정규장 종가 · 원화 환산] ── */
+  const exRow=$('usdExRow');
+  if(exRow){
+    const ar=diff==null?'—':(diff>0?'▲':diff<0?'▼':'—');
+    const chg=(d,r)=>d==null?'—':`${d>0?'▲':d<0?'▼':'—'} $${USD2(Math.abs(d))} <em>${r>0?'+':''}${r.toFixed(2)}%</em>`;
+    const s1cls=bb[1]==='hol'?'na':'u';
+    const regPx=(q.regClose!=null&&+q.regClose>0)?+q.regClose:px;
+    const regBase=(q.prevRaw>0)?+q.prevRaw:prev;
+    const regDiff=(regPx>0&&regBase>0)?regPx-regBase:null;
+    const regRate=regDiff!=null?regDiff/regBase*100:null;
+    const krwVal=(hasPx&&fx)?'≈'+KRW(Math.round(px*fx))+'원':'—';
+    exRow.innerHTML=`
+      <div class="ex-box ${s1cls} ${dir}"><span class="ex-b">${bb[0]}</span>
+        <div class="ex-px num ${dir}">${hasPx?'$'+USD2(px):'—'}</div>
+        <div class="ex-ch num ${dir}">${chg(diff,rate==null?0:rate)}</div>
+        <div class="ex-v num">${q.vol!=null&&+q.vol>0?KRW(+q.vol)+'주':'거래량 —'}</div></div>
+      <div class="ex-box k ${dirOf(regDiff||0)}"><span class="ex-b">정규장</span>
+        <div class="ex-px num ${dirOf(regDiff||0)}">${regPx>0?'$'+USD2(regPx):'—'}</div>
+        <div class="ex-ch num ${dirOf(regDiff||0)}">${chg(regDiff,regRate==null?0:regRate)}</div>
+        <div class="ex-v num">${q.ext?'정규장 종가':'정규장 체결'}</div></div>
+      <div class="ex-box n"><span class="ex-b">원화 환산</span>
+        <div class="ex-px num">${krwVal}</div>
+        <div class="ex-ch num">${fx?'환율 '+KRW(Math.round(fx))+'원':'환율 확인 중'}</div>
+        <div class="ex-v num">${q.ext?extLab+' 기준':'미국 달러'}</div></div>`;
+  }
+  /* ── 툴바 상태(관심·메모·비교) ── */
+  try{
+    const sb=$('usStarBtn'); if(sb){ const on=watchlist.includes(usSel); sb.classList.toggle('on',on);
+      const ic=sb.querySelector('.dt-ic'); if(ic) ic.textContent=on?'★':'☆';
+      const lb=sb.querySelector('span'); if(lb) lb.textContent=on?'관심 담김':'관심';
+      sb.setAttribute('aria-pressed',on?'true':'false'); }
+    const mb=$('usMemoBtn'), mt=$('usdMemoTop'), hasM=!!stockMemos[usSel];
+    if(mb) mb.classList.toggle('has',hasM);
+    if(mt) mt.classList.toggle('has',hasM);
+    const cb=$('usCmpBtn'); if(cb) cb.classList.toggle('on',cmpList().includes(usSel));
+  }catch(e){}
 }
 /* [v4.37] renderUsStats / renderUsSise 는 종목요약·시세 탭으로 대체되어 제거했습니다 */
 /* [v4.57] 해외 전용 차트(loadUsCandles·drawUsChart)는 걷어냈다 —
@@ -30581,6 +30673,7 @@ function usOrderScreenOpen(){ const e=$('usOrderScreen'); return !!(e&&!e.hidden
    (달러/원화 환산·수량·지정가·수수료·정규/프리/애프터·예약)은 renderUsOrder 를 그대로 쓴다. */
 function openUsOrderScreen(code, side){
   if(!code||!usMeta[code])return;
+  try{ if(chartFsOn())setChartFs(false,{noScroll:true}); }catch(e){}
   if(usSel!==code)openUS(code);
   const detail=$('usDetailScreen'), screen=$('usOrderScreen');
   usSide=side==='sell'?'sell':'buy'; usOrderTab=usSide;

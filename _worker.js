@@ -1,16 +1,16 @@
 var BUNDLED_VERSION = {
-  version: "18.2.9",
-  releasedAt: "2027-01-02 15:05",
+  version: "18.2.10",
+  releasedAt: "2027-01-02 18:10",
   notes: [
-    "✨ v18.2.9 — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 · ETF 표 · 해외 미리보기·주문 분리 · 호가창 리뉴얼 (7건)",
-    "차트 설정·거래시간 모달 — 화면 안에 가두고 본문만 위·아래 자유 스크롤(맨 위 항목까지 완전 복귀)",
-    "매물대 — 오른쪽 전용 칸 제거, 캔들 차트 왼쪽 안쪽 오버레이(가로 막대 + % 라벨 · 최대 매물대 주황·현재가 파랑)",
-    "하단 거래량 판 20~24% 로 슬림화 · 가격 범위 밖 MA 선이 거래량 판으로 흘러내리던 문제 클립",
-    "ETF 표 — 헤더 잘림 해소 · 순위·로고·이름·현재가·등락률 겹침 0건 (360/390px)",
-    "해외 미리보기 — 국내와 같은 컴팩트 3×2 지표 + 고정 하단 [상세 보기·매도·매수] (390×844 스크롤 없이)",
-    "해외주식 상세 ↔ 주문창 분리 — 미리보기·상세의 매수/매도가 별도 주문창을 열고 뒤로가기로 상세 복귀",
-    "거래 호가창 — 검정 선택 테두리·검정 현재가 알약 제거, 라운드 행·슬림 현재가 띠·1px 민트 선택 링 · 하단 안내문이 탭바에 가리지 않게",
-    "v18.2.8 배포 뒤 추가 요청 반영 · 캐시 키 820 · SW v10.86 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
+    "✨ v18.2.10 — 해외주식 상세·미리보기를 국내와 통일 · 해외 실제 기업 로고 · 보유 카드 시장배지+코드 · Google 로그인 버튼 글자 수정",
+    "해외 종목 상세 — 국내 #stockDetailScreen 과 같은 히어로(로고·종목명·NASDAQ 배지·코드·$현재가·세션 배지·등락 알약)·6열 툴바·2×4 시세·세션 3열 스트립·[매수·매도·주문내역] 바·알약 탭, 큰 '해외 종목 상세' 제목·히어로·종목요약 중복 가격 박스 제거",
+    "해외 미리보기 — 국내 renderSidePanel 과 같은 .sp2 구조·세션 배지(px-src)·차트 선 색·3×2 지표 순서·고정 하단 [상세 보기·매도·매수]",
+    "해외 차트 탭 — 국내와 같은 전체화면 차트(헤더·탭바 숨김) + 매물대 오버레이, 빠른 주문은 해외 주문창으로",
+    "해외주식 탐색·순위 목록 — 티커 글자 알약 대신 실제 기업 로고(usTick → /api/uslogo), 실패 시에만 시장 배지",
+    "보유 종목 모바일 카드 — [KOSDAQ] 배지 바로 오른쪽에 종목코드(중복 시장명 제거 · 해외 [NASDAQ] NVDA 동일)",
+    "로그인 Google 버튼 — 뒤에 선언된 .oa-btn 배경이 덮어 글자가 사라지던 문제 수정(파랑 바탕·흰 글자·G 아이콘 가운데 정렬)",
+    "해외 주문창 상단·탭 — 국내 주문창과 같은 슬림 카드·알약 탭 톤(기존 usExecuteOrder·달러/원화·0.01주·수수료 로직 유지)",
+    "v18.2.9 배포 뒤 추가 요청 4건 반영 · 캐시 키 821 · SW v10.87 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"
   ]
 };
 
@@ -20581,7 +20581,7 @@ async function onRequest(ctx) {
 /* ══ [v5.3.1] 이 값은 version-info.js 의 version 과 반드시 같아야 한다 ═══════
    PWA 설치 정보와 진단에 쓰인다. 판을 올릴 때 이 줄만 빠뜨려도 겉으로는
    아무 문제가 없어 보이므로, 배포 전에 두 값을 대조하는 검사를 함께 돌린다. */
-var APP_VER = "18.2.9";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
+var APP_VER = "18.2.10";  /* version-info.js 의 version 과 반드시 일치시켜야 한다 */
 var worker_default = {
   /* [v17.8.34] Cron Trigger — 앱이 닫혀 있어도 미체결 주문을 서버가 체결한다 */
   async scheduled(event, env, ctx) {
@@ -20947,7 +20947,7 @@ var invtrend_v2 = async (req2, ctx) => {
 };
 
 /* ── 앱 버전: 묶음 정보가 v4.24 에 멈춰 있어 '현재 버전'이 옛 번호로 보였다 ── */
-try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 15:05"; BUNDLED_VERSION.notes = ["✨ v18.2.9 — 차트 설정 스크롤 · 매물대 오버레이 · 슬림 거래량 · ETF 표 · 해외 미리보기·주문 분리 · 호가창 리뉴얼 (7건)", "차트 설정·거래시간 모달 — 화면 안에 가두고 본문만 위·아래 자유 스크롤(맨 위 항목까지 완전 복귀)", "매물대 — 오른쪽 전용 칸 제거, 캔들 차트 왼쪽 안쪽 오버레이(가로 막대 + % 라벨 · 최대 매물대 주황·현재가 파랑)", "하단 거래량 판 20~24% 로 슬림화 · 가격 범위 밖 MA 선이 거래량 판으로 흘러내리던 문제 클립", "ETF 표 — 헤더 잘림 해소 · 순위·로고·이름·현재가·등락률 겹침 0건 (360/390px)", "해외 미리보기 — 국내와 같은 컴팩트 3×2 지표 + 고정 하단 [상세 보기·매도·매수] (390×844 스크롤 없이)", "해외주식 상세 ↔ 주문창 분리 — 미리보기·상세의 매수/매도가 별도 주문창을 열고 뒤로가기로 상세 복귀", "거래 호가창 — 검정 선택 테두리·검정 현재가 알약 제거, 라운드 행·슬림 현재가 띠·1px 민트 선택 링 · 하단 안내문이 탭바에 가리지 않게", "v18.2.8 배포 뒤 추가 요청 반영 · 캐시 키 820 · SW v10.86 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
+try { if (typeof BUNDLED_VERSION === "object" && BUNDLED_VERSION) { BUNDLED_VERSION.version = APP_VER; BUNDLED_VERSION.releasedAt = "2027-01-02 18:10"; BUNDLED_VERSION.notes = ["✨ v18.2.10 — 해외주식 상세·미리보기를 국내와 통일 · 해외 실제 기업 로고 · 보유 카드 시장배지+코드 · Google 로그인 버튼 글자 수정", "해외 종목 상세 — 국내 #stockDetailScreen 과 같은 히어로(로고·종목명·NASDAQ 배지·코드·$현재가·세션 배지·등락 알약)·6열 툴바·2×4 시세·세션 3열 스트립·[매수·매도·주문내역] 바·알약 탭, 큰 '해외 종목 상세' 제목·히어로·종목요약 중복 가격 박스 제거", "해외 미리보기 — 국내 renderSidePanel 과 같은 .sp2 구조·세션 배지(px-src)·차트 선 색·3×2 지표 순서·고정 하단 [상세 보기·매도·매수]", "해외 차트 탭 — 국내와 같은 전체화면 차트(헤더·탭바 숨김) + 매물대 오버레이, 빠른 주문은 해외 주문창으로", "해외주식 탐색·순위 목록 — 티커 글자 알약 대신 실제 기업 로고(usTick → /api/uslogo), 실패 시에만 시장 배지", "보유 종목 모바일 카드 — [KOSDAQ] 배지 바로 오른쪽에 종목코드(중복 시장명 제거 · 해외 [NASDAQ] NVDA 동일)", "로그인 Google 버튼 — 뒤에 선언된 .oa-btn 배경이 덮어 글자가 사라지던 문제 수정(파랑 바탕·흰 글자·G 아이콘 가운데 정렬)", "해외 주문창 상단·탭 — 국내 주문창과 같은 슬림 카드·알약 탭 톤(기존 usExecuteOrder·달러/원화·0.01주·수수료 로직 유지)", "v18.2.9 배포 뒤 추가 요청 4건 반영 · 캐시 키 821 · SW v10.87 · KV 추가 쓰기 0회 · 점검 모드(sys:maintenance) 미변경"]; if(Array.isArray(BUNDLED_VERSION.history)&&BUNDLED_VERSION.history[0]) { BUNDLED_VERSION.history[0].v=APP_VER; BUNDLED_VERSION.history[0].at="2027-01-02 12:30"; BUNDLED_VERSION.history[0].notes=BUNDLED_VERSION.notes.slice(); } } } catch (e) {}
 
 ROUTES["news"] = news_v2;
 ROUTES["themes"] = themes_v2;
